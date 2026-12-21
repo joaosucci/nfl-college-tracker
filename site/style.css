@@ -692,3 +692,7 @@ body.no-scroll { overflow: hidden; }
   .team-head .ir-pop.modal { left: 50%; right: auto; top: 8vh; width: 94vw; max-height: 78vh; }
 }
 .pop .pop-x .x { position: static; }
+@media (max-width: 720px) {
+  .bottom-bar .lg-logo { width: 25px; height: 25px; object-fit: contain; filter: grayscale(1) brightness(1.6); opacity: .8; }
+  .bottom-bar .active .lg-logo { filter: none; opacity: 1; }
+}
