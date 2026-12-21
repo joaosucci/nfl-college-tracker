@@ -398,9 +398,9 @@ function gameCard(lg, g) {
   const tag = `<span class="lg-tag ${lg}">${LG_NAME[lg]}</span>`;
   const note = g.note
     ? lg === "cfb" ? `<a href="#/bowl/${esc(g.id)}" title="Ver detalhes">${esc(g.note)} ›</a>` : esc(g.note)
-    : lg === "cfb" && g.teams.every((t) => t.id && t.id !== "undefined") ? `<a href="#/bowl/${esc(g.id)}">Detalhes do jogo ›</a>` : "";
+    : "";
   return `<div class="match${isFav ? " fav" : ""}"><div class="note">${tag}${note}</div>${row(away)}${row(home)}
-    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}</div></div>`;
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Drives e box score" : "Ver jogo"} ›</a>` : ""}</div></div>`;
 }
 function recentCfb() {
   const now = Date.now();
@@ -480,59 +480,158 @@ function bowlList() {
     .join("")}</tbody></table></div>`;
 }
 
-async function renderBowl(id) {
-  app.innerHTML = '<p class="muted">Carregando jogo…</p>';
+// ------------------------------------------------------------------ Página do jogo (ao vivo, drives, chance de vitória, box score)
+const DRIVE_RESULT = { TD: "Touchdown", FG: "Field goal", "MISSED FG": "FG errado", PUNT: "Punt", DOWNS: "Turnover on downs", INT: "Interception", FUMBLE: "Fumble", "FUMBLE RETURN TD": "Fumble (TD da defesa)", "INT TD": "Pick-six", SAFETY: "Safety", "END OF HALF": "Fim do 1º tempo", "END OF GAME": "Fim de jogo", "BLOCKED FG": "FG bloqueado", "BLOCKED PUNT": "Punt bloqueado", "BLOCKED FG, DOWNS": "FG bloqueado" };
+const DRIVE_GOOD = new Set(["TD", "FG"]);
+const BOX_CAT = { passing: "Passing", rushing: "Rushing", receiving: "Receiving", fumbles: "Fumbles", defensive: "Defense", interceptions: "Interceptions", kickReturns: "Kick returns", puntReturns: "Punt returns", kicking: "Kicking", punting: "Punting" };
+const gameHref = (lg, id) => `#/jogo/${lg}/${encodeURIComponent(id)}`;
+const qLabel = (n) => (n > 4 ? (n === 5 ? "OT" : `${n - 4}OT`) : `${n}º Q`);
+const ptDrive = (s) => String(s || "").replace(/(\d+) plays?/, (m, n) => `${n} jogada${n === "1" ? "" : "s"}`).replace(/(-?\d+) yards?/, (m, n) => `${n} jarda${Math.abs(n) === 1 ? "" : "s"}`);
+function teamColor(lg, t) {
+  const c = teamMap(lg)[t?.id]?.color || t?.color;
+  return /^[0-9a-f]{6}$/i.test(c || "") ? `#${c}` : "var(--muted)";
+}
+function winProbSVG(d, home, away, lg) {
+  const wp = d.winprobability || [];
+  if (wp.length < 2) return "";
+  const period = {};
+  (d.drives?.previous || []).concat(d.drives?.current ? [d.drives.current] : []).forEach((dr) => (dr.plays || []).forEach((p) => (period[p.id] = p.period?.number)));
+  const W = 1000, H = 220, n = wp.length - 1;
+  const X = (i) => (i / n) * W, Y = (p) => H - p * H;
+  const pts = wp.map((w, i) => `${X(i).toFixed(1)},${Y(w.homeWinPercentage).toFixed(1)}`);
+  const line = `M${pts.join("L")}`;
+  const area = `${line}L${W},${H / 2}L0,${H / 2}Z`;
+  const qMarks = [];
+  let last = 1;
+  wp.forEach((w, i) => { const q = period[w.playId]; if (q && q > last) { qMarks.push([i, q]); last = q; } });
+  const hc = teamColor(lg, home.team), ac = teamColor(lg, away.team);
+  const lastWp = wp[wp.length - 1].homeWinPercentage;
+  const lead = lastWp >= 0.5 ? [home, lastWp] : [away, 1 - lastWp];
+  return `<details class="sec" open><summary><h2>Chance de vitória</h2></summary>
+    <p class="muted small">Linha acima do meio = vantagem do ${esc(home.team.shortDisplayName || home.team.abbreviation)}; abaixo = ${esc(away.team.shortDisplayName || away.team.abbreviation)}. Agora: <b>${esc(lead[0].team.abbreviation)} ${Math.round(lead[1] * 100)}%</b>.</p>
+    <div class="wp-wrap"><div class="wp-lab top">${esc(home.team.abbreviation)} 100%</div><div class="wp-lab bot">${esc(away.team.abbreviation)} 100%</div>
+    <svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <defs><clipPath id="wp-top"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="wp-bot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
+      <path d="${area}" fill="${hc}" opacity=".35" clip-path="url(#wp-top)"/><path d="${area}" fill="${ac}" opacity=".35" clip-path="url(#wp-bot)"/>
+      <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/>
+      ${qMarks.map(([i, q]) => `<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${H}" class="q"/><text x="${X(i) + 4}" y="14" class="qt">${qLabel(q)}</text>`).join("")}
+      <path d="${line}" fill="none" class="ln" vector-effect="non-scaling-stroke"/>
+    </svg></div></details>`;
+}
+function driveField(dr, isAway, color) {
+  const s = dr.start?.yardLine, e = dr.end?.yardLine;
+  if (s == null) return "";
+  const pos = (yl) => (isAway ? 100 - yl : yl);
+  const a = pos(s), b = pos(e ?? s);
+  const x1 = 10 + a, x2 = 10 + b;
+  const dir = isAway ? 1 : -1;
+  const lines = Array.from({ length: 9 }, (_, i) => `<line x1="${20 + i * 10}" x2="${20 + i * 10}" y1="0" y2="14" class="yd"/>`).join("");
+  return `<svg class="dfield" viewBox="0 0 120 14" preserveAspectRatio="none"><rect x="0" y="0" width="10" height="14" class="ez"/><rect x="110" y="0" width="10" height="14" class="ez"/>${lines}<line x1="60" x2="60" y1="0" y2="14" class="fifty"/>
+    <rect x="${Math.min(x1, x2)}" y="4" width="${Math.max(0.8, Math.abs(x2 - x1))}" height="6" fill="${color}" rx="1"/>
+    <polygon points="${x2},2 ${x2 + 2.5 * dir},7 ${x2},12" fill="${color}"/></svg>`;
+}
+function drivesHTML(d, lg, home, away) {
+  const prev = d.drives?.previous || [];
+  const cur = d.drives?.current;
+  const all = [...prev];
+  if (cur && !all.some((x) => x.id === cur.id)) all.push(cur);
+  if (!all.length) return "";
+  const open = (state.openDrives = state.openDrives || new Set());
+  const rows = all.slice().reverse().map((dr) => {
+    const isAway = dr.team?.id === away.team.id;
+    const t = isAway ? away.team : home.team;
+    const res = dr.result || (dr === cur ? "" : dr.displayResult || "");
+    const live = dr === cur && !d.header?.competitions?.[0]?.status?.type?.completed;
+    const plays = (dr.plays || []).map((p) => `<li><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}${p.start?.downDistanceText ? ` · ${esc(p.start.downDistanceText)}` : ""}</span><div class="${p.scoringPlay ? "score-play" : ""}">${esc(p.text || "")}</div></li>`).join("");
+    return `<details class="drive ${DRIVE_GOOD.has(res) ? "good" : ""}" data-id="${esc(dr.id)}" ${open.has(String(dr.id)) || live ? "open" : ""}>
+      <summary>${img(t.logo || t.logos?.[0]?.href, "", "dlogo")}<span class="dres">${live ? '<span class="live">EM ANDAMENTO</span>' : esc(DRIVE_RESULT[res] || res || "")}</span>
+        <span class="dinfo muted small">${esc(qLabel(dr.start?.period?.number || 0))} ${esc(dr.start?.clock?.displayValue || "")} · ${esc(dr.start?.text || "")} → ${esc(dr.end?.text || "")} · ${esc(ptDrive(dr.description))}</span>
+        ${driveField(dr, isAway, teamColor(lg, t))}</summary>
+      <ol class="plays">${plays || '<li class="muted">Sem jogadas.</li>'}</ol></details>`;
+  });
+  return `<details class="sec" open><summary><h2>Drives <span class="muted small">· ${all.length}</span></h2></summary>
+    <p class="muted small">Do mais recente para o primeiro. A barra mostra onde o drive começou e terminou no campo (${esc(away.team.abbreviation)} ataca para a direita, ${esc(home.team.abbreviation)} para a esquerda). Clique para ver as jogadas.</p>
+    <div class="drives">${rows.join("")}</div></details>`;
+}
+function boxScoreHTML(d, lg) {
+  const box = d.boxscore || {};
+  const T = box.teams || [];
+  let html = "";
+  if (T.length === 2 && T[0].statistics?.length) {
+    const [A, B] = T;
+    html += `<details class="sec" open><summary><h2>Estatísticas dos times</h2></summary><div class="card scroll"><table class="cmp"><thead><tr><th class="l"></th><th>${esc(A.team.abbreviation)}</th><th>${esc(B.team.abbreviation)}</th></tr></thead><tbody>${A.statistics
+      .map((st, i) => `<tr><td class="l">${esc(st.label)}</td><td>${esc(st.displayValue)}</td><td>${esc(B.statistics[i]?.displayValue)}</td></tr>`).join("")}</tbody></table></div></details>`;
+  }
+  const P = box.players || [];
+  if (P.length) {
+    const cats = [...new Set(P.flatMap((p) => p.statistics.map((s) => s.name)))];
+    const table = (team, cat) => {
+      const s = team.statistics.find((x) => x.name === cat);
+      if (!s || !s.athletes?.length) return `<div><h4>${esc(team.team.abbreviation)}</h4><p class="muted small">—</p></div>`;
+      return `<div class="scroll"><h4>${img(team.team.logo)} ${esc(team.team.shortDisplayName || team.team.abbreviation)}</h4><table class="box"><thead><tr><th class="l">Jogador</th>${(s.labels || []).map((l) => `<th>${esc(l)}</th>`).join("")}</tr></thead><tbody>
+        ${s.athletes.map((a) => `<tr><td class="l"><a href="${playerHref(lg, a.athlete.id)}">${esc(a.athlete.shortName || a.athlete.displayName)}</a></td>${a.stats.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
+        ${s.totals?.length ? `<tr class="tot"><td class="l">Total</td>${s.totals.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>` : ""}</tbody></table></div>`;
+    };
+    html += `<details class="sec" open><summary><h2>Box score</h2></summary>${cats.map((c) => `<details class="bgroup" ${["passing", "rushing", "receiving", "defensive"].includes(c) ? "open" : ""}><summary><h3>${esc(BOX_CAT[c] || c)}</h3></summary><div class="grid two">${P.map((t) => table(t, c)).join("")}</div></details>`).join("")}</details>`;
+  }
+  return html;
+}
+async function renderGame(lg, id) {
+  const here = location.hash;
+  const first = !app.querySelector(".game-page");
+  if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
   let d;
   try {
-    d = await espn(`${ESPN_SITE}/college-football/summary?event=${encodeURIComponent(id)}`);
+    d = await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(id)}`);
   } catch (e) {
-    app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
+    if (first) app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
     return;
   }
-  if (location.hash !== `#/bowl/${id}`) return;
+  if (location.hash !== here) return;
   const comp = d.header?.competitions?.[0] || {};
   const status = comp.status?.type || {};
-  const teams = (comp.competitors || []).slice().sort((a) => (a.homeAway === "away" ? -1 : 1));
+  const away = (comp.competitors || []).find((c) => c.homeAway === "away") || comp.competitors?.[0];
+  const home = (comp.competitors || []).find((c) => c.homeAway === "home") || comp.competitors?.[1];
+  if (!away || !home) { app.innerHTML = '<p class="muted">Jogo não encontrado.</p>'; return; }
   const gi = d.gameInfo || {};
   const venue = gi.venue ? `${gi.venue.fullName}${gi.venue.address?.city ? ` · ${gi.venue.address.city}${gi.venue.address.state ? ", " + gi.venue.address.state : ""}` : ""}` : "";
   const tv = (comp.broadcasts || d.broadcasts || []).map((b) => b.media?.shortName || b.names?.[0]).filter(Boolean).join(", ");
-  const title = d.header?.gameNote || comp.notes?.[0]?.headline || "Jogo";
+  const note = d.header?.gameNote || comp.notes?.[0]?.headline || "";
   const showScore = status.state && status.state !== "pre";
+  const live = status.state === "in";
   const teamBlock = (c) => {
     const t = c.team || {};
     const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean);
     const rank = c.rank && c.rank < 99 ? `<span class="muted">#${esc(c.rank)}</span> ` : "";
-    return `<a class="bowl-team ${status.completed ? (c.winner ? "win" : "lose") : ""}" href="#/time/cfb/${esc(t.id)}">
+    const poss = d.situation?.possession === t.id || comp.situation?.possession === t.id;
+    return `<a class="bowl-team ${status.completed ? (c.winner ? "win" : "lose") : ""}" href="#/time/${lg}/${esc(t.id)}">
       ${img(t.logos?.[0]?.href || t.logo)}
-      <span><b>${rank}${esc(t.displayName || t.location)}</b><span class="muted small">${esc(rec.join(" · "))}</span></span>
+      <span><b>${rank}${esc(t.displayName || t.location)}${poss ? ' <span class="poss" title="Com a bola">●</span>' : ""}</b><span class="muted small">${esc(rec.join(" · "))}</span></span>
       <span class="big">${showScore ? esc(c.score) : ""}</span></a>`;
   };
-  const leaders = (d.leaders || []).map((l) => `<div class="card"><h3>${esc(l.team?.displayName || l.team?.abbreviation || "")}</h3>${(l.leaders || [])
-    .filter((x) => x.leaders?.length)
-    .map((x) => {
-      const L = x.leaders[0];
-      const a = L.athlete || {};
-      const label = { passingYards: "Passe", rushingYards: "Corrida", receivingYards: "Recepção", sacks: "Sacks", totalTackles: "Tackles" }[x.name] || x.displayName;
-      return `<div class="player" style="margin:8px 0"><img class="shot" style="width:44px;height:44px" src="${headshot("cfb", esc(a.id))}" alt="" onerror="this.style.visibility='hidden'">
-        <div><div class="cat">${esc(label)}</div><a href="${playerHref("cfb", a.id)}"><b>${esc(a.displayName)}</b></a> <span class="muted small">${esc(a.position?.abbreviation || "")}</span><div class="line">${esc(L.displayValue)}</div></div></div>`;
-    })
-    .join("")}</div>`);
-  const box = d.boxscore?.teams || [];
-  let statsTable = "";
-  if (box.length === 2 && box[0].statistics?.length) {
-    const [A, B] = box;
-    statsTable = `<h2>Estatísticas do jogo</h2><div class="card scroll"><table><thead><tr><th class="l"></th><th>${esc(A.team.abbreviation)}</th><th>${esc(B.team.abbreviation)}</th></tr></thead><tbody>${A.statistics
-      .map((st, i) => `<tr><td class="l">${esc(st.label)}</td><td>${esc(st.displayValue)}</td><td>${esc(B.statistics[i]?.displayValue)}</td></tr>`)
-      .join("")}</tbody></table></div>`;
-  }
+  const nq = Math.max(4, ...[away, home].map((c) => (c.linescores || []).length));
+  const lineScore = showScore ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
+    ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
+  const sit = d.situation || comp.situation;
+  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${esc(sit.lastPlay.text)}</div>` : ""}</div>` : "";
+  const scoring = (d.scoringPlays || []).map((p) => `<li><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span> ${img(p.team?.logo, "", "dlogo")} <span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
-  app.innerHTML = `<p class="small"><a href="#/cfb/bowls">‹ Todos os bowls</a></p>
-    <h1>${esc(title.replace(/ Presented by .*/, ""))}</h1>
-    <p class="lede">${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
-    <div class="card bowl-head">${teams.map(teamBlock).join("")}
-      <div class="status">${status.state === "in" ? '<span class="live">AO VIVO</span> ' : ""}${esc(status.shortDetail || status.detail || "")}</div></div>
-    ${leaders.length ? `<h2>${status.state === "pre" ? "Destaques da temporada" : "Destaques do jogo"}</h2><div class="grid two">${leaders.join("")}</div>` : ""}
-    ${statsTable}`;
+  const y = window.scrollY;
+  app.innerHTML = `<div class="game-page">
+    <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
+    <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
+    <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
+      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· atualiza sozinho a cada 30 s</span>' : ""}</div>${sitHTML}${lineScore}</div>
+    ${status.state === "pre" ? '<p class="muted">O jogo ainda não começou. A prévia com chance de vitória e duelos-chave vem na próxima etapa.</p>' : ""}
+    ${winProbSVG(d, home, away, lg)}
+    ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
+    ${drivesHTML(d, lg, home, away)}
+    ${boxScoreHTML(d, lg)}
+    <p class="legend">Fonte: ESPN.</p></div>`;
+  if (!first) window.scrollTo(0, y);
+  app.querySelectorAll("details.drive").forEach((x) => x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
+  clearTimeout(state.gameTimer);
+  if (live) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
 }
 
 // ------------------------------------------------------------------ Página do time
@@ -1791,14 +1890,16 @@ function route(keepScroll = false) {
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
   if (a === "bowl") tab = "cfb";
+  if (a === "jogo") tab = "jogos";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   if (!keepScroll) window.scrollTo(0, 0);
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
-  if (keepScroll && (["time", "jogador", "bowl"].includes(a) || (a === "favoritos" && state.editFavs))) return;
+  if (keepScroll && (["time", "jogador", "bowl", "jogo"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
     if (a === "time") renderTeam(b, c);
     else if (a === "jogador") renderPlayer(b, c);
-    else if (a === "bowl") renderBowl(b);
+    else if (a === "bowl") renderGame("cfb", b);
+    else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
     else if (a === "tecnicos") renderCoaches();
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
