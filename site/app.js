@@ -936,49 +936,51 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
 }
 
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
+// m: estatística secundária. Com 3 ou mais secundárias o grupo ganha "Mostrar mais";
+// com menos, elas aparecem menores (top 5) logo abaixo das principais.
 const BOARD_GROUPS = [
   { g: "Passe", items: [
     { k: "pyd", label: "Jardas passadas" },
-    { k: "ptd", label: "Touchdowns de passe" },
     { k: "rtg", label: "Rating de QB", min: (p) => (p.att || 0) >= 14 * Math.max(1, (p.gp || 1) - 2) },
-    { k: "cmp", label: "Passes completos" },
-    { k: "int", label: "Interceptações lançadas" },
+    { k: "ptd", label: "Touchdowns de passe", m: 1 },
+    { k: "int", label: "Interceptações lançadas", m: 1 },
+    { k: "cmp", label: "Passes completos", m: 1 },
   ] },
   { g: "Corrida", items: [
     { k: "ryd", label: "Jardas corridas" },
     { k: "rtd", label: "Touchdowns corridos" },
-    { k: "car", label: "Corridas" },
+    { k: "car", label: "Corridas", m: 1 },
   ] },
   { g: "Recepção", items: [
     { k: "recyd", label: "Jardas recebidas" },
     { k: "rec", label: "Recepções" },
-    { k: "rectd", label: "Touchdowns recebidos" },
+    { k: "rectd", label: "Touchdowns recebidos", m: 1 },
   ] },
   { g: "Pontuação", items: [
     { k: "td", label: "Touchdowns totais" },
     { k: "pts", label: "Pontos marcados (sem conversões de 2)" },
   ] },
   { g: "Fumbles", items: [
-    { k: "fum", label: "Fumbles (ataque)" },
-    { k: "fl", label: "Fumbles perdidos" },
     { k: "ff", label: "Fumbles forçados", only: (p) => isDefPos(p.p) || (p.tkl || 0) > 10 },
+    { k: "fum", label: "Fumbles (ataque)" },
+    { k: "fl", label: "Fumbles perdidos", m: 1 },
   ] },
   { g: "Defesa", items: [
     { k: "sacks", label: "Sacks" },
     { k: "tkl", label: "Tackles" },
-    { k: "tfl", label: "Tackles para perda" },
     { k: "dint", label: "Interceptações" },
-    { k: "pd", label: "Passes defendidos" },
-    { k: "dinttd", label: "Pick-six (INT para TD)" },
+    { k: "tfl", label: "Tackles para perda", m: 1 },
+    { k: "pd", label: "Passes defendidos", m: 1 },
+    { k: "dinttd", label: "Pick-six (INT para TD)", m: 1 },
   ] },
   { g: "Special teams", items: [
     { k: "fgm", label: "Field goals convertidos" },
-    { k: "fglong", label: "Field goal mais longo" },
-    { k: "fg50", label: "Field goals de 50+ jardas" },
     { k: "pavg", label: "Média de punt", min: (p) => (p.punts || 0) >= 20 },
-    { k: "pin20", label: "Punts dentro da 20" },
-    { k: "kryd", label: "Jardas em kick return" },
-    { k: "pryd", label: "Jardas em punt return" },
+    { k: "fglong", label: "Field goal mais longo", m: 1 },
+    { k: "fg50", label: "Field goals de 50+ jardas", m: 1 },
+    { k: "pin20", label: "Punts dentro da 20", m: 1 },
+    { k: "kryd", label: "Jardas em kick return", m: 1 },
+    { k: "pryd", label: "Jardas em punt return", m: 1 },
   ] },
 ];
 const SIDE = {
@@ -1009,8 +1011,9 @@ async function renderStats() {
   app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.statsLg = b.dataset.l; renderStats(); }));
   document.getElementById("more").addEventListener("click", () => { state.statsAll = !state.statsAll; renderStats(); });
   const setAll = (open) => {
-    app.querySelectorAll("details.board").forEach((d) => (d.open = open));
+    app.querySelectorAll("details.board, details.bgroup").forEach((d) => (d.open = open));
     state.closedBoards = open ? [] : BOARD_GROUPS.flatMap((g) => g.items.map((b) => b.k));
+    state.closedGroups = open ? [] : BOARD_GROUPS.map((g) => g.g);
   };
   document.getElementById("open-all").addEventListener("click", () => setAll(true));
   document.getElementById("close-all").addEventListener("click", () => setAll(false));
@@ -1019,6 +1022,10 @@ async function renderStats() {
     const el = document.getElementById(`board-${a.dataset.k}`);
     if (!el) return;
     el.open = true;
+    const grp = el.closest("details.bgroup");
+    if (grp) grp.open = true;
+    const more = el.closest(".more-boards");
+    if (more && more.hidden) more.parentElement.querySelector(".more-btn")?.click();
     el.scrollIntoView({ behavior: "smooth", block: "start" });
     el.classList.add("flash");
     setTimeout(() => el.classList.remove("flash"), 1200);
@@ -1033,10 +1040,10 @@ async function renderStats() {
   const teams = teamMap(lg);
   const n = state.statsAll ? 25 : 10;
   const closed = new Set(state.closedBoards || []);
-  const board = (b) => {
-    const list = players.filter((p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p))).sort((x, y) => y[b.k] - x[b.k]).slice(0, n);
+  const board = (b, small) => {
+    const list = players.filter((p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p))).sort((x, y) => y[b.k] - x[b.k]).slice(0, small ? Math.min(5, n) : n);
     if (!list.length) return "";
-    return `<details class="card board" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
+    return `<details class="card board${small ? " small" : ""}" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
       .map((p, i) => {
         const t = teams[p.t];
         return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></a>
@@ -1045,10 +1052,37 @@ async function renderStats() {
       })
       .join("")}</ol></details>`;
   };
+  const closedGroups = new Set(state.closedGroups || []);
+  const moreOpen = (state.moreOpen = state.moreOpen || new Set());
   document.getElementById("boards").innerHTML = BOARD_GROUPS.map((g) => {
-    const html = g.items.map(board).join("");
-    return html ? `<h2 class="board-group">${esc(g.g)}</h2><div class="grid boards-grid">${html}</div>` : "";
+    const main = g.items.filter((b) => !b.m).map((b) => board(b)).join("");
+    const minorItems = g.items.filter((b) => b.m);
+    const useMore = minorItems.length >= 3;
+    const minor = minorItems.map((b) => board(b, !useMore)).filter(Boolean);
+    if (!main && !minor.length) return "";
+    let extra = "";
+    if (minor.length && useMore) {
+      const on = moreOpen.has(g.g);
+      extra = `<div class="more-wrap"><div class="grid boards-grid more-boards" ${on ? "" : "hidden"}>${minor.join("")}</div>
+        <button class="btn small more-btn" data-g="${esc(g.g)}">${on ? "Mostrar menos" : `Mostrar mais (${minor.length})`}</button></div>`;
+    } else if (minor.length) {
+      extra = `<div class="grid boards-grid compact">${minor.join("")}</div>`;
+    }
+    return `<details class="bgroup" data-g="${esc(g.g)}" ${closedGroups.has(g.g) ? "" : "open"}><summary><h2 class="board-group">${esc(g.g)}</h2></summary>
+      ${main ? `<div class="grid boards-grid">${main}</div>` : ""}${extra}</details>`;
   }).join("");
+  app.querySelectorAll(".more-btn").forEach((btn) => btn.addEventListener("click", () => {
+    const box = btn.parentElement.querySelector(".more-boards");
+    box.hidden = !box.hidden;
+    const k = btn.dataset.g;
+    if (box.hidden) moreOpen.delete(k); else moreOpen.add(k);
+    btn.textContent = box.hidden ? `Mostrar mais (${box.children.length})` : "Mostrar menos";
+  }));
+  app.querySelectorAll("details.bgroup").forEach((d) => d.addEventListener("toggle", () => {
+    const s2 = new Set(state.closedGroups || []);
+    if (d.open) s2.delete(d.dataset.g); else s2.add(d.dataset.g);
+    state.closedGroups = [...s2];
+  }));
   // itens do menu sem quadro (a ESPN não tem esse número para esta liga) ficam apagados
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);

@@ -332,3 +332,19 @@ table.inj .note-cell { min-width: 260px; max-width: 460px; white-space: normal; 
 .starter { font-size: 11px; font-weight: 700; color: var(--win); text-transform: uppercase; letter-spacing: .03em; }
 .side-menu a.off { color: var(--muted); opacity: .5; cursor: not-allowed; text-decoration: line-through; }
 .side-menu a.off:hover { background: none; color: var(--muted); }
+details.bgroup { margin-bottom: 8px; }
+details.bgroup > summary { list-style: none; cursor: pointer; }
+details.bgroup > summary::-webkit-details-marker { display: none; }
+details.bgroup > summary h2.board-group::before { content: "▾ "; color: var(--muted); }
+details.bgroup:not([open]) > summary h2.board-group::before { content: "▸ "; }
+details.bgroup:not([open]) > summary h2.board-group { color: var(--muted); }
+details.bgroup:not([open]) { margin-bottom: 0; }
+.more-wrap { margin-top: 12px; }
+.more-wrap .more-boards { margin-bottom: 10px; }
+.boards-grid.compact { margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.board.small { padding: 10px 12px; }
+.board.small h3 { font-size: 13px; }
+.board.small li { padding: 3px 0; }
+.board.small .shot { width: 24px; height: 24px; }
+.board.small .val { font-size: 16px; }
+.board.small .who b { font-size: 13px; }
