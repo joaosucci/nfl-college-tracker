@@ -401,8 +401,8 @@ function gameCard(lg, g) {
   const note = g.note
     ? lg === "cfb" ? `<a href="#/bowl/${esc(g.id)}" title="Ver detalhes">${esc(g.note)} ›</a>` : esc(g.note)
     : "";
-  return `<div class="match${isFav ? " fav" : ""}"><div class="note">${tag}${note}</div>${row(away)}${row(home)}
-    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Drives e box score" : "Ver jogo"} ›</a>` : ""}</div></div>`;
+  return `<div class="match${isFav ? " fav" : ""}${g.state === "in" ? " is-live" : ""}"><div class="note">${tag}${note}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Drives e box score" : "Ver jogo"} ›</a>` : ""}</div></div>`;
 }
 function recentCfb() {
   const now = Date.now();
@@ -621,9 +621,10 @@ async function renderGame(lg, id) {
   const y = window.scrollY;
   app.innerHTML = `<div class="game-page">
     <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
-    <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
+    <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
       <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· atualiza sozinho a cada 30 s</span>' : ""}</div>${sitHTML}${lineScore}</div>
+    ${status.state !== "post" ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
     ${status.state === "pre" ? previewHTML(d, lg, home, away) : ""}
     ${winProbSVG(d, home, away, lg)}
     ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
@@ -717,6 +718,56 @@ async function loadH2H(lg, home, away, season, here) {
     return `<li><span class="muted small">${new Date(e.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })}</span> <b>${esc(w)}</b> venceu · ${esc(away.team.abbreviation)} ${esc(sc(a))} x ${esc(sc(h))} ${esc(home.team.abbreviation)}</li>`;
   });
   el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b> <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${years[years.length - 1]})</span></p><ul class="news">${rows.join("")}</ul>`;
+}
+
+// ------------------------------------------------------------------ Onde assistir no Brasil
+// A ESPN não informa transmissão no Brasil. Isto segue os acordos divulgados para 2026/27:
+// ESPN/Disney+: 2 jogos de domingo à tarde + Monday Night; sportv/Globoplay: Thursday Night, Sunday Night e 1 jogo de domingo à tarde;
+// ge tv (YouTube, grátis): 1 jogo de domingo à tarde; Netflix: véspera do Thanksgiving, Natal e 1 jogo da semana 18;
+// NFL Game Pass (DAZN): todos os jogos (inglês, cerca de 10 por semana em português). College: jogos selecionados na ESPN/Disney+.
+const BR = {
+  espn: { n: "ESPN", pt: true }, disney: { n: "Disney+", pt: true }, sportv: { n: "sportv", pt: true }, globoplay: { n: "Globoplay", pt: true },
+  getv: { n: "ge tv (YouTube, grátis)", pt: true }, netflix: { n: "Netflix", pt: null }, gamepass: { n: "NFL Game Pass (DAZN)", pt: null },
+};
+const NETFLIX_GAMES = [["2026-12-25", ["9", "3"]], ["2026-12-25", ["2", "7"]]]; // Natal: Packers x Bears, Bills x Broncos
+function brTV(lg, g) {
+  if (!g?.date) return null;
+  const et = new Date(new Date(g.date).toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const dow = et.getDay(), hr = et.getHours();
+  const ymd = new Date(g.date).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const ids = (g.teams || []).map((t) => t.id);
+  const note = g.note || "";
+  if (lg === "cfb") {
+    if (/Playoff|Championship/i.test(note)) return { sure: [], maybe: ["espn", "disney"], why: "A ESPN costuma passar o College Football Playoff no Brasil; confirme na grade da ESPN." };
+    return { sure: [], maybe: ["espn", "disney"], why: "A ESPN/Disney+ passa só alguns jogos de college por rodada; confirme na grade da ESPN." };
+  }
+  const sure = [], maybe = [];
+  let why = "";
+  if (/Super Bowl/i.test(note)) sure.push("espn", "disney", "sportv", "globoplay", "getv");
+  else if (/Wild Card|Divisional|Championship|AFC|NFC/i.test(note)) { maybe.push("espn", "disney", "sportv", "globoplay", "getv"); why = "Nos playoffs ESPN e sportv dividem os jogos e o ge tv passa 3; a divisão de cada rodada sai na semana."; }
+  else if (NETFLIX_GAMES.some(([d, t]) => d === ymd && t.every((x) => ids.includes(x)))) sure.push("netflix");
+  else if (ymd === "2026-11-25") sure.push("netflix");
+  else if (ymd.endsWith("-12-25") || (et.getMonth() === 10 && dow === 4 && et.getDate() >= 22 && et.getDate() <= 28)) { why = "Jogo especial (Natal ou Thanksgiving): canal no Brasil a confirmar."; }
+  else if (dow === 4) sure.push("sportv", "globoplay");
+  else if (dow === 1) sure.push("espn", "disney");
+  else if (dow === 0 && hr >= 19) sure.push("sportv", "globoplay");
+  else if (dow === 0) { maybe.push("espn", "disney", "sportv", "globoplay", "getv"); why = "Domingo à tarde: ESPN escolhe 2 jogos, sportv 1 e ge tv 1, definidos durante a semana. Os outros jogos ficam só no Game Pass."; }
+  else why = "Jogo fora dos horários fixos: canal no Brasil a confirmar.";
+  sure.push("gamepass");
+  return { sure, maybe, why };
+}
+function brTVHTML(lg, g, long = false) {
+  const b = brTV(lg, g);
+  if (!b) return "";
+  const name = (k) => BR[k].n;
+  const sure = b.sure.map(name), maybe = b.maybe.map(name);
+  if (!long) {
+    const txt = [...sure.filter((x) => !/Game Pass/.test(x)), ...(maybe.length ? [`${maybe.filter((x) => !/Globoplay|Disney/.test(x)).join(" / ")}?`] : [])].join(" · ") || "só Game Pass";
+    return `<div class="br-tv" title="${esc((b.why ? b.why + " " : "") + "Também no NFL Game Pass (DAZN).")}">🇧🇷 ${esc(txt)}${maybe.length || b.why ? " <span class=\"est\">estimativa</span>" : ""}</div>`;
+  }
+  const li = (k, sureFlag) => `<li><b>${esc(BR[k].n)}</b> <span class="muted small">${k === "gamepass" ? "narração em inglês; cerca de 10 jogos por semana também em português" : k === "netflix" ? "idioma a confirmar" : "em português"}${sureFlag ? "" : " · possível"}</span></li>`;
+  return `<div class="br-box"><h3>🇧🇷 Onde assistir no Brasil</h3><ul>${b.sure.map((k) => li(k, true)).join("")}${b.maybe.map((k) => li(k, false)).join("")}</ul>
+    ${b.why ? `<p class="muted small">${esc(b.why)}</p>` : ""}<p class="muted small">Pelos acordos de transmissão divulgados para 2026/27, não por uma grade oficial jogo a jogo.</p></div>`;
 }
 
 // ------------------------------------------------------------------ Página do time
@@ -2164,6 +2215,10 @@ function route(keepScroll = false) {
   if (a === "jogo") tab = "jogos";
   if (a === "comparar") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+  // bolinha vermelha na aba Jogos quando tem jogo acontecendo
+  const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
+  const jt = document.querySelector('.tabs a[data-tab="jogos"]');
+  if (jt) jt.innerHTML = nLive ? `Jogos <span class="tab-live">${nLive} ao vivo</span>` : "Jogos";
   if (!keepScroll) window.scrollTo(0, 0);
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
   if (keepScroll && (["time", "jogador", "bowl", "jogo"].includes(a) || (a === "favoritos" && state.editFavs))) return;

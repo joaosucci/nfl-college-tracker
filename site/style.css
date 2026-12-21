@@ -504,3 +504,16 @@ table.cmp2 .rk { font-size: 11px; color: var(--muted); font-weight: 400; }
 .cmp-lab { font-size: 13px; color: var(--muted); }
 .cmp-bar { display: flex; height: 6px; margin-top: 4px; border-radius: 3px; overflow: hidden; background: var(--line); }
 .cmp-bar span:first-child { background: var(--text); } .cmp-bar span:last-child { background: var(--accent); margin-left: auto; }
+
+/* ---------- Ao vivo e onde assistir ---------- */
+.match.is-live { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.live-badge { float: right; background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 6px; border-radius: 3px; }
+.live-badge::before, .tab-live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #fff; margin-right: 4px; vertical-align: 1px; animation: pulse 1.2s infinite; }
+.tab-live { background: var(--accent); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-left: 4px; vertical-align: 2px; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+.br-tv { font-size: 12px; color: var(--muted); padding: 4px 10px 0; }
+.br-tv .est, .br-box .est { font-size: 10px; border: 1px solid var(--line-strong); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+.br-box { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 10px 14px; margin: 12px 0; }
+.br-box h3 { margin: 0 0 6px; }
+.br-box ul { margin: 0; padding-left: 18px; }
+.br-box li { padding: 2px 0; }
