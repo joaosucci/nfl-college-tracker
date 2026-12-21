@@ -1057,7 +1057,7 @@ async function renderStats() {
     document.getElementById("boards").innerHTML = '<p class="muted">Estatísticas indisponíveis.</p>';
     return;
   }
-  if (location.hash !== "#/estatisticas" || state.statsLg !== lg) return;
+  if (!location.hash.startsWith("#/estatisticas") || state.statsLg !== lg) return;
   const teams = teamMap(lg);
   const n = state.statsAll ? 25 : 10;
   const closed = new Set(state.closedBoards || []);
@@ -1104,6 +1104,11 @@ async function renderStats() {
     if (d.open) s2.delete(d.dataset.g); else s2.add(d.dataset.g);
     state.closedGroups = [...s2];
   }));
+  if (state.statsJump) {
+    const k = state.statsJump;
+    state.statsJump = null;
+    setTimeout(() => app.querySelector(`.side-menu a[data-k="${k}"]`)?.click(), 50);
+  }
   // itens do menu sem quadro (a ESPN não tem esse número para esta liga) ficam apagados
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);
@@ -1483,14 +1488,48 @@ const hasLiveGames = () => [...(state.nfl?.games || []), ...(state.cfb?.games ||
 // ------------------------------------------------------------------ busca
 const search = document.getElementById("search");
 const results = document.getElementById("search-results");
-search.addEventListener("input", () => {
-  const q = search.value.trim().toLowerCase();
+// Busca de tudo: times, jogadores (NFL e college), estatísticas, estádios e regras
+const fold = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+let searchPlayersLoading = null;
+const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all([loadPlayers("nfl"), loadPlayers("cfb")]).catch(() => null));
+search.addEventListener("focus", () => { Promise.all([loadAllPlayers(), loadStadiums()]).then(() => { if (search.value.trim().length >= 2 && document.activeElement === search) runSearch(); }); });
+function rulesIndex() {
+  if (typeof PENALTIES === "undefined") return [];
+  return [
+    ...PENALTIES.flatMap((g) => g.items.map(([pt, en]) => ({ t: pt, s: en, h: "#/regras/faltas", k: "Falta" }))),
+    ...OFF_FORMS.map((f) => ({ t: f.n, s: "Formação de ataque", h: "#/regras/ataque", k: "Regras" })),
+    ...DEF_FORMS.map((f) => ({ t: f.n, s: "Frente da defesa", h: "#/regras/defesa", k: "Regras" })),
+    ...COVERAGES.map((f) => ({ t: f.n, s: "Cobertura", h: "#/regras/defesa", k: "Regras" })),
+    ...[...ROUTE_TREE.map((r) => r[1]), ...ROUTES_MORE.map((r) => r[0])].map((n) => ({ t: n, s: "Rota", h: "#/regras/rotas", k: "Regras" })),
+  ];
+}
+function runSearch() {
+  const q = fold(search.value.trim());
   if (q.length < 2) { results.hidden = true; return; }
-  const hits = [...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })), ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" }))]
-    .filter((t) => `${t.name} ${t.abbr}`.toLowerCase().includes(q))
-    .slice(0, 12);
-  results.innerHTML = hits.map((t) => `<a href="#/time/${t.lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.name)}</span><span class="muted small" style="margin-left:auto">${LG_NAME[t.lg]}</span></a>`).join("") || '<p class="muted" style="padding:10px;margin:0">Nada encontrado.</p>';
+  const words = q.split(/\s+/);
+  const match = (txt) => { const f = fold(txt); return words.every((w) => f.includes(w)); };
+  const teams = [...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })), ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" }))]
+    .filter((t) => match(`${t.name} ${t.abbr} ${t.short}`)).slice(0, 6);
+  const tm = (lg, id) => allTeams(lg).find((t) => t.id === id);
+  const players = ["nfl", "cfb"].flatMap((lg) => (state.players[lg] || []).filter((p) => match(p.n)).map((p) => ({ ...p, lg })))
+    .sort((a, b) => (b.lg === "nfl") - (a.lg === "nfl") || offScore(b) + defScore(b) - offScore(a) - defScore(a)).slice(0, 8);
+  const stats = BOARD_GROUPS.flatMap((g) => g.items.map((b) => ({ ...b, g: g.g }))).filter((b) => match(`${b.label} ${b.g}`)).slice(0, 5);
+  const stad = ["nfl", "cfb"].flatMap((lg) => Object.entries(state.stadiums?.[lg] || {}).filter(([, v]) => v.name && match(`${v.name} ${v.city}`)).map(([id, v]) => ({ id, v, lg }))).slice(0, 5);
+  const rules = rulesIndex().filter((r) => match(`${r.t} ${r.s}`)).slice(0, 5);
+  const sec = (title, html) => (html ? `<div class="sr-sec">${title}</div>${html}` : "");
+  const html =
+    sec("Times", teams.map((t) => `<a href="#/time/${t.lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.name)}</span><span class="muted small sr-r">${LG_NAME[t.lg]}</span></a>`).join("")) +
+    sec("Estádios", stad.map(({ id, v, lg }) => { const t = tm(lg, id); return `<a href="#/time/${lg}/${esc(id)}">${t ? img(t.logo) : ""}<span>${esc(v.name)}</span><span class="muted small sr-r">${esc(t?.short || "")}</span></a>`; }).join("")) +
+    sec("Jogadores", players.map((p) => { const t = tm(p.lg, p.t); return `<a href="${playerHref(p.lg, p.id)}">${t ? img(t.logo) : ""}<span>${esc(p.n)} <span class="muted small">${esc(p.p || "")}</span></span><span class="muted small sr-r">${esc(t?.short || "")} · ${LG_NAME[p.lg]}</span></a>`; }).join("")) +
+    sec("Estatísticas", stats.map((b) => `<a href="#/estatisticas/nfl/${b.k}"><span>${esc(b.label)}</span><span class="muted small sr-r">${esc(b.g)}</span></a>`).join("")) +
+    sec("Regras e jogadas", rules.map((r) => `<a href="${r.h}"><span>${esc(r.t)}</span><span class="muted small sr-r">${esc(r.s)}</span></a>`).join(""));
+  results.innerHTML = html || `<p class="muted" style="padding:10px;margin:0">${searchPlayersLoading && !state.players.nfl ? "Carregando jogadores…" : "Nada encontrado."}</p>`;
   results.hidden = false;
+}
+search.addEventListener("input", runSearch);
+search.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { const first = results.querySelector("a"); if (first) { location.hash = first.getAttribute("href"); results.hidden = true; search.value = ""; } }
+  if (e.key === "Escape") results.hidden = true;
 });
 results.addEventListener("click", () => { results.hidden = true; search.value = ""; });
 document.addEventListener("click", (e) => { if (!results.contains(e.target) && e.target !== search) results.hidden = true; });
@@ -1515,7 +1554,11 @@ function route(keepScroll = false) {
     else if (a === "tecnicos") renderCoaches();
     else if (a === "regras") renderRules(b);
     else if (a === "favoritos") renderFavorites();
-    else if (a === "estatisticas") renderStats();
+    else if (a === "estatisticas") {
+      if (b === "nfl" || b === "cfb") state.statsLg = b;
+      state.statsJump = c || null;
+      renderStats();
+    }
     else if (tab === "nfl-playoffs") renderNFLPlayoffs();
     else if (tab === "cfb-playoffs") renderCFBPlayoffs();
     else if (a === "cfb") renderCFB(b);
