@@ -621,17 +621,100 @@ async function renderGame(lg, id) {
     <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
-      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· atualiza sozinho a cada 30 s</span>' : ""}</div>${sitHTML}${lineScore}</div>
-    ${status.state === "pre" ? '<p class="muted">O jogo ainda não começou. A prévia com chance de vitória e duelos-chave vem na próxima etapa.</p>' : ""}
+      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· atualiza sozinho a cada 30 s</span>' : ""}</div>${sitHTML}${lineScore}</div>
+    ${status.state === "pre" ? previewHTML(d, lg, home, away) : ""}
     ${winProbSVG(d, home, away, lg)}
     ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
     ${drivesHTML(d, lg, home, away)}
-    ${boxScoreHTML(d, lg)}
+    ${status.state === "pre" ? "" : boxScoreHTML(d, lg)}
     <p class="legend">Fonte: ESPN.</p></div>`;
   if (!first) window.scrollTo(0, y);
   app.querySelectorAll("details.drive").forEach((x) => x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
+  if (status.state === "pre") loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
   clearTimeout(state.gameTimer);
   if (live) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
+}
+
+// ------------------------------------------------------------------ Prévia do jogo (antes de começar)
+function previewHTML(d, lg, home, away) {
+  const H = home.team, A = away.team;
+  const hc = teamColor(lg, H), ac = teamColor(lg, A);
+  const pr = d.predictor;
+  let ph = pr?.homeTeam?.gameProjection != null ? +pr.homeTeam.gameProjection : null;
+  const ts = state[lg]?.teamStats || {};
+  const fpi = state[lg]?.odds?.teams || {};
+  let src = "Matchup Predictor da ESPN";
+  if (ph == null && fpi[H.id]?.fpi != null && fpi[A.id]?.fpi != null) { ph = winProb(fpi[H.id].fpi + (d.header?.competitions?.[0]?.neutralSite ? 0 : 2), fpi[A.id].fpi); src = "diferença de FPI (+2 pontos de mando de campo)"; }
+  const pa = ph != null ? (pr?.awayTeam?.gameProjection != null && src.startsWith("Matchup") ? +pr.awayTeam.gameProjection : 100 - ph) : null;
+  const odds = (d.pickcenter || [])[0];
+  const probBar = ph != null ? `<div class="pv-prob"><div class="pv-names"><span>${esc(A.abbreviation)} <b>${pctTxt(pa)}</b></span><span><b>${pctTxt(ph)}</b> ${esc(H.abbreviation)}</span></div>
+      <div class="pv-bar"><span style="width:${pa}%;background:${ac}"></span><span style="width:${ph}%;background:${hc}"></span></div>
+      <p class="muted small">Chance de vitória pelo ${esc(src)}.${odds?.details ? ` Linha do jogo: ${esc(odds.details)}${odds.overUnder ? `, total de ${esc(odds.overUnder)} pontos` : ""}.` : ""}</p></div>` : "";
+  // duelos-chave: ataque de um contra a defesa do outro, com a posição de cada um na liga
+  const rank = (side, k, dir) => {
+    const rows = Object.entries(ts).map(([id, v]) => [id, v[side]?.[k]]).filter(([, v]) => v != null).sort((a, b) => dir * (b[1] - a[1]));
+    return Object.fromEntries(rows.map(([id], i) => [id, i + 1]));
+  };
+  const nT = Object.keys(ts).length;
+  const duel = (off, def) => {
+    const o = ts[off.id]?.off, df = ts[def.id]?.def;
+    if (!o || !df) return "";
+    const items = [["Pontos/jogo", "ppg", 1, -1], ["Passing yds/jogo", "pypg", 1, -1], ["Rushing yds/jogo", "rypg", 1, -1], ["Yards/play", "ypp", 1, -1], ["3rd down %", "third", 1, -1]];
+    return `<div class="card"><h3>Ataque do ${esc(off.shortDisplayName || off.abbreviation)} x defesa do ${esc(def.shortDisplayName || def.abbreviation)}</h3><table class="cmp duel"><thead><tr><th>${esc(off.abbreviation)} ataque</th><th></th><th>${esc(def.abbreviation)} defesa</th></tr></thead><tbody>${items.map(([label, k, d1, d2]) => {
+      const ro = rank("off", k, d1)[off.id], rd = rank("def", k, d2)[def.id];
+      const fmt = (v) => (k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : v.toFixed(1).replace(".", ","));
+      return `<tr><td>${fmt(o[k])} <span class="rk">${ro}º</span></td><td class="l muted small">${label}</td><td>${fmt(df[k])} <span class="rk">${rd}º</span></td></tr>`;
+    }).join("")}</tbody></table><p class="muted small">Posição entre ${nT} times: no ataque, 1º = o que mais produz; na defesa, 1º = a que menos cede.</p></div>`;
+  };
+  // líderes de cada lado
+  const L = Object.fromEntries((d.leaders || []).map((l) => [l.team?.id, l.leaders || []]));
+  const cats = [["passingYards", "Passe"], ["rushingYards", "Corrida"], ["receivingYards", "Recepção"], ["sacks", "Sacks"], ["totalTackles", "Tackles"]];
+  const leaderCell = (tid, cat) => {
+    const x = (L[tid] || []).find((y) => y.name === cat)?.leaders?.[0];
+    if (!x) return "<td>—</td>";
+    return `<td><a href="${playerHref(lg, x.athlete?.id)}"><b>${esc(x.athlete?.displayName || "")}</b></a><div class="muted small">${esc(x.displayValue || "")}</div></td>`;
+  };
+  const leaders = Object.keys(L).length ? `<div class="card scroll"><h3>Destaques de cada time na temporada</h3><table class="cmp lead"><thead><tr><th>${esc(A.abbreviation)}</th><th></th><th>${esc(H.abbreviation)}</th></tr></thead><tbody>
+    ${cats.map(([k, label]) => `<tr>${leaderCell(A.id, k)}<td class="muted small">${label}</td>${leaderCell(H.id, k)}</tr>`).join("")}</tbody></table></div>` : "";
+  // últimos 5 jogos
+  const l5 = Object.fromEntries((d.lastFiveGames || []).map((x) => [x.team?.id, x.events || []]));
+  const form = (t) => `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4><div class="form">${(l5[t.id] || []).slice().reverse().map((e) => `<span class="fg ${e.gameResult === "W" ? "w" : e.gameResult === "L" ? "l" : ""}" title="${esc(e.atVs)} ${esc(e.opponent?.displayName || "")}"><b>${esc(e.gameResult || "")}</b> ${esc(e.atVs)} ${esc(e.opponent?.abbreviation || "")} <span class="muted">${esc(e.score || "")}</span></span>`).join("") || '<span class="muted small">—</span>'}</div></div>`;
+  // lesões
+  const inj = Object.fromEntries((d.injuries || []).map((x) => [x.team?.id, x.injuries || []]));
+  const injList = (t) => {
+    const xs = (inj[t.id] || []).filter((i) => /Out|Doubtful|Questionable|Injured Reserve/i.test(i.status || "")).slice(0, 8);
+    return `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4>${xs.length ? `<ul class="inj-mini">${xs.map((i) => `<li><a href="${playerHref(lg, i.athlete?.id)}">${esc(i.athlete?.displayName || "")}</a> <span class="muted small">${esc(i.athlete?.position?.abbreviation || "")}</span> <span class="inj-st">${esc(INJ_STATUS[i.status]?.[0] || i.status)}</span></li>`).join("")}</ul>` : '<p class="muted small">Ninguém de fora.</p>'}</div>`;
+  };
+  return `<details class="sec" open><summary><h2>Prévia</h2></summary>${probBar}
+    <div class="grid two">${duel(A, H)}${duel(H, A)}</div>
+    ${leaders}
+    <h3>Últimos 5 jogos <span class="muted small">(o mais recente em cima)</span></h3><div class="grid two">${form(A)}${form(H)}</div>
+    <h3>Retrospecto entre eles</h3><div id="h2h"><p class="muted small">Buscando os últimos encontros…</p></div>
+    <h3>Lesões</h3><div class="grid two">${injList(A)}${injList(H)}</div></details>`;
+}
+async function loadH2H(lg, home, away, season, here) {
+  const slug = lg === "cfb" ? "college-football" : "nfl";
+  const years = Array.from({ length: 6 }, (_, i) => season - i);
+  const all = await Promise.all(years.map((y) => espn(`${ESPN_SITE}/${slug}/teams/${encodeURIComponent(home.team.id)}/schedule?season=${y}`).catch(() => null)));
+  if (location.hash !== here) return;
+  const games = all.flatMap((d) => d?.events || []).filter((e) => {
+    const c = e.competitions?.[0];
+    return c?.status?.type?.completed && c.competitors.some((x) => x.team?.id === away.team.id);
+  }).sort((a, b) => new Date(b.date) - new Date(a.date));
+  const el = document.getElementById("h2h");
+  if (!el) return;
+  if (!games.length) { el.innerHTML = `<p class="muted small">Não se enfrentaram nas últimas ${years.length} temporadas regulares.</p>`; return; }
+  let wh = 0, wa = 0;
+  const rows = games.map((e) => {
+    const c = e.competitions[0];
+    const s = (id) => c.competitors.find((x) => x.team?.id === id);
+    const h = s(home.team.id), a = s(away.team.id);
+    const sc = (x) => (typeof x.score === "object" ? x.score.displayValue : x.score);
+    if (h.winner) wh++; else if (a.winner) wa++;
+    const w = h.winner ? home.team.abbreviation : a.winner ? away.team.abbreviation : "Empate";
+    return `<li><span class="muted small">${new Date(e.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })}</span> <b>${esc(w)}</b> venceu · ${esc(away.team.abbreviation)} ${esc(sc(a))} x ${esc(sc(h))} ${esc(home.team.abbreviation)}</li>`;
+  });
+  el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b> <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${years[years.length - 1]})</span></p><ul class="news">${rows.join("")}</ul>`;
 }
 
 // ------------------------------------------------------------------ Página do time

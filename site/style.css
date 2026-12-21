@@ -463,3 +463,21 @@ table.box tr.tot td { font-weight: 700; }
   details.drive > summary { grid-template-columns: 24px 1fr; }
   details.drive > summary .dinfo, details.drive > summary svg { grid-column: 1 / -1; }
 }
+
+/* ---------- Prévia ---------- */
+.pv-prob { margin: 6px 0 14px; }
+.pv-names { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 4px; }
+.pv-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--line); }
+.pv-bar span { display: block; height: 100%; }
+table.duel td { text-align: center; padding: 5px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+table.duel { width: 100%; border-collapse: collapse; }
+table.duel .rk, .duel .rk { font-size: 11px; color: var(--muted); }
+table.lead { width: 100%; border-collapse: collapse; }
+table.lead td, table.lead th { text-align: center; padding: 6px; border-bottom: 1px solid var(--line); }
+.form { display: flex; flex-direction: column; gap: 4px; }
+.fg { font-size: 14px; padding: 3px 8px; border-left: 3px solid var(--line-strong); background: var(--panel); }
+.fg.w { border-left-color: #2e7d32; } .fg.l { border-left-color: var(--accent); }
+ul.inj-mini { list-style: none; padding: 0; margin: 0; }
+ul.inj-mini li { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.inj-st { font-size: 12px; color: var(--accent); font-weight: 600; }
+table.duel th { font-size: 12px; color: var(--muted); padding: 4px; }
