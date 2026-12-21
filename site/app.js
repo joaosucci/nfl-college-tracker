@@ -601,6 +601,14 @@ const POS_LABEL = { lt: "LT", lg: "LG", c: "C", rg: "RG", rt: "RT", te: "TE", te
 
 async function fetchDepth(lg, id) {
   const key = `dc:${lg}:${id}`;
+  // a ESPN nem sempre libera o depth chart para o navegador: usa a cópia da rotina e só tenta direto se faltar
+  if (lg === "nfl" && !(key in state.rosters)) {
+    try {
+      state.depthNfl = state.depthNfl || (await load("depth-nfl"));
+      const dc = state.depthNfl.teams?.[id];
+      if (dc) state.rosters[key] = dc;
+    } catch (e) { /* segue para a ESPN */ }
+  }
   if (!(key in state.rosters)) {
     try {
       const slug = lg === "nfl" ? "nfl" : "college-football";
