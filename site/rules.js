@@ -222,11 +222,25 @@ function renderRules(sub) {
       <div class="grid three">${COVERAGES.map((c) => `<div class="card form-card">${diagram({ def: c.def, off: OL_MINI, zones: c.zones, h: 58 })}<h3>${c.n} <span class="muted small">${c.tag}</span></h3><p>${c.d}</p></div>`).join("")}</div>`;
   } else {
     const routeCard = ([num, n, d, path]) => `<div class="card form-card">${diagram({ off: [["WR", 50, 72]], routes: [{ d: path }], y0: 4, h: 80, los: 69.5, ball: false })}<h3>${num !== null ? `<span class="route-n">${num}</span> ` : ""}${n}</h3><p>${d}</p></div>`;
-    const tree = diagram({ off: [["WR", 50, 72]], y0: 4, h: 80, los: 69.5, ball: false,
-      routes: ROUTE_TREE.map(([num, , , path]) => {
-        const pts = path.match(/-?\d+(\.\d+)?/g).map(Number);
-        return { d: path, t: num, tx: pts[pts.length - 2] + (num === "9" ? 3 : 0), ty: pts[pts.length - 1] - 2 };
-      }) });
+    // árvore no formato clássico: tronco saindo do WR, rotas curtas embaixo e as longas saindo do mesmo ponto lá em cima
+    const H = 30; // ponto de onde saem as rotas longas
+    const T = [
+      ["M50 76 L50 52 Q50 46 44 46 L14 46", "1 Flat", 9, 47.2, "end"],
+      ["M50 52 L57 58", "(0) Hitch", 58, 65, "start"],
+      ["M50 54 L70 38", "2 Slant", 74, 37, "start"],
+      [`M50 76 L50 6`, "9 Go", 50, 3.5, "middle"],
+      [`M50 ${H} L28 12`, "7 Corner", 25, 8.5, "end"],
+      [`M50 ${H} L72 12`, "8 Post", 75, 8.5, "start"],
+      [`M50 ${H} L20 ${H}`, "5 Out", 14, H + 1.2, "end"],
+      [`M50 ${H} L80 ${H}`, "6 Dig", 86, H + 1.2, "start"],
+      [`M50 ${H} L40 40`, "3 Comeback", 38, 44, "end"],
+      [`M50 ${H} L58 39`, "4 Curl", 60, 43, "start"],
+    ];
+    const tree = `<svg class="dg tree-svg" viewBox="0 0 100 84" role="img" aria-label="Árvore de rotas">
+      <defs><marker id="arr2" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
+      ${T.map(([d]) => `<path class="dg-route" d="${d}" marker-end="url(#arr2)"/>`).join("")}
+      ${T.map(([, t, x, y, an]) => `<text class="dg-rt" x="${x}" y="${y}" text-anchor="${an}">${t}</text>`).join("")}
+      <g class="dg-o"><circle cx="50" cy="78" r="2.9"/><text x="50" y="79">WR</text></g></svg>`;
     body = `<p class="lede">Cada recebedor tem um caminho combinado na jogada: a rota. As principais formam a "árvore de rotas", numerada de 0 a 9 (a numeração muda um pouco de time para time).</p>
       ${ROUTE_LEGEND}
       <div class="grid two"><div class="card tree">${tree}</div><div class="card"><ol class="tree-list">${ROUTE_TREE.map(([num, n]) => `<li><span class="route-n">${num}</span> ${n}</li>`).join("")}</ol></div></div>

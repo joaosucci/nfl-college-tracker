@@ -303,7 +303,8 @@ details.board.flash { box-shadow: 0 0 0 3px var(--accent); }
 .dg-zt { font: 700 2.6px "Barlow Condensed", sans-serif; text-anchor: middle; fill: var(--muted); text-transform: uppercase; }
 .dg-route { fill: none; stroke: var(--accent); stroke-width: .8; stroke-linejoin: round; }
 .dg-arrow { fill: var(--accent); }
-.dg-rt { font: 700 3.2px "Barlow Condensed", sans-serif; fill: var(--text); text-anchor: middle; }
+.dg-rt { font: 700 3.4px "Barlow Condensed", sans-serif; fill: var(--text); text-anchor: middle; }
+.tree-svg .dg-route { stroke-width: 1; }
 .form-card h3 { margin: 0 0 4px; }
 .form-card p { margin: 0; font-size: 14px; color: var(--muted); }
 .pen-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -348,3 +349,19 @@ details.bgroup:not([open]) { margin-bottom: 0; }
 .board.small .shot { width: 24px; height: 24px; }
 .board.small .val { font-size: 16px; }
 .board.small .who b { font-size: 13px; }
+.team-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.team-head .facts { align-items: flex-end; }
+.ir-wrap { margin-left: auto; position: relative; align-self: center; }
+.ir-btn { font: 700 18px "Barlow Condensed", sans-serif; letter-spacing: .04em; background: var(--accent); color: #fff; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+.ir-btn span:empty { display: none; }
+.ir-btn span { display: inline-block; margin-left: 4px; background: rgba(255,255,255,.25); border-radius: 10px; padding: 0 7px; font-size: 14px; }
+.ir-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(760px, 92vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; padding: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.3); }
+.ir-pop h3 { margin: 0 0 8px; }
+.ir-pop .x { position: absolute; top: 4px; right: 10px; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
+.ir-pop .card { border: 0; padding: 0; box-shadow: none; }
+.stadium { margin-top: 10px; font-size: 14px; }
+details.sec > summary { list-style: none; cursor: pointer; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary h2::before { content: "▾ "; color: var(--muted); }
+details.sec:not([open]) > summary h2::before { content: "▸ "; }
+details.sec:not([open]) > summary h2 { color: var(--muted); }

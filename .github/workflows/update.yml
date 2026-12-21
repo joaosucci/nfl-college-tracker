@@ -45,6 +45,7 @@ jobs:
           else
             python scripts/update_data.py --window 1
           fi
+          python scripts/update_stadiums.py || true
       - name: Salvar dados no repositório
         id: commit
         run: |

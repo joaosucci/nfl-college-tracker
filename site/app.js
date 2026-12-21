@@ -787,19 +787,35 @@ async function renderTeam(lg, id) {
       ${img(t.logo)}
       <div><h1>${esc(t.name)}</h1>
         <div class="muted">${esc(lg === "nfl" ? t.division : t.conference)}</div>
-        <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
+        <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}
+          <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop" id="ir-pop" hidden><button class="x" aria-label="Fechar">×</button><h3>Injury report</h3><div id="injuries"><p class="muted">Carregando lesões…</p></div></div></div>
+        </div>
+        <div class="stadium" id="stadium"></div>
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
-    <h2>Destaques do elenco</h2>
-    <div id="highlights"><p class="muted">Carregando jogadores…</p></div>
-    <h2>Injury report</h2>
-    <div id="injuries"><p class="muted">Carregando lesões…</p></div>
-    <h2>Comissão técnica</h2>
-    <div id="coaches"><p class="muted">Carregando…</p></div>
-    <h2>Elenco</h2>
+    ${secOpen("coaches", "Comissão técnica")}<div id="coaches"><p class="muted">Carregando…</p></div></details>
+    ${secOpen("highlights", "Destaques do elenco")}<div id="highlights"><p class="muted">Carregando jogadores…</p></div></details>
+    ${secOpen("roster", "Elenco")}
     <div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
-    <div id="roster"><p class="muted">Carregando elenco…</p></div>`;
+    <div id="roster"><p class="muted">Carregando elenco…</p></div></details>`;
+  app.querySelectorAll("details.sec").forEach((d) => d.addEventListener("toggle", () => {
+    const c = (state.closedSecs = state.closedSecs || new Set());
+    if (d.open) c.delete(d.dataset.sec); else c.add(d.dataset.sec);
+  }));
+  const irBtn = document.getElementById("ir-btn");
+  const irPop = document.getElementById("ir-pop");
+  irBtn.addEventListener("click", (e) => { e.stopPropagation(); irPop.hidden = !irPop.hidden; });
+  irPop.querySelector(".x").addEventListener("click", () => (irPop.hidden = true));
+  irPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => irPop && (irPop.hidden = true), { once: true });
+  loadStadiums().then((st) => {
+    const v = st[lg]?.[id];
+    const el = document.getElementById("stadium");
+    if (!v || !el || !v.name) return;
+    const bits = [v.city, v.capacity ? `${num(v.capacity)} lugares` : "", v.grass === true ? "grama natural" : v.grass === false ? "grama sintética" : "", v.indoor === true ? "coberto" : v.indoor === false ? "a céu aberto" : ""].filter(Boolean);
+    el.innerHTML = `<span class="muted">Estádio:</span> <b>${esc(v.name)}</b> <span class="muted">· ${esc(bits.join(" · "))}</span>`;
+  });
   app.querySelectorAll("#roster-view button").forEach((b) => b.addEventListener("click", () => {
     state.rosterView = b.dataset.v;
     app.querySelectorAll("#roster-view button").forEach((x) => x.classList.toggle("on", x === b));
@@ -835,7 +851,12 @@ async function renderTeam(lg, id) {
   if (location.hash !== `#/time/${lg}/${id}`) return;
   fetchLeagueInjuries(lg).then((league) => {
     const el = document.getElementById("injuries");
-    if (el && location.hash === `#/time/${lg}/${id}`) el.innerHTML = injuryHTML(lg, id, roster, depth, statsById, league);
+    if (el && location.hash === `#/time/${lg}/${id}`) {
+      el.innerHTML = injuryHTML(lg, id, roster, depth, statsById, league);
+      const n = el.querySelectorAll("tbody tr").length;
+      const cnt = document.getElementById("ir-count");
+      if (cnt) cnt.textContent = n ? String(n) : "";
+    }
   });
   const people = {};
   (roster.athletes || []).forEach((g) => g.items.forEach((a) => (people[String(a.id)] = a)));
@@ -1098,6 +1119,13 @@ async function renderStats() {
 }
 
 // ------------------------------------------------------------------ Comissão técnica
+const secOpen = (k, title) => `<details class="sec" data-sec="${k}" ${state.closedSecs?.has(k) ? "" : "open"}><summary><h2>${title}</h2></summary>`;
+async function loadStadiums() {
+  if (!state.stadiums) {
+    try { state.stadiums = await load("stadiums"); } catch (e) { state.stadiums = { nfl: {}, cfb: {} }; }
+  }
+  return state.stadiums;
+}
 async function loadCoaches() {
   if (!state.coaches) {
     try { state.coaches = await load("coaches"); } catch (e) { state.coaches = { nfl: {}, cfb: {} }; }
