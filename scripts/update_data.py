@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -252,6 +253,7 @@ def enrich_cfb_offense(players: list, season: int, team_ids: list) -> list:
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(one, team_ids))
     for tid, lead, roster in results:
+        HEAD_COACHES.setdefault("cfb", {})[str(tid)] = head_coach(roster)
         if not lead:
             continue
         people = {}
@@ -295,6 +297,74 @@ def enrich_cfb_offense(players: list, season: int, team_ids: list) -> list:
             if td:
                 p["td"] = td
     return [p for p in by_id.values() if p.get("n")]
+
+
+HEAD_COACHES: dict = {}
+
+
+def head_coach(roster: dict | None) -> dict | None:
+    c = ((roster or {}).get("coach") or [None])[0]
+    if not c:
+        return None
+    return {"name": f"{c.get('firstName', '')} {c.get('lastName', '')}".strip(), "exp": c.get("experience")}
+
+
+WIKI_GROUPS = {
+    "head coaches": "head",
+    "offensive coaches": "offense",
+    "defensive coaches": "defense",
+    "special teams coaches": "special",
+    "strength and conditioning": "strength",
+}
+WIKI_LINK = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]")
+WIKI_JUNK = re.compile(r"<[^>]+>|\{\{[^}]*\}\}|'{2,}")
+
+
+def wiki_staff(team_name: str) -> list:
+    """Comissão técnica da NFL a partir do template '<Time> staff' da Wikipedia."""
+    title = "Template:" + team_name.replace(" ", "_") + "_staff"
+    url = f"https://en.wikipedia.org/w/index.php?title={urllib.parse.quote(title)}&action=raw"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "gridiron-tracker/1.0 (site pessoal de estatisticas)"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            text = r.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return []
+    group = None
+    staff = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith(";"):
+            key = line[1:].strip().lower()
+            group = next((g for k, g in WIKI_GROUPS.items() if key.startswith(k)), None)
+            continue
+        if not group or not line.startswith("*"):
+            continue
+        sep = "–" if "–" in line else (" - " if " - " in line else None)
+        if not sep:
+            continue
+        role, _, who = line[1:].partition(sep)
+        who = WIKI_JUNK.sub("", WIKI_LINK.sub(r"\1", who)).strip()
+        role = WIKI_JUNK.sub("", WIKI_LINK.sub(r"\1", role)).strip()
+        if who:
+            staff.append({"g": group, "role": role, "name": re.sub(r"\s+", " ", who)})
+    return staff
+
+
+def build_coaches(nfl: dict, cfb: dict) -> dict:
+    nfl_teams = [t for c in nfl["conferences"] for d in c["divisions"] for t in d["teams"]]
+
+    def one(t):
+        try:
+            roster = get_json(f"{SITE}/nfl/teams/{t['id']}/roster")
+        except RuntimeError:
+            roster = None
+        return t["id"], {"head": head_coach(roster), "staff": wiki_staff(t["name"])}
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        out_nfl = dict(pool.map(one, nfl_teams))
+    out_cfb = {tid: {"head": h, "staff": []} for tid, h in HEAD_COACHES.get("cfb", {}).items()}
+    return {"nfl": out_nfl, "cfb": out_cfb}
 
 
 # ---------------------------------------------------------------- jogos do playoff
@@ -399,15 +469,17 @@ def build_cfb() -> dict:
     # jogos do CFP na pós-temporada
     sb = get_json(f"{SITE}/college-football/scoreboard?seasontype=3&groups=80&limit=300")
     cfp_games = []
+    post_games = []
     for ev in sb.get("events", []):
         g = game_brief(ev)
+        post_games.append(g)
         if g["note"] and "Playoff" in g["note"]:
             cfp_games.append(g)
 
     if season is None:
         season = sb.get("season", {}).get("year")
 
-    return {"season": season, "conferences": conferences, "rankings": rankings, "cfpGames": cfp_games}
+    return {"season": season, "conferences": conferences, "rankings": rankings, "cfpGames": cfp_games, "postGames": post_games}
 
 
 # ---------------------------------------------------------------- main
@@ -449,6 +521,7 @@ def main() -> int:
     write("cfb.json", cfb)
     print(f"College: {len(cfb_ids)} times")
 
+    write("coaches.json", build_coaches(nfl, cfb))
     write("meta.json", {"updated": now})
     return 0
 
