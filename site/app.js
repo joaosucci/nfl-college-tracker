@@ -1,4 +1,4 @@
-/* Gridiron: site estático de NFL e college football.
+/* Sport Stats: site estático de NFL e college football.
    Base: data/*.json (gerados pela rotina do GitHub). Placar, classificação e rankings
    também podem vir direto da ESPN pelo navegador (botão Atualizar). */
 "use strict";
