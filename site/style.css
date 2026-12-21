@@ -598,3 +598,5 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
 .map-all { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .linkbtn:hover { color: var(--text); }
+.guide-tbl th, .guide-tbl td { text-align: left !important; }
+.guide-tbl .num { text-align: right !important; }
