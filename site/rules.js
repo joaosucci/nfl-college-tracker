@@ -267,14 +267,55 @@ const DEF_GUIDE = [
 ];
 const defGuideHTML = () => DEF_GUIDE.map((g) => `<details class="card guide" open><summary><h3>${g.t}</h3></summary><p>${g.d}</p><ul class="plain">${g.sub.map(([n, d]) => `<li><b>${n}.</b> ${d}</li>`).join("")}</ul></details>`).join("");
 
+
+// ------------------------------------------------------------------ como funciona o jogo (do básico ao avançado)
+const BASICS = [
+  { lvl: "Básico", items: [
+    ["O objetivo", "Dois times de 11 jogadores. Um ataca (offense) e o outro defende (defense). O ataque tenta levar a bola até a <b>end zone</b> do adversário, a área pintada no fim do campo. O campo tem 100 jardas (cerca de 91 metros) entre as duas end zones."],
+    ["Touchdown: 6 pontos", "Entrar na end zone com a bola, correndo ou pegando um passe lá dentro, é um <b>touchdown</b> e vale 6 pontos. Depois o time tem uma tentativa extra: chutar entre as traves (<b>extra point</b>, 1 ponto) ou tentar entrar na end zone de novo a partir da linha de 2 jardas (<b>two-point conversion</b>, 2 pontos)."],
+    ["Downs: 4 tentativas para andar 10 jardas", "O ataque tem 4 tentativas, chamadas <b>downs</b>, para avançar pelo menos 10 jardas. Cada jogada é um down: 1st down, 2nd down, 3rd down, 4th down. Se em até 4 tentativas o time andar as 10 jardas, ganha um novo <b>first down</b>: a contagem volta para a primeira tentativa e ele precisa de mais 10 jardas. É assim que o time vai empurrando o campo até a end zone."],
+    ["Como ler o placar de downs", "\"3rd & 4\" quer dizer 3ª tentativa, faltando 4 jardas para o first down. \"1st & 10\" é a situação padrão de quem acabou de ganhar um first down. \"& Goal\" aparece quando a end zone está a menos de 10 jardas: aí não há mais first down, só o touchdown."],
+    ["Field goal: 3 pontos", "Em qualquer down o time pode chutar a bola entre as traves. É o <b>field goal</b>, que vale 3 pontos. Costuma acontecer no 4th down, quando o time está perto o bastante (até umas 50 a 55 jardas de distância do gol) mas não conseguiu o first down."],
+    ["Punt", "No 4th down longe do gol, o time normalmente desiste de tentar e chuta a bola para longe: é o <b>punt</b>. A posse passa para o adversário, mas ele começa bem mais longe da end zone que precisa atacar."],
+    ["Turnover on downs", "Se o time tenta no 4th down e não consegue as jardas, perde a posse ali mesmo. É o <b>turnover on downs</b>, e o adversário começa com a bola naquele ponto. Por isso arriscar no 4th down é uma decisão grande."],
+    ["Correr ou passar", "Cada jogada começa com o <b>snap</b>: o center passa a bola para o quarterback (QB). Ele pode entregar para um running back correr (<b>run</b>) ou lançar para frente para um recebedor (<b>pass</b>). Só é permitido um passe para frente por jogada, e ele precisa sair de trás da linha de scrimmage."],
+    ["Quando a jogada acaba", "A jogada termina quando quem está com a bola é derrubado (<b>tackle</b>), sai do campo, faz touchdown, ou quando o passe cai no chão sem ninguém pegar (<b>incomplete pass</b>). No passe incompleto a bola volta para onde estava e o down é gasto."],
+  ] },
+  { lvl: "Intermediário", items: [
+    ["Linha de scrimmage", "É a linha imaginária onde a bola está antes de cada jogada. Ataque e defesa ficam um de cada lado e ninguém pode cruzar antes do snap (se cruzar, é falta)."],
+    ["Turnovers: interception e fumble", "O ataque perde a bola de dois jeitos durante a jogada: quando a defesa pega um passe (<b>interception</b>) ou quando quem está com a bola deixa ela cair e a defesa recupera (<b>fumble</b>). A defesa pode até correr com a bola e fazer touchdown (pick-six, no caso da interception)."],
+    ["Sack", "Quando a defesa derruba o quarterback atrás da linha de scrimmage antes de ele lançar. O ataque perde jardas e o down."],
+    ["Safety: 2 pontos", "Se quem está com a bola é derrubado dentro da própria end zone, a defesa ganha 2 pontos (<b>safety</b>) e ainda recebe a bola de volta."],
+    ["Kickoff", "Todo tempo começa, e todo placar recomeça, com um chute longo para o adversário: o <b>kickoff</b>. Quem recebe tenta correr de volta o máximo possível (<b>return</b>). Se a bola cai na end zone ou o recebedor se ajoelha lá, é <b>touchback</b> e o time começa num ponto fixo do campo."],
+    ["Fair catch", "No punt ou no kickoff, o recebedor pode levantar o braço para pedir <b>fair catch</b>: ninguém pode encostar nele, mas ele também não pode correr depois de pegar."],
+    ["Penalties (as faltas)", "Os árbitros jogam uma bandeira amarela (<b>flag</b>) quando há falta. A punição costuma ser em jardas (5, 10 ou 15) e às vezes um first down automático. O time que sofreu pode recusar a punição se o resultado da jogada for melhor para ele. Veja a lista completa na aba Penalties."],
+    ["Tempo de jogo", "São 4 quartos de 15 minutos (60 minutos no total), com intervalo depois do 2º quarto (halftime). O relógio para em passes incompletos, quando o jogador sai pela lateral, em faltas, pontos e timeouts. Cada time tem 3 <b>timeouts</b> por tempo. Há um aviso automático aos 2 minutos de cada tempo (two-minute warning, na NFL)."],
+    ["Overtime", "Empate no fim do tempo normal vai para a prorrogação. Na NFL são 10 minutos em que os dois times têm a chance de ter a bola (nos playoffs segue até alguém vencer). No college cada time ataca a partir da jarda 25 do adversário, alternando, até alguém vencer."],
+  ] },
+  { lvl: "Avançado", items: [
+    ["Field position", "Onde o time começa com a bola importa muito: começar na própria jarda 20 é bem pior que começar no meio do campo. Por isso punts bem colocados, retornos longos e turnovers mudam jogos, mesmo sem virar pontos na hora."],
+    ["Red zone", "As últimas 20 jardas antes da end zone. Times bons convertem a red zone em touchdown, e não só em field goal. É uma estatística muito olhada."],
+    ["Clock management", "No fim do jogo, quem está ganhando tenta gastar o relógio (correndo com a bola, que mantém o relógio andando, ou ajoelhando: <b>kneel down</b>). Quem está perdendo usa passes para a lateral, timeouts e o <b>spike</b> (jogar a bola no chão de propósito para parar o relógio, gastando um down)."],
+    ["Ir para o 4th down", "Times modernos arriscam mais no 4th down do que antigamente, guiados por estatística (analytics): perto do meio do campo e com poucas jardas para andar, tentar costuma valer mais que chutar."],
+    ["Two-point conversion", "Em vez do extra point de 1 ponto, o time tenta mais uma jogada da linha de 2 jardas (de 3 no college) valendo 2. Usado quando o placar pede (por exemplo, para ficar 8 pontos atrás, ou empatar no fim)."],
+    ["Onside kick", "Kickoff curto e de propósito, para o time que chutou tentar recuperar a bola. Usado quando está perdendo no fim do jogo. Hoje é raro e difícil de dar certo."],
+    ["Challenge e replay", "O técnico pode desafiar uma marcação jogando uma bandeira vermelha (<b>challenge</b>). Os árbitros revisam no vídeo. Algumas jogadas (pontos e turnovers) são revisadas automaticamente."],
+    ["Playoffs da NFL", "14 times vão aos playoffs: 7 de cada conferência (AFC e NFC). Os 4 campeões de divisão são os seeds 1 a 4 e os 3 melhores restantes são <b>wild cards</b> (seeds 5 a 7). Só o seed 1 folga na primeira rodada (bye). O campeão de cada conferência vai ao Super Bowl."],
+    ["College Football Playoff", "No college, 12 times vão aos playoffs (CFP), escolhidos por um comitê. Os campeões de conferência mais bem colocados têm vaga garantida e os 4 primeiros folgam na primeira rodada. Os outros times bons jogam os <b>bowls</b>, jogos de fim de temporada com patrocinadores."],
+  ] },
+];
+const basicsHTML = () => BASICS.map((g, gi) => `<h2>${g.lvl}</h2>${g.items.map(([t, d], i) => `<details class="card guide basic" ${gi === 0 ? "open" : ""}><summary><h3>${t}</h3></summary><p>${d}</p></details>`).join("")}`).join("");
+
 // ------------------------------------------------------------------ página
 function renderRules(sub) {
   const app = document.getElementById("app");
-  const tabs = [["faltas", "Penalties"], ["ataque", "Formações de ataque"], ["defesa", "Defesa e coverages"], ["rotas", "Rotas"]];
-  sub = tabs.some((t) => t[0] === sub) ? sub : "faltas";
+  const tabs = [["jogo", "Como funciona"], ["faltas", "Penalties"], ["ataque", "Formações de ataque"], ["defesa", "Defesa e coverages"], ["rotas", "Rotas"]];
+  sub = tabs.some((t) => t[0] === sub) ? sub : "jogo";
   const seg = `<div class="seg">${tabs.map(([k, l]) => `<a class="segl ${k === sub ? "on" : ""}" href="#/regras/${k}">${l}</a>`).join("")}</div>`;
   let body = "";
-  if (sub === "faltas") {
+  if (sub === "jogo") {
+    body = `<p class="lede">Do básico ao avançado. Comece pelo objetivo e pelos downs: o resto do jogo gira em torno disso. Clique em cada tópico para abrir ou fechar.</p>${basicsHTML()}`;
+  } else if (sub === "faltas") {
     body = `<p class="lede">Da mais comum para a mais rara, pela frequência numa temporada típica da NFL. A ordem é aproximada: muda um pouco de ano para ano.</p>
       ${PENALTIES.map((g) => `<h2>${g.tier}</h2><div class="pen-list">${g.items
         .map(([pt, en, pen, desc]) => `<div class="card pen"><div class="pen-top"><b>${en}</b></div><div class="pen-yds">${pen}</div><p>${desc}</p></div>`)
