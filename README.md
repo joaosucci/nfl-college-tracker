@@ -9,9 +9,10 @@ jogadores do ataque e o destaque da defesa.
 - `scripts/update_data.py` baixa os dados da API pública da ESPN e grava `site/data/*.json`.
   Só usa a biblioteca padrão do Python.
 - `site/` é um site estático (HTML, CSS e JavaScript puro) que lê esses JSON.
-- `.github/workflows/update.yml` roda todo dia às 7h (Brasília). Se algum jogo terminou nas
-  últimas 36 horas, atualiza os dados, salva no repositório e publica no GitHub Pages.
-  Em dias sem jogo não faz nada.
+- `.github/workflows/update.yml` roda a cada 30 minutos. Se há jogo ao vivo ou que acabou na
+  última hora, atualiza os dados, salva no repositório e publica no GitHub Pages. Fora disso
+  não faz nada. Uma vez por dia (7h15 de Brasília) também confere as últimas 36 horas.
+- A página aberta no navegador recarrega os dados sozinha a cada 5 minutos.
 
 ## Rodar localmente
 

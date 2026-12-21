@@ -2,7 +2,8 @@
 """Baixa os dados da API pública da ESPN e gera os JSON usados pelo site.
 
 Uso:
-    python scripts/update_data.py            # só atualiza se houve jogo nas últimas 36h
+    python scripts/update_data.py            # só atualiza se há jogo ao vivo ou que acabou há pouco
+    python scripts/update_data.py --window 36  # ...ou que acabou nas últimas 36h
     python scripts/update_data.py --force    # atualiza tudo agora
 
 Sem dependências externas (só a biblioteca padrão do Python).
@@ -110,21 +111,29 @@ def standing_row(entry: dict) -> dict:
 
 # ---------------------------------------------------------------- jogos recentes
 
-def had_recent_games(hours: int = 36) -> bool:
-    """True se algum jogo de NFL ou college terminou nas últimas `hours` horas."""
+def scoreboards() -> dict:
+    """Placar atual (semana corrente) de NFL e college (FBS)."""
+    out = {}
+    for key, league, extra in (("nfl", "nfl", ""), ("cfb", "college-football", "?groups=80&limit=300")):
+        try:
+            out[key] = get_json(f"{SITE}/{league}/scoreboard{extra}")
+        except RuntimeError:
+            out[key] = {"events": []}
+    return out
+
+
+def should_update(boards: dict, hours: float) -> bool:
+    """True se há jogo em andamento ou se algum terminou nas últimas `hours` horas."""
     now = dt.datetime.now(dt.timezone.utc)
-    days = {(now - dt.timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 3)}
-    for league in ("nfl", "college-football"):
-        for day in days:
-            extra = "&groups=80&limit=300" if league == "college-football" else ""
-            try:
-                sb = get_json(f"{SITE}/{league}/scoreboard?dates={day}{extra}")
-            except RuntimeError:
-                continue
-            for ev in sb.get("events", []):
-                status = ev["competitions"][0]["status"]["type"]
-                when = dt.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
-                if status.get("completed") and now - when < dt.timedelta(hours=hours + 5):
+    for sb in boards.values():
+        for ev in sb.get("events", []):
+            status = ev["competitions"][0]["status"]["type"]
+            if status.get("state") == "in":
+                return True
+            if status.get("completed"):
+                start = dt.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
+                # jogo dura ~3h30; conta a partir do fim aproximado
+                if now - (start + dt.timedelta(hours=3.5)) < dt.timedelta(hours=hours):
                     return True
     return False
 
@@ -226,6 +235,8 @@ def game_brief(ev: dict) -> dict:
         "name": ev.get("shortName"),
         "note": notes[0] if notes else None,
         "status": comp["status"]["type"].get("shortDetail"),
+        "state": comp["status"]["type"].get("state"),
+        "broadcast": (comp.get("broadcasts") or [{}])[0].get("names", [None])[0] if comp.get("broadcasts") else None,
         "completed": comp["status"]["type"].get("completed", False),
         "teams": teams,
     }
@@ -325,10 +336,13 @@ def write(name: str, data) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="atualiza mesmo sem jogos recentes")
+    ap.add_argument("--window", type=float, default=1.0,
+                    help="atualiza se algum jogo terminou nas últimas N horas (padrão 1)")
     args = ap.parse_args()
 
-    if not args.force and not had_recent_games():
-        print("Nenhum jogo terminou nas últimas 36h. Nada a atualizar.")
+    boards = scoreboards()
+    if not args.force and not should_update(boards, args.window):
+        print(f"Nenhum jogo em andamento nem terminado nas últimas {args.window}h. Nada a atualizar.")
         return 0
 
     cache = load_cache()
@@ -337,6 +351,8 @@ def main() -> int:
     nfl = build_nfl()
     nfl_ids = [t["id"] for c in nfl["conferences"] for d in c["divisions"] for t in d["teams"]]
     nfl["leaders"] = all_leaders("nfl", nfl["season"], nfl_ids, cache)
+    nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", [])]
+    nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
     nfl["updated"] = now
     write("nfl.json", nfl)
     print(f"NFL: {len(nfl_ids)} times")
@@ -344,6 +360,7 @@ def main() -> int:
     cfb = build_cfb()
     cfb_ids = sorted({t["id"] for c in cfb["conferences"] for t in c["teams"]})
     cfb["leaders"] = all_leaders("cfb", cfb["season"], cfb_ids, cache)
+    cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
     cfb["updated"] = now
     write("cfb.json", cfb)
     print(f"College: {len(cfb_ids)} times")

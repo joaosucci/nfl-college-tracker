@@ -2,9 +2,10 @@ name: Atualizar dados e publicar
 
 on:
   schedule:
-    # Todo dia às 10:00 UTC (7:00 em Brasília). O script só atualiza se
-    # algum jogo de NFL ou college terminou nas últimas 36 horas.
-    - cron: "0 10 * * *"
+    # A cada 30 minutos: só atualiza se tem jogo ao vivo ou que acabou na última hora.
+    - cron: "*/30 * * * *"
+    # Todo dia às 10:15 UTC (7:15 em Brasília): confere se algum jogo acabou nas últimas 36h.
+    - cron: "15 10 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -39,8 +40,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
             python scripts/update_data.py --force
+          elif [ "${{ github.event.schedule }}" = "15 10 * * *" ]; then
+            python scripts/update_data.py --window 36
           else
-            python scripts/update_data.py
+            python scripts/update_data.py --window 1
           fi
       - name: Salvar dados no repositório
         id: commit

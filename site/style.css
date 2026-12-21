@@ -104,3 +104,5 @@ tr:last-child td { border-bottom: 0; }
   .search-results { left: 12px; right: 12px; width: auto; top: 110px; }
   .hide-sm { display: none; }
 }
+
+.live { color: var(--bad); font-weight: 700; }

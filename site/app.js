@@ -12,7 +12,7 @@ const teamLink = (lg, t, extra = "") =>
   `<a class="team" href="#/time/${lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span>${extra}</a>`;
 const diffCls = (d) => (String(d).startsWith("+") ? "pos" : String(d).startsWith("-") ? "neg" : "");
 const fmtDate = (iso) =>
-  new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 async function load(name) {
   const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
@@ -312,6 +312,50 @@ function renderTeam(lg, id) {
     <p class="legend">Os jogadores são os líderes do time em cada estatística na temporada regular. O destaque da defesa é quem está mais acima da média da liga em ${Object.values(catLabel).join(", ")}.</p>`;
 }
 
+// ------------------------------------------------------------------ Jogos (placar)
+function gameCard(lg, g) {
+  const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
+  const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
+  const showScore = g.state !== "pre";
+  const row = (t) => {
+    const cls = g.completed ? (t.winner ? "win" : "lose") : "";
+    const link = t.id && t.id !== "undefined" ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name || t.abbr)}</a>` : esc(t.name || "A definir");
+    return `<div class="slot ${cls}">${img(t.logo)}${link}<span class="score">${showScore ? esc(t.score) : ""}</span></div>`;
+  };
+  const live = g.state === "in" ? '<span class="live">AO VIVO</span> ' : "";
+  const when = g.state === "pre" ? fmtDate(g.date) : g.status;
+  return `<div class="match">${g.note ? `<div class="note">${esc(g.note)}</div>` : ""}${row(away)}${row(home)}
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}</div></div>`;
+}
+
+function gamesByDay(lg, games) {
+  const order = { in: 0, pre: 1, post: 2 };
+  const days = {};
+  [...games].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((g) => {
+    const k = new Date(g.date).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" });
+    (days[k] = days[k] || []).push(g);
+  });
+  return Object.entries(days)
+    .map(([d, gs]) => `<h3 style="margin-top:16px">${esc(d)}</h3><div class="grid three">${gs.sort((a, b) => order[a.state] - order[b.state]).map((g) => gameCard(lg, g)).join("")}</div>`)
+    .join("");
+}
+
+function renderGames() {
+  const now = Date.now();
+  const nflGames = state.nfl.games || [];
+  const cfbGames = (state.cfb.games || []).filter((g) => {
+    const t = new Date(g.date).getTime();
+    return g.state === "in" || (t > now - 3 * 864e5 && t < now + 10 * 864e5);
+  });
+  const liveCount = [...nflGames, ...cfbGames].filter((g) => g.state === "in").length;
+  app.innerHTML = `<h1>Jogos</h1>
+    <p class="muted">${liveCount ? `${liveCount} jogo(s) ao vivo agora. ` : ""}Durante os jogos o placar é atualizado a cada 30 minutos mais ou menos. Horários de Brasília.</p>
+    <h2>NFL${state.nfl.week ? ` · semana ${esc(state.nfl.week)}` : ""}</h2>
+    ${nflGames.length ? gamesByDay("nfl", nflGames) : '<p class="muted">Sem jogos nesta semana.</p>'}
+    <h2>College</h2>
+    ${cfbGames.length ? gamesByDay("cfb", cfbGames) : '<p class="muted">Sem jogos nos próximos dias.</p>'}`;
+}
+
 // ------------------------------------------------------------------ busca
 const search = document.getElementById("search");
 const results = document.getElementById("search-results");
@@ -338,17 +382,19 @@ document.addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------ rotas
-function route() {
+function route(keepScroll = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  const [a = "nfl", b, c] = parts;
+  const [a = "jogos", b, c] = parts;
   let tab = a;
   if (a === "nfl" && b === "playoffs") tab = "nfl-playoffs";
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time") tab = b === "cfb" ? "cfb" : "nfl";
+  if (a === "jogos") tab = "jogos";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
   try {
     if (a === "time") renderTeam(b, c);
+    else if (a === "jogos") renderGames();
     else if (tab === "nfl-playoffs") renderNFLPlayoffs();
     else if (tab === "cfb-playoffs") renderCFBPlayoffs();
     else if (a === "cfb") renderCFB();
@@ -368,6 +414,18 @@ function route() {
   }
   const up = state.nfl.updated || state.cfb.updated;
   if (up) document.getElementById("updated").textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
-  window.addEventListener("hashchange", route);
+  window.addEventListener("hashchange", () => route());
   route();
+  // Recarrega os dados a cada 5 minutos enquanto a página estiver aberta
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      [state.nfl, state.cfb] = await Promise.all([load("nfl"), load("cfb")]);
+      const u = state.nfl.updated || state.cfb.updated;
+      if (u) document.getElementById("updated").textContent = `Atualizado em ${new Date(u).toLocaleString("pt-BR")}`;
+      route(true);
+    } catch (e) {
+      /* mantém os dados atuais */
+    }
+  }, 5 * 60 * 1000);
 })();
