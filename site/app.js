@@ -690,6 +690,87 @@ function formationFromRoster(roster, statsById) {
   return { off: o, def: d, st: s, offName: "3WR 1TE", defName: "Nickel 4-2-5", wr: 3, te: 1, rbs: 1, dl: 4, lb: 2, dbs: 5, is34: false, estimated: true };
 }
 
+
+// ------------------------------------------------------------------ escolher formação
+// Cada formação diz onde fica cada vaga e de qual grupo vem o jogador (o 1º, o 2º...).
+// Os grupos são ordenados por "quem é mais titular": depth chart primeiro, depois produção na temporada.
+const QB_UC = [50, 64], QB_GUN = [50, 72];
+// a linha ofensiva fica sempre a mesma da formação base (cada um na sua posição)
+const OL_SPOTS = [["lt", "base", 0, 36, 57, "LT"], ["lg", "base", 1, 43, 57, "LG"], ["c", "base", 2, 50, 57, "C"], ["rg", "base", 3, 57, 57, "RG"], ["rt", "base", 4, 64, 57, "RT"]];
+const OFF_TPL = {
+  "11-gun": { n: "Shotgun (11 personnel)", rbs: 1, te: 1, wr: 3, s: [["qb", "qb", 0, ...QB_GUN, "QB"], ["rb", "rb", 0, 41, 72, "RB"], ["te", "te", 0, 71, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr2", "wr", 1, 93, 61, "WR"], ["wr3", "wr", 2, 82, 62, "WR"]] },
+  "11-ace": { n: "Singleback (11 personnel)", rbs: 1, te: 1, wr: 3, s: [["qb", "qb", 0, ...QB_UC, "QB"], ["rb", "rb", 0, 50, 77, "RB"], ["te", "te", 0, 71, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr2", "wr", 1, 93, 61, "WR"], ["wr3", "wr", 2, 82, 62, "WR"]] },
+  "11-trips": { n: "Trips 3x1 (11 personnel)", rbs: 1, te: 1, wr: 3, s: [["qb", "qb", 0, ...QB_GUN, "QB"], ["rb", "rb", 0, 41, 72, "RB"], ["te", "te", 0, 71, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr2", "wr", 1, 93, 57, "WR"], ["wr3", "wr", 2, 83, 62, "WR"]] },
+  "12-ace": { n: "Singleback 2 TE (12 personnel)", rbs: 1, te: 2, wr: 2, s: [["qb", "qb", 0, ...QB_UC, "QB"], ["rb", "rb", 0, 50, 77, "RB"], ["te", "te", 0, 71, 58, "TE"], ["te2", "te", 1, 29, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr2", "wr", 1, 93, 61, "WR"]] },
+  "21-i": { n: "I-Formation (21 personnel)", rbs: 2, te: 1, wr: 2, s: [["qb", "qb", 0, ...QB_UC, "QB"], ["fb", "fb", 0, 50, 70, "FB"], ["rb", "rb", 0, 50, 79, "RB"], ["te", "te", 0, 71, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr2", "wr", 1, 93, 61, "WR"]] },
+  "10-spread": { n: "Spread 2x2 (10 personnel)", rbs: 1, te: 0, wr: 4, s: [["qb", "qb", 0, ...QB_GUN, "QB"], ["rb", "rb", 0, 59, 72, "RB"], ["wr1", "wr", 0, 7, 57, "WR"], ["wr4", "wr", 3, 19, 62, "WR"], ["wr3", "wr", 2, 81, 62, "WR"], ["wr2", "wr", 1, 93, 57, "WR"]] },
+  "empty": { n: "Empty (11 personnel, 5 abertos)", rbs: 1, te: 1, wr: 3, s: [["qb", "qb", 0, ...QB_GUN, "QB"], ["wr1", "wr", 0, 7, 57, "WR"], ["rb", "rb", 0, 19, 62, "RB"], ["te", "te", 0, 71, 58, "TE"], ["wr3", "wr", 2, 82, 62, "WR"], ["wr2", "wr", 1, 93, 57, "WR"]] },
+  "22-heavy": { n: "Heavy / goal line (22 personnel)", rbs: 2, te: 2, wr: 1, s: [["qb", "qb", 0, ...QB_UC, "QB"], ["fb", "fb", 0, 50, 70, "FB"], ["rb", "rb", 0, 50, 79, "RB"], ["te", "te", 0, 71, 58, "TE"], ["te2", "te", 1, 29, 58, "TE"], ["wr1", "wr", 0, 7, 57, "WR"]] },
+};
+const DEF_TPL = {
+  "43": { n: "4-3 base", dl: 4, lb: 3, dbs: 4, s: [["lde", "de", 0, 71, 43, "DE"], ["ldt", "dt", 0, 56, 43, "DT"], ["rdt", "dt", 1, 44, 43, "DT"], ["rde", "de", 1, 29, 43, "DE"], ["slb", "lb", 1, 69, 29, "LB"], ["mlb", "lb", 0, 50, 28, "MLB"], ["wlb", "lb", 2, 31, 29, "LB"], ["lcb", "cb", 0, 92, 39, "CB"], ["rcb", "cb", 1, 8, 39, "CB"], ["ss", "s", 0, 64, 14, "SS"], ["fs", "s", 1, 36, 12, "FS"]] },
+  "34": { n: "3-4 base", dl: 3, lb: 4, dbs: 4, s: [["lde", "de", 0, 62, 43, "DE"], ["nt", "dt", 0, 50, 43, "NT"], ["rde", "de", 1, 38, 43, "DE"], ["lolb", "edge", 0, 76, 40, "OLB"], ["rolb", "edge", 1, 24, 40, "OLB"], ["lilb", "lb", 0, 57, 28, "ILB"], ["rilb", "lb", 1, 43, 28, "ILB"], ["lcb", "cb", 0, 92, 39, "CB"], ["rcb", "cb", 1, 8, 39, "CB"], ["ss", "s", 0, 64, 14, "SS"], ["fs", "s", 1, 36, 12, "FS"]] },
+  "nickel": { n: "Nickel 4-2-5", dl: 4, lb: 2, dbs: 5, s: [["lde", "de", 0, 71, 43, "DE"], ["ldt", "dt", 0, 56, 43, "DT"], ["rdt", "dt", 1, 44, 43, "DT"], ["rde", "de", 1, 29, 43, "DE"], ["lb1", "lb", 0, 58, 29, "LB"], ["lb2", "lb", 1, 42, 29, "LB"], ["lcb", "cb", 0, 92, 39, "CB"], ["rcb", "cb", 1, 8, 39, "CB"], ["nb", "cb", 2, 81, 34, "NB"], ["ss", "s", 0, 64, 14, "SS"], ["fs", "s", 1, 36, 12, "FS"]] },
+  "dime": { n: "Dime 4-1-6", dl: 4, lb: 1, dbs: 6, s: [["lde", "de", 0, 71, 43, "DE"], ["ldt", "dt", 0, 56, 43, "DT"], ["rdt", "dt", 1, 44, 43, "DT"], ["rde", "de", 1, 29, 43, "DE"], ["mlb", "lb", 0, 50, 29, "LB"], ["lcb", "cb", 0, 92, 39, "CB"], ["rcb", "cb", 1, 8, 39, "CB"], ["nb", "cb", 2, 81, 34, "NB"], ["db", "cb", 3, 19, 34, "DB"], ["ss", "s", 0, 64, 12, "S"], ["fs", "s", 1, 36, 12, "S"]] },
+  "335": { n: "3-3-5 stack", dl: 3, lb: 3, dbs: 5, s: [["lde", "de", 0, 62, 43, "DE"], ["nt", "dt", 0, 50, 43, "NT"], ["rde", "de", 1, 38, 43, "DE"], ["lb1", "lb", 0, 62, 30, "LB"], ["lb2", "lb", 1, 50, 30, "LB"], ["lb3", "lb", 2, 38, 30, "LB"], ["lcb", "cb", 0, 92, 39, "CB"], ["rcb", "cb", 1, 8, 39, "CB"], ["nb", "cb", 2, 81, 34, "NB"], ["ss", "s", 0, 64, 14, "S"], ["fs", "s", 1, 36, 12, "S"]] },
+};
+const POOL_OF = { qb: "qb", rb: "rb", hb: "rb", fb: "fb", wr: "wr", wr1: "wr", wr2: "wr", wr3: "wr", te: "te", lt: "ol", lg: "ol", c: "ol", rg: "ol", rt: "ol",
+  lde: "de", rde: "de", de: "de", ldt: "dt", rdt: "dt", dt: "dt", nt: "dt", slb: "lb", mlb: "lb", wlb: "lb", lilb: "lb", rilb: "lb", lb: "lb", lolb: "edge", rolb: "edge", olb: "edge",
+  lcb: "cb", rcb: "cb", cb: "cb", nb: "cb", ss: "s", fs: "s", s: "s" };
+const ROSTER_POOL = { QB: "qb", RB: "rb", HB: "rb", FB: "fb", WR: "wr", TE: "te", OT: "ol", T: "ol", OG: "ol", G: "ol", C: "ol", OL: "ol",
+  DE: "de", EDGE: "de", DT: "dt", NT: "dt", DL: "dt", LB: "lb", ILB: "lb", MLB: "lb", OLB: "edge", CB: "cb", DB: "cb", S: "s", SS: "s", FS: "s" };
+function buildPools(depth, roster, statsById, base) {
+  const pools = {};
+  const add = (pool, id) => { if (!id) return; const p = (pools[pool] = pools[pool] || []); if (!p.includes(String(id))) p.push(String(id)); };
+  // 1) titulares da formação base (na ordem das vagas)
+  const keyPool = (k) => POOL_OF[k] || POOL_OF[k.replace(/\d+$/, "")];
+  [...Object.entries(base.off), ...Object.entries(base.def)].forEach(([k, id]) => keyPool(k) && add(keyPool(k), id));
+  // 2) o resto do depth chart, por ordem de profundidade
+  const ranked = [];
+  (depth?.depthchart || []).forEach((c) => Object.entries(c.positions || {}).forEach(([k, v]) => (v.athletes || []).forEach((a, i) => keyPool(k) && ranked.push([i, keyPool(k), a.id]))));
+  ranked.sort((a, b) => a[0] - b[0]).forEach(([, p, id]) => add(p, id));
+  // 3) o elenco, pela produção na temporada
+  const st = (a) => statsById[String(a.id)] || {};
+  const items = (roster?.athletes || []).flatMap((g) => g.items || []);
+  Object.values(statsById).forEach((p) => items.push({ id: p.id, position: { abbreviation: p.p } }));
+  items.map((a) => [a, ROSTER_POOL[a.position?.abbreviation]]).filter(([, p]) => p)
+    .sort(([a], [b]) => offScore(st(b)) + defScore(st(b)) - offScore(st(a)) - defScore(st(a)) || (b.experience?.years || 0) - (a.experience?.years || 0))
+    .forEach(([a, p]) => add(p, a.id));
+  // edge rusher pode vir do grupo de DE e vice-versa
+  pools.edge = [...(pools.edge || []), ...(pools.de || [])].filter((v, i, arr) => arr.indexOf(v) === i);
+  pools.de = [...(pools.de || []), ...(pools.dt || []).slice(2)].filter((v, i, arr) => arr.indexOf(v) === i);
+  pools.fb = [...(pools.fb || []), ...(pools.rb || []).slice(1), ...(pools.te || []).slice(1)].filter((v, i, arr) => arr.indexOf(v) === i);
+  return pools;
+}
+function applyTemplates(base, pools, offKey, defKey) {
+  const f = { ...base, spots: {}, labels: {} };
+  const fill = (tpl) => {
+    const used = new Set();
+    const out = {};
+    // vagas do mesmo grupo são preenchidas na ordem (1º, 2º, ...), cada jogador uma vez só
+    [...tpl].sort((a, b) => a[2] - b[2]).forEach(([key, pool, , x, y, label]) => {
+      const id = pool === "base" ? base.off[key] && String(base.off[key]) : (pools[pool] || []).find((v) => !used.has(v));
+      if (!id) return;
+      used.add(id);
+      out[key] = id;
+      f.spots[key] = [x, y];
+      f.labels[key] = label;
+    });
+    return out;
+  };
+  if (offKey && OFF_TPL[offKey]) {
+    const t = OFF_TPL[offKey];
+    f.off = fill([...OL_SPOTS, ...t.s]);
+    Object.assign(f, { offName: t.n, rbs: t.rbs, te: t.te, wr: t.wr });
+  }
+  if (defKey && DEF_TPL[defKey]) {
+    const t = DEF_TPL[defKey];
+    f.def = fill(t.s);
+    Object.assign(f, { defName: t.n, dl: t.dl, lb: t.lb, dbs: t.dbs, is34: false });
+  }
+  return f;
+}
+
 function formationText(f) {
   const personnel = `${f.rbs}${f.te}`;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -709,10 +790,10 @@ function fieldHTML(lg, f, info) {
     const style = pos ? `left:${pos[0]}%;top:${pos[1]}%` : "";
     return `<button class="dot ${side}" data-id="${esc(id)}" style="${style}" title="${esc(a.name)}">
       <span class="ring"><img src="${headshot(lg, esc(id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></span>
-      <span class="plabel">${esc(POS_LABEL[key] || key.toUpperCase())}${a.jersey ? " #" + esc(a.jersey) : ""}</span>
+      <span class="plabel">${esc(f.labels?.[key] || POS_LABEL[key] || key.toUpperCase())}${a.jersey ? " #" + esc(a.jersey) : ""}</span>
       <span class="nm">${esc(last)}</span></button>`;
   };
-  const spot = (k) => (f.is34 && SPOTS_34[k]) || SPOTS[k];
+  const spot = (k) => f.spots?.[k] || (f.is34 && SPOTS_34[k]) || SPOTS[k];
   const extra = Object.keys(f.def).filter((k) => !spot(k));
   const offDots = Object.entries(f.off).map(([k, id]) => dot(k, id, "off", spot(k) || [50, 85])).join("");
   const defDots = Object.entries(f.def).map(([k, id]) => dot(k, id, "def", spot(k) || [20 + extra.indexOf(k) * 15, 26])).join("");
@@ -877,12 +958,21 @@ async function renderTeam(lg, id) {
       box.innerHTML = rosterHTML(lg, roster, statsById, hlIds);
       return;
     }
-    const f = formationFromDepth(depth) || formationFromRoster(roster, statsById);
+    const base = formationFromDepth(depth) || formationFromRoster(roster, statsById);
+    const pools = buildPools(depth, roster, statsById, base);
+    const f = applyTemplates(base, pools, state.offTpl, state.defTpl);
     const t2 = formationText(f);
-    box.innerHTML = `<div class="formation-head"><div class="card"><h3>Ataque</h3>${t2.offTxt}</div><div class="card"><h3>Defesa</h3>${t2.defTxt}</div></div>
+    const opt = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(v.n)}</option>`).join("");
+    box.innerHTML = `<div class="form-pick">
+        <label>Ataque <select id="off-tpl"><option value="">Base do time (${esc(base.offName)})</option>${opt(OFF_TPL, state.offTpl)}</select></label>
+        <label>Defesa <select id="def-tpl"><option value="">Base do time (${esc(base.defName)})</option>${opt(DEF_TPL, state.defTpl)}</select></label>
+      </div>
+      <div class="formation-head"><div class="card"><h3>Ataque</h3>${t2.offTxt}</div><div class="card"><h3>Defesa</h3>${t2.defTxt}</div></div>
       ${f.estimated ? '<p class="legend" style="margin-top:0">A ESPN não publica a escalação (depth chart) de times de college, então os titulares são estimados pela produção na temporada, numa formação padrão.</p>' : '<p class="legend" style="margin-top:0">Titulares e formação base do depth chart do time na ESPN. Toque num jogador para ver os detalhes.</p>'}
       ${fieldHTML(lg, f, info)}`;
     bindField(lg, box, info);
+    box.querySelector("#off-tpl").addEventListener("change", (e) => { state.offTpl = e.target.value; drawRoster(); });
+    box.querySelector("#def-tpl").addEventListener("change", (e) => { state.defTpl = e.target.value; drawRoster(); });
   }
   drawRoster();
 }

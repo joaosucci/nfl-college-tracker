@@ -379,3 +379,6 @@ details.guide { margin-bottom: 12px; }
 details.guide > summary { cursor: pointer; }
 details.guide > summary h3 { display: inline; }
 details.guide p { margin: 8px 0; }
+.form-pick { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 12px; }
+.form-pick label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+.form-pick select { font: inherit; font-weight: 500; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); color: var(--text); }
