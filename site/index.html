@@ -16,7 +16,8 @@
       document.documentElement.dataset.theme = t;
     })();
   </script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=__V__">
+  <script>window.BUILD = "__V__";</script>
 </head>
 <body>
   <header class="masthead">
@@ -38,6 +39,7 @@
       <a href="#/cfb/playoffs" data-tab="cfb-playoffs">Playoff College</a>
       <a href="#/estatisticas" data-tab="estatisticas">Estatísticas</a>
       <a href="#/tecnicos" data-tab="tecnicos">Técnicos</a>
+      <a href="#/regras" data-tab="regras">Regras</a>
     </nav>
   </header>
   <main id="app"><p class="muted">Carregando…</p></main>
@@ -45,6 +47,7 @@
     <span id="updated"></span>
     <span>Dados: API pública da ESPN</span>
   </footer>
-  <script src="app.js"></script>
+  <script src="rules.js?v=__V__"></script>
+  <script src="app.js?v=__V__"></script>
 </body>
 </html>

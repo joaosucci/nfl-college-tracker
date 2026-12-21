@@ -287,3 +287,31 @@ details.board.flash { box-shadow: 0 0 0 3px var(--accent); }
   .side-group:not([open]) { margin-bottom: 0; }
 }
 .boards-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+
+/* ---------- Regras: desenhos de formação e rotas ---------- */
+.dg { width: 100%; height: auto; display: block; background: var(--panel-2); border-radius: 4px; margin-bottom: 10px; }
+.dg-yard { stroke: var(--line); stroke-width: .3; }
+.dg-los { stroke: var(--line-strong); stroke-width: .6; }
+.dg-ball { fill: #8a5a2b; }
+.dg-o circle { fill: var(--panel); stroke: var(--text); stroke-width: .5; }
+.dg-o text, .dg-d text { font: 700 2.3px "Barlow Condensed", sans-serif; text-anchor: middle; fill: var(--text); }
+.dg-d circle { fill: var(--accent); stroke: none; }
+.dg-d text { fill: #fff; }
+.dg-zone { fill: var(--accent); opacity: .16; }
+.dg-zone.u { opacity: .07; }
+.dg-zone.m { fill: var(--gold); opacity: .25; }
+.dg-zt { font: 700 2.6px "Barlow Condensed", sans-serif; text-anchor: middle; fill: var(--muted); text-transform: uppercase; }
+.dg-route { fill: none; stroke: var(--accent); stroke-width: .8; stroke-linejoin: round; }
+.dg-arrow { fill: var(--accent); }
+.dg-rt { font: 700 3.2px "Barlow Condensed", sans-serif; fill: var(--text); text-anchor: middle; }
+.form-card h3 { margin: 0 0 4px; }
+.form-card p { margin: 0; font-size: 14px; color: var(--muted); }
+.pen-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pen-top { display: flex; flex-direction: column; }
+.pen-top b { font-size: 16px; }
+.pen-yds { display: inline-block; margin: 6px 0; padding: 2px 8px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; }
+.pen p { margin: 0; font-size: 14px; color: var(--muted); }
+.route-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg); font: 700 13px "Barlow Condensed", sans-serif; }
+ol.tree-list { list-style: none; padding: 0; margin: 0; columns: 2; }
+ol.tree-list li { padding: 5px 0; break-inside: avoid; }
+.card.tree .dg { max-width: 420px; margin: 0 auto; }

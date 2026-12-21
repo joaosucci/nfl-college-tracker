@@ -1261,14 +1261,34 @@ function showUpdated() {
   }
 }
 
+// Versão do site: a rotina grava version.txt a cada publicação. Se a versão aberta for antiga,
+// baixa a página de novo sem cache e recarrega (o GitHub Pages guarda arquivos por 10 min no navegador).
+async function checkVersion() {
+  if (!window.BUILD || window.BUILD.startsWith("__")) return false;
+  try {
+    const v = (await (await fetch(`version.txt?t=${Date.now()}`, { cache: "no-store" })).text()).trim();
+    if (v && v !== window.BUILD) {
+      await fetch(location.pathname, { cache: "reload" }).catch(() => {});
+      location.reload();
+      return true;
+    }
+  } catch (e) { /* sem rede: segue com a versão aberta */ }
+  return false;
+}
+
 async function onRefreshClick() {
   const btn = document.getElementById("refresh");
   btn.disabled = true;
   btn.textContent = "Atualizando…";
+  if (await checkVersion()) return;
   try {
+    // primeiro a versão mais nova publicada pela rotina, depois os placares ao vivo direto da ESPN
+    const [nfl, cfb] = await Promise.all([load("nfl"), load("cfb")]).catch(() => [null, null]);
+    if (nfl && cfb) { state.nfl = nfl; state.cfb = cfb; normalize(); }
     await refreshLive();
     // estatísticas dos jogadores: pega a versão mais nova publicada pela rotina
     state.players = {};
+    state.coaches = null;
     showUpdated();
     route(true);
     btn.textContent = "Atualizado ✓";
@@ -1313,6 +1333,7 @@ function route(keepScroll = false) {
     else if (a === "jogador") renderPlayer(b, c);
     else if (a === "bowl") renderBowl(b);
     else if (a === "tecnicos") renderCoaches();
+    else if (a === "regras") renderRules(b);
     else if (a === "favoritos") renderFavorites();
     else if (a === "estatisticas") renderStats();
     else if (tab === "nfl-playoffs") renderNFLPlayoffs();
@@ -1334,6 +1355,9 @@ function route(keepScroll = false) {
     app.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
     return;
   }
+  checkVersion();
+  setInterval(checkVersion, 10 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
   showUpdated();
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
   window.addEventListener("hashchange", () => { state.editFavs = false; route(); });

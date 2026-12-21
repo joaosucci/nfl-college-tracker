@@ -1,0 +1,238 @@
+"use strict";
+// Aba "Regras": faltas, formações de ataque e defesa, coberturas e rotas.
+// Conteúdo fixo (não depende da ESPN). Os desenhos são SVG feitos aqui mesmo.
+
+// ------------------------------------------------------------------ desenho
+// Campo com 100 de largura. Linha de scrimmage em y = LOS. Ataque abaixo, defesa acima.
+const LOS = 50;
+function diagram({ off = [], def = [], zones = [], routes = [], h = 80, y0 = 0, los = LOS, ball = true }) {
+  const z = zones
+    .map((r) => `<rect class="dg-zone ${r.c || ""}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="2"/>${r.t ? `<text class="dg-zt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 1}">${r.t}</text>` : ""}`)
+    .join("");
+  const rt = routes
+    .map((r) => `<path class="dg-route ${r.c || ""}" d="${r.d}" marker-end="url(#arr)"/>${r.t ? `<text class="dg-rt" x="${r.tx}" y="${r.ty}">${r.t}</text>` : ""}`)
+    .join("");
+  const o = off.map(([t, x, y]) => `<g class="dg-o"><circle cx="${x}" cy="${y}" r="2.9"/><text x="${x}" y="${y + 1}">${t}</text></g>`).join("");
+  const d = def.map(([t, x, y]) => `<g class="dg-d"><circle cx="${x}" cy="${y}" r="2.9"/><text x="${x}" y="${y + 1}">${t}</text></g>`).join("");
+  // linhas a cada 5 jardas (≈ 13,5 unidades) a partir da linha de scrimmage
+  const lines = [-6, -5, -4, -3, -2, -1, 1, 2].map((k) => los + k * 13.5).filter((y) => y > y0 && y < h).map((y) => `<line class="dg-yard" x1="0" x2="100" y1="${y}" y2="${y}"/>`).join("");
+  return `<svg class="dg" viewBox="0 ${y0} 100 ${h - y0}" role="img" aria-hidden="true">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="dg-arrow"/></marker></defs>
+    ${lines}<line class="dg-los" x1="0" x2="100" y1="${los}" y2="${los}"/>${z}${rt}${ball ? `<ellipse class="dg-ball" cx="50" cy="${los + 0.2}" rx="1.3" ry="0.9"/>` : ""}${o}${d}</svg>`;
+}
+const OL = [["T", 38, 53], ["G", 44, 53], ["C", 50, 53], ["G", 56, 53], ["T", 62, 53]];
+const OL_MINI = OL.map(([t, x, y]) => [t, x, y]);
+
+// ------------------------------------------------------------------ faltas
+// Ordem aproximada pela frequência numa temporada típica da NFL (holding e false start lideram todo ano).
+const PENALTIES = [
+  { tier: "Acontecem em quase todo jogo", items: [
+    ["Holding ofensivo", "Offensive holding", "10 jardas", "Um jogador do ataque agarra ou puxa o defensor para impedir que ele chegue ao QB ou ao corredor. É a falta mais marcada da NFL."],
+    ["False start", "False start", "5 jardas", "Um jogador do ataque que já estava parado na posição se mexe antes do snap. Bola morta, a jogada nem começa."],
+    ["Interferência de passe defensiva", "Defensive pass interference (DPI)", "Bola no local da falta + 1ª descida", "O defensor atrapalha o recebedor (empurra, segura, puxa o braço) antes de a bola chegar, quando o passe é pegável. Na NFL pode valer 40, 50 jardas de uma vez."],
+    ["Holding defensivo", "Defensive holding", "5 jardas + 1ª descida automática", "O defensor segura um recebedor ou bloqueador em jogada de passe, antes de a bola ser lançada."],
+    ["Impedimento / zona neutra", "Offside / Neutral zone infraction", "5 jardas", "Um defensor está além da linha da bola no snap, ou avança e faz um jogador do ataque se mexer."],
+    ["Bloqueio pelas costas", "Illegal block in the back", "10 jardas", "Bloqueio por trás, acima da cintura. Muito comum em retornos de punt e kickoff."],
+    ["Conduta violenta desnecessária", "Unnecessary roughness", "15 jardas", "Contato excessivo: pancada depois do apito, golpe em jogador já fora da jogada, empurrão fora do campo."],
+  ] },
+  { tier: "Frequentes", items: [
+    ["Roughing the passer", "Roughing the passer", "15 jardas + 1ª descida", "Pancada no QB depois de ele soltar a bola, na cabeça ou nos joelhos, ou derrubar com o peso do corpo em cima."],
+    ["Atraso de jogo", "Delay of game", "5 jardas", "O ataque não dá o snap antes de o relógio de jogada (40 s na NFL) zerar."],
+    ["Formação ilegal", "Illegal formation", "5 jardas", "Menos de 7 jogadores na linha, ou recebedor mal posicionado (por exemplo, cobrindo o tight end, que vira inelegível)."],
+    ["Interferência de passe ofensiva", "Offensive pass interference (OPI)", "10 jardas", "O recebedor empurra o defensor para abrir espaço antes de a bola chegar."],
+    ["Uso ilegal das mãos", "Illegal use of hands", "Ataque: 10 jardas · Defesa: 5 + 1ª descida", "Mão no rosto ou no capacete do adversário."],
+    ["Encroachment", "Encroachment", "5 jardas", "O defensor cruza a linha e encosta em alguém do ataque antes do snap."],
+    ["Face mask", "Face mask", "15 jardas", "Agarrar e puxar a grade do capacete do adversário."],
+    ["Contato ilegal", "Illegal contact", "5 jardas + 1ª descida", "Na NFL, o defensor não pode encostar no recebedor depois de 5 jardas da linha, antes de o passe ser lançado."],
+    ["Intentional grounding", "Intentional grounding", "Perda da descida + bola no local (ou 10 jardas)", "O QB, pressionado e dentro do pocket, joga a bola fora para evitar o sack, sem recebedor perto."],
+  ] },
+  { tier: "Ocasionais", items: [
+    ["Conduta antidesportiva", "Unsportsmanlike conduct", "15 jardas", "Provocação, xingamento, tirar o capacete em campo, comemoração exagerada. Duas no mesmo jogo expulsam o jogador."],
+    ["Taunting", "Taunting", "15 jardas", "Provocar o adversário de forma direta (apontar, falar na cara). É um tipo de conduta antidesportiva."],
+    ["Shift ilegal", "Illegal shift", "5 jardas", "Dois ou mais jogadores do ataque se mexem ao mesmo tempo e não ficam parados por 1 segundo antes do snap."],
+    ["Movimento ilegal", "Illegal motion", "5 jardas", "Um jogador em movimento antes do snap vai em direção à linha da bola."],
+    ["Recebedor inelegível adiantado", "Ineligible man downfield", "5 jardas", "Um lineman ofensivo avança mais de 1 jarda (NFL) além da linha num passe que cruza a linha."],
+    ["Jogadores demais em campo", "Too many men on the field", "5 jardas", "12 ou mais jogadores no snap. Às vezes é marcado só por ter 12 no huddle."],
+    ["Horse collar", "Horse-collar tackle", "15 jardas", "Derrubar o adversário puxando por dentro da gola das ombreiras, por trás."],
+    ["Rasteira", "Tripping", "10 jardas", "Usar a perna para derrubar o adversário."],
+    ["Abaixar a cabeça no contato", "Use of helmet / Lowering the head", "15 jardas", "Iniciar contato com o topo do capacete."],
+  ] },
+  { tier: "Raras", items: [
+    ["Roughing the kicker", "Roughing the kicker / punter", "15 jardas + 1ª descida", "Derrubar o kicker ou punter depois do chute. Se for só um esbarrão é \"running into the kicker\": 5 jardas."],
+    ["Chop block", "Chop block", "15 jardas", "Um jogador bloqueia o defensor no alto e outro, ao mesmo tempo, abaixo da cintura."],
+    ["Bloqueio baixo / clipping", "Clipping / Low block", "15 jardas", "Bloqueio por trás abaixo da cintura, ou bloqueio baixo em situações proibidas (retornos)."],
+    ["Interferência no fair catch", "Kick catch interference", "15 jardas", "Atrapalhar o retornador que está tentando pegar o punt ou pediu fair catch."],
+    ["Passe para frente ilegal", "Illegal forward pass", "5 jardas + perda da descida", "Passe para frente lançado depois de cruzar a linha de scrimmage, ou um segundo passe para frente na mesma jogada."],
+    ["Alavanca / salto", "Leverage / Leaping", "15 jardas", "No chute de field goal, subir em cima de companheiros ou adversários para bloquear."],
+    ["Substituição ilegal", "Illegal substitution", "5 jardas", "Jogador que entra e sai sem respeitar as regras de troca (por exemplo, sai pelo lado errado durante a jogada)."],
+    ["Bater na bola / chutar a bola", "Illegal bat / Illegal kick", "10 jardas", "Dar um tapa ou chutar a bola solta de propósito."],
+    ["Ato claramente injusto", "Palpably unfair act", "O árbitro decide (pode dar até o touchdown)", "Algo absurdo, como um jogador do banco entrar em campo para derrubar quem está correndo para o touchdown."],
+  ] },
+];
+const CFB_DIFF = [
+  ["Targeting", "Golpe com a coroa do capacete, ou em jogador indefeso na cabeça e pescoço. 15 jardas e o jogador é expulso (se for no 2º tempo, perde também o 1º tempo do jogo seguinte). Sempre revisado no vídeo."],
+  ["Interferência de passe defensiva", "No college vale no máximo 15 jardas (ou o local da falta, se for menos) + 1ª descida. Na NFL é sempre no local, sem limite."],
+  ["Lineman adiantado", "No college o lineman pode avançar até 3 jardas num passe; na NFL só 1 jarda."],
+  ["Contato ilegal", "Não existe a regra das 5 jardas do college: o contato é permitido até o passe ser lançado, desde que não vire interferência ou holding."],
+  ["Recepção", "No college basta um pé dentro do campo para a recepção valer. Na NFL são dois pés."],
+  ["Relógio de jogada", "No college são 40 s (ou 25 s após paradas). Desde 2023 o relógio segue rodando após uma 1ª descida, exceto nos últimos 2 minutos de cada tempo."],
+  ["Prorrogação", "No college cada time ataca a partir da jarda 25 adversária, sem relógio. A partir da 3ª prorrogação são só tentativas de 2 pontos. Na NFL a prorrogação tem 10 minutos com relógio."],
+];
+
+// ------------------------------------------------------------------ formações de ataque
+const PERSONNEL = [
+  ["11", "1 RB, 1 TE, 3 WR", "O pacote mais usado da NFL. Bom para passe e corrida."],
+  ["12", "1 RB, 2 TE, 2 WR", "Mais força para correr sem perder o passe."],
+  ["21", "2 RB (um é fullback), 1 TE, 2 WR", "Clássico do I-formation, corrida."],
+  ["10", "1 RB, 0 TE, 4 WR", "Muito usado no college; espalha a defesa."],
+  ["13 / 22 / 23", "3 TE, ou 2 RB e 2-3 TE", "Pacotes pesados de goal line e jarda curta."],
+  ["00 / 01", "Nenhum RB, 4 ou 5 recebedores", "Formação empty, só passe."],
+];
+const OFF_FORMS = [
+  { n: "Singleback (ou Ace)", p: "11 ou 12", d: "Um só running back, atrás do QB que recebe a bola embaixo do center. Formação equilibrada: dá para correr ou passar.",
+    off: [...OL, ["QB", 50, 57], ["RB", 50, 66], ["TE", 68, 54], ["WR", 8, 53], ["WR", 80, 55], ["WR", 93, 53]] },
+  { n: "I-Formation", p: "21", d: "Fullback e running back em fila atrás do QB, formando um \"I\". O fullback abre caminho para o RB. Formação de corrida por excelência.",
+    off: [...OL, ["QB", 50, 57], ["FB", 50, 62], ["RB", 50, 68], ["TE", 68, 54], ["WR", 8, 53], ["WR", 92, 55]] },
+  { n: "Shotgun", p: "11 / 10", d: "O QB fica 5 a 7 jardas atrás do center e recebe a bola no ar. Ganha tempo para ler a defesa e lançar. É a formação mais usada hoje.",
+    off: [...OL, ["QB", 50, 63], ["RB", 44, 63], ["TE", 68, 54], ["WR", 8, 53], ["WR", 80, 55], ["WR", 93, 53]] },
+  { n: "Pistol", p: "11", d: "Meio-termo: o QB fica 3 a 4 jardas atrás do center e o RB logo atrás dele. Permite correr para os dois lados e esconder quem vai receber a bola.",
+    off: [...OL, ["QB", 50, 60], ["RB", 50, 67], ["TE", 68, 54], ["WR", 8, 53], ["WR", 80, 55], ["WR", 93, 53]] },
+  { n: "Trips (3x1)", p: "11", d: "Três recebedores de um lado e um sozinho do outro. Força a defesa a escolher: proteger o lado de três ou deixar o recebedor isolado no mano a mano.",
+    off: [...OL, ["QB", 50, 63], ["RB", 44, 63], ["TE", 68, 54], ["WR", 80, 55], ["WR", 93, 53], ["WR", 8, 53]] },
+  { n: "Spread (2x2)", p: "10", d: "Quatro recebedores, dois de cada lado, QB em shotgun. Abre o campo e tira gente do meio. Base dos ataques do college.",
+    off: [...OL, ["QB", 50, 63], ["RB", 56, 63], ["WR", 8, 53], ["WR", 22, 55], ["WR", 78, 55], ["WR", 92, 53]] },
+  { n: "Empty", p: "00 / 01 / 10", d: "Ninguém no backfield além do QB: cinco recebedores espalhados. Só passe, e o QB precisa soltar rápido porque a proteção tem só 5.",
+    off: [...OL, ["QB", 50, 63], ["WR", 8, 53], ["WR", 20, 55], ["TE", 68, 54], ["WR", 80, 55], ["WR", 92, 53]] },
+  { n: "Bunch", p: "11", d: "Três recebedores juntinhos, em triângulo. Dificulta a marcação individual: um cruza na frente do outro e \"pica\" o defensor.",
+    off: [...OL, ["QB", 50, 63], ["RB", 44, 63], ["WR", 8, 53], ["TE", 70, 54], ["WR", 74, 58], ["WR", 78, 54]] },
+  { n: "Pro Set (Split backs)", p: "21", d: "Dois backs lado a lado atrás do QB. Formação antiga, boa para proteção e play-action.",
+    off: [...OL, ["QB", 50, 57], ["RB", 42, 64], ["FB", 58, 64], ["TE", 68, 54], ["WR", 8, 53], ["WR", 92, 53]] },
+  { n: "Goal line / Jumbo", p: "22 / 23", d: "Todo mundo grudado na linha: três tight ends, fullback e running back. Usada para ganhar 1 jarda ou fazer touchdown da jarda 1.",
+    off: [...OL, ["QB", 50, 57], ["FB", 50, 62], ["RB", 50, 68], ["TE", 32, 54], ["TE", 68, 54], ["TE", 73, 57]] },
+  { n: "Wildcat", p: "variável", d: "O snap vai direto para o running back. O QB fica aberto como recebedor (ou sai de campo). Cria um bloqueador a mais na corrida.",
+    off: [...OL, ["RB", 50, 62], ["RB", 43, 62], ["TE", 68, 54], ["WR", 8, 53], ["WR", 80, 55], ["QB", 93, 53]] },
+];
+
+// ------------------------------------------------------------------ formações de defesa
+const DL4 = [["DE", 34, 47], ["DT", 45, 47], ["DT", 55, 47], ["DE", 66, 47]];
+const DEF_FORMS = [
+  { n: "4-3", d: "4 homens de linha e 3 linebackers. Base clássica, sólida contra a corrida. Os 4 da linha pressionam o QB sem precisar de blitz.",
+    def: [...DL4, ["LB", 38, 40], ["LB", 50, 38], ["LB", 62, 40], ["CB", 8, 45], ["CB", 92, 45], ["S", 36, 26], ["S", 64, 26]] },
+  { n: "3-4", d: "3 de linha e 4 linebackers. Os dois linebackers de fora (OLB) costumam ser os grandes pass rushers. O ataque nunca sabe qual dos 4 vai atacar o QB.",
+    def: [["DE", 40, 47], ["NT", 50, 47], ["DE", 60, 47], ["OLB", 30, 45], ["ILB", 44, 39], ["ILB", 56, 39], ["OLB", 70, 45], ["CB", 8, 45], ["CB", 92, 45], ["S", 36, 26], ["S", 64, 26]] },
+  { n: "Nickel (4-2-5)", d: "Troca um linebacker por um quinto defensive back (o nickel, que marca o slot). Hoje é a defesa mais usada da NFL, porque quase todo ataque joga com 3 WR.",
+    def: [...DL4, ["LB", 44, 39], ["LB", 56, 39], ["CB", 8, 45], ["NB", 80, 43], ["CB", 92, 45], ["S", 36, 26], ["S", 64, 26]] },
+  { n: "Dime (4-1-6)", d: "Seis defensive backs e um só linebacker. Para situações óbvias de passe, como 3ª descida e longa.",
+    def: [...DL4, ["LB", 50, 38], ["CB", 8, 45], ["DB", 22, 42], ["NB", 80, 43], ["CB", 92, 45], ["S", 36, 24], ["S", 64, 24]] },
+  { n: "3-3-5 (Stack)", d: "3 de linha, 3 linebackers empilhados atrás deles e 5 defensive backs. Comum no college contra ataques spread.",
+    def: [["DE", 40, 47], ["NT", 50, 47], ["DE", 60, 47], ["LB", 40, 39], ["LB", 50, 39], ["LB", 60, 39], ["CB", 8, 45], ["NB", 80, 43], ["CB", 92, 45], ["S", 36, 24], ["S", 64, 24]] },
+  { n: "46", d: "Criada pelo Bears de 1985. Oito homens perto da linha, com o strong safety jogando como linebacker. Muita pressão, um só safety lá atrás.",
+    def: [["DE", 32, 47], ["DT", 44, 47], ["NT", 50, 47], ["DE", 60, 47], ["LB", 26, 45], ["LB", 40, 39], ["SS", 50, 39], ["LB", 60, 39], ["CB", 8, 45], ["CB", 92, 45], ["FS", 50, 22]] },
+  { n: "Goal line (6-2 / 5-3)", d: "Todo mundo na linha para parar a corrida curta perto do próprio end zone.",
+    def: [["DL", 30, 47], ["DL", 38, 47], ["DL", 46, 47], ["DL", 54, 47], ["DL", 62, 47], ["DL", 70, 47], ["LB", 40, 41], ["LB", 60, 41], ["CB", 14, 45], ["CB", 86, 45], ["S", 50, 36]] },
+];
+const BASE_DEF = [...DL4, ["LB", 44, 40], ["LB", 56, 40], ["CB", 8, 45], ["NB", 80, 43], ["CB", 92, 45]];
+const COVERAGES = [
+  { n: "Cover 0", d: "Todo mundo no mano a mano e ninguém lá atrás. Sobra gente para blitz. Se um recebedor ganhar do marcador, é touchdown.",
+    zones: [], def: [...BASE_DEF, ["S", 36, 38], ["S", 64, 38]], tag: "Mano a mano · blitz" },
+  { n: "Cover 1", d: "Mano a mano com um safety livre no fundo do meio (o \"centerfielder\"). A outra peça fica de espião ou vem na blitz.",
+    zones: [{ x: 25, y: 4, w: 50, h: 18, t: "fundo" }], def: [...BASE_DEF, ["S", 40, 36], ["FS", 50, 14]], tag: "Mano a mano + 1 deep" },
+  { n: "Cover 2", d: "Dois safeties dividem o fundo do campo em duas metades. Os cornerbacks ficam com as zonas curtas perto das laterais. Ponto fraco: o meio entre os safeties.",
+    zones: [{ x: 2, y: 4, w: 47, h: 18, t: "1/2" }, { x: 51, y: 4, w: 47, h: 18, t: "1/2" }, { x: 2, y: 30, w: 18, h: 12, c: "u", t: "flat" }, { x: 80, y: 30, w: 18, h: 12, c: "u", t: "flat" }, { x: 22, y: 30, w: 56, h: 12, c: "u", t: "zonas curtas" }],
+    def: [...BASE_DEF, ["S", 26, 14], ["S", 74, 14]], tag: "Zona · 2 deep" },
+  { n: "Tampa 2", d: "Cover 2 em que o linebacker do meio corre para o fundo e fecha o buraco entre os dois safeties. Ficou famosa no Buccaneers dos anos 2000.",
+    zones: [{ x: 2, y: 4, w: 36, h: 18, t: "1/2" }, { x: 62, y: 4, w: 36, h: 18, t: "1/2" }, { x: 39, y: 14, w: 22, h: 14, c: "m", t: "MLB" }, { x: 2, y: 30, w: 18, h: 12, c: "u" }, { x: 80, y: 30, w: 18, h: 12, c: "u" }],
+    def: [...BASE_DEF, ["S", 22, 14], ["S", 78, 14]], tag: "Zona · 2 deep + MLB" },
+  { n: "Cover 3", d: "Fundo dividido em três terços: os dois cornerbacks e o free safety. Quatro defensores cuidam das zonas curtas. Muito usada contra a corrida, porque o outro safety desce para a linha.",
+    zones: [{ x: 2, y: 4, w: 31, h: 18, t: "1/3" }, { x: 34.5, y: 4, w: 31, h: 18, t: "1/3" }, { x: 67, y: 4, w: 31, h: 18, t: "1/3" }, { x: 2, y: 30, w: 96, h: 12, c: "u", t: "4 zonas curtas" }],
+    def: [...DL4, ["LB", 44, 40], ["LB", 56, 40], ["CB", 12, 30], ["NB", 80, 43], ["CB", 88, 30], ["SS", 30, 38], ["FS", 50, 14]], tag: "Zona · 3 deep" },
+  { n: "Cover 4 (Quarters)", d: "Quatro defensores dividem o fundo em quartos. Protege muito bem contra passes longos e permite que os safeties ajudem na corrida.",
+    zones: [{ x: 2, y: 4, w: 23, h: 18, t: "1/4" }, { x: 26, y: 4, w: 23, h: 18, t: "1/4" }, { x: 51, y: 4, w: 23, h: 18, t: "1/4" }, { x: 75, y: 4, w: 23, h: 18, t: "1/4" }],
+    def: [...DL4, ["LB", 44, 40], ["LB", 56, 40], ["CB", 12, 32], ["NB", 80, 43], ["CB", 88, 32], ["S", 36, 22], ["S", 64, 22]], tag: "Zona · 4 deep" },
+  { n: "Cover 6", d: "Mistura: um lado do campo joga Cover 4 (quartos) e o outro joga Cover 2 (metade). Costuma ser usada quando o ataque tem trips de um lado.",
+    zones: [{ x: 2, y: 4, w: 47, h: 18, t: "1/2" }, { x: 51, y: 4, w: 23, h: 18, t: "1/4" }, { x: 75, y: 4, w: 23, h: 18, t: "1/4" }, { x: 2, y: 30, w: 18, h: 12, c: "u", t: "flat" }],
+    def: [...DL4, ["LB", 44, 40], ["LB", 56, 40], ["CB", 8, 40], ["NB", 80, 43], ["CB", 88, 30], ["S", 26, 14], ["S", 64, 22]], tag: "Zona · metade + quartos" },
+  { n: "2-Man", d: "Dois safeties dividem o fundo e todos os outros marcam individual por baixo, colados no recebedor. Ótima em 3ª descida, porque o marcador pode ser agressivo sabendo que tem ajuda atrás.",
+    zones: [{ x: 2, y: 4, w: 47, h: 18, t: "1/2" }, { x: 51, y: 4, w: 47, h: 18, t: "1/2" }], def: [...BASE_DEF, ["S", 26, 14], ["S", 74, 14]], tag: "Mano a mano + 2 deep" },
+];
+
+// ------------------------------------------------------------------ rotas
+// O recebedor está do lado esquerdo do campo: "fora" = para a esquerda (lateral), "dentro" = para o meio.
+const ROUTE_TREE = [
+  ["0", "Hitch", "Corre 5 a 6 jardas, para e vira para o QB. Passe rápido contra marcador que está longe.", "M50 72 L50 56 L53 60"],
+  ["1", "Flat", "Sai para a lateral quase em linha reta, logo atrás ou na linha de scrimmage.", "M50 72 L50 67 L18 63"],
+  ["2", "Slant", "Dois ou três passos para frente e corta em diagonal para o meio. Rota rápida para ganhar o defensor por dentro.", "M50 72 L50 65 L78 46"],
+  ["3", "Comeback", "Sobe fundo (12 a 15 jardas), para e volta em diagonal para a lateral. Exige timing perfeito entre QB e recebedor.", "M50 72 L50 32 L40 40"],
+  ["4", "Curl", "Sobe 10 a 12 jardas, para e volta para dentro, de frente para o QB, num buraco da zona.", "M50 72 L50 36 L56 42"],
+  ["5", "Out", "Sobe de 5 a 12 jardas e corta em 90° para a lateral. Bom para parar o relógio (sai de campo).", "M50 72 L50 46 L18 46"],
+  ["6", "Dig (ou In)", "Sobe 10 a 15 jardas e corta em 90° para o meio do campo.", "M50 72 L50 42 L86 42"],
+  ["7", "Corner", "Sobe 10 a 12 jardas e abre em diagonal para o canto do campo (a \"corner\" do end zone).", "M50 72 L50 44 L22 18"],
+  ["8", "Post", "Sobe 10 a 12 jardas e corta em diagonal para o meio, em direção às traves (o \"post\"). Ataca o espaço entre os safeties.", "M50 72 L50 44 L78 16"],
+  ["9", "Go / Fly / Streak", "Linha reta para o fundo, em velocidade. Passe longo, testa quem é mais rápido.", "M50 72 L50 8"],
+];
+const ROUTES_MORE = [
+  ["Fade", "Variação do Go: o recebedor abre um pouco para a lateral e o QB coloca a bola por cima, perto da linha lateral. Muito usada perto do end zone.", "M50 72 Q44 40 30 10"],
+  ["Seam", "Um Go que sai do slot ou do tight end, subindo pelo corredor entre os defensores de zona.", "M50 72 L52 30 L54 8"],
+  ["Drag (ou Shallow)", "Cruza o campo raso, a 2 a 5 jardas, por baixo dos linebackers. Rota de segurança do QB.", "M50 72 L50 66 L90 64"],
+  ["Stick", "Sobe 5 a 6 jardas e para, de frente para o QB, por dentro. Base de muitos conceitos de passe curto.", "M50 72 L50 58 L45 58"],
+  ["Wheel", "Normalmente do running back: sai para a lateral como num flat e, de repente, sobe para o fundo.", "M50 76 Q30 76 26 64 L26 10"],
+  ["Swing", "O running back sai do backfield em arco para a lateral e recebe atrás da linha.", "M58 76 Q36 80 18 68"],
+  ["Angle (Texas)", "Do running back: sai para fora e corta de volta para dentro, por trás do linebacker.", "M50 76 L64 66 L50 50"],
+  ["Bubble screen", "O recebedor dá um passo para trás e para fora e recebe atrás da linha, com bloqueadores na frente.", "M50 72 Q40 78 28 72"],
+  ["Whip", "Parece um slant, mas o recebedor finca o pé e volta para fora.", "M50 72 L50 62 L62 57 L46 55"],
+  ["Sluggo (slant and go)", "Finge o slant para atrair o defensor e sobe para o fundo. Rota de \"duplo movimento\".", "M50 72 L50 65 L58 59 L58 8"],
+  ["Out and up", "Finge o out e sobe para o fundo. Pune o defensor que pula na rota curta.", "M50 72 L50 54 L40 54 L38 50 L38 8"],
+];
+const CONCEPTS = [
+  ["Smash", "Hitch por fora + Corner por dentro. Contra Cover 2, o cornerback não consegue marcar os dois."],
+  ["Flood (ou Sail)", "Três recebedores no mesmo lado em três alturas (flat, out médio e go). Sobrecarrega a zona."],
+  ["Mesh", "Dois recebedores cruzando raso em direções opostas, quase encostando. Dificulta a marcação individual."],
+  ["Four Verticals", "Quatro recebedores sobem em linha reta. Ataca diretamente defesas de 2 ou 3 no fundo."],
+  ["Levels", "Vários recebedores cortando para o meio em alturas diferentes (curto, médio, longo)."],
+  ["Play-action", "O QB finge entregar a bola ao RB antes de lançar. Os linebackers sobem para a corrida e abrem espaço atrás."],
+  ["RPO", "Run-pass option: o QB decide depois do snap se entrega para a corrida ou lança, olhando um defensor."],
+];
+const ROUTE_LEGEND = `<p class="small muted">Nos desenhos o recebedor está do lado esquerdo do campo: "fora" é para a lateral (esquerda) e "dentro" é para o meio (direita). A linha cheia é a linha de scrimmage.</p>`;
+
+// ------------------------------------------------------------------ página
+function renderRules(sub) {
+  const app = document.getElementById("app");
+  const tabs = [["faltas", "Faltas"], ["ataque", "Formações de ataque"], ["defesa", "Defesa e coberturas"], ["rotas", "Rotas"]];
+  sub = tabs.some((t) => t[0] === sub) ? sub : "faltas";
+  const seg = `<div class="seg">${tabs.map(([k, l]) => `<a class="segl ${k === sub ? "on" : ""}" href="#/regras/${k}">${l}</a>`).join("")}</div>`;
+  let body = "";
+  if (sub === "faltas") {
+    body = `<p class="lede">Da mais comum para a mais rara, pela frequência numa temporada típica da NFL. A ordem é aproximada: muda um pouco de ano para ano.</p>
+      ${PENALTIES.map((g) => `<h2>${g.tier}</h2><div class="pen-list">${g.items
+        .map(([pt, en, pen, desc]) => `<div class="card pen"><div class="pen-top"><b>${pt}</b>${pt !== en ? `<span class="muted small">${en}</span>` : ""}</div><div class="pen-yds">${pen}</div><p>${desc}</p></div>`)
+        .join("")}</div>`).join("")}
+      <h2>No college é diferente</h2><div class="card"><ul class="plain">${CFB_DIFF.map(([t, d]) => `<li><b>${t}.</b> ${d}</li>`).join("")}</ul></div>
+      <p class="small muted">Quando há falta, o time prejudicado pode recusar a punição se o resultado da jogada for melhor para ele. Falta com "1ª descida automática" dá uma nova série ao ataque, mesmo que as jardas não bastem.</p>`;
+  } else if (sub === "ataque") {
+    body = `<p class="lede">Como o ataque se arruma antes do snap. A linha ofensiva (T, G, C) é sempre a mesma; o que muda é onde ficam QB, running backs, tight ends e recebedores.</p>
+      <h2>O que significam os números (personnel)</h2>
+      <div class="card"><p>O primeiro número é a quantidade de running backs; o segundo, de tight ends. O resto, até completar 5 jogadores além da linha e do QB, são wide receivers. "12" é 1 RB e 2 TE (sobram 2 WR).</p>
+      <table><thead><tr><th class="l">Personnel</th><th class="l">Quem está em campo</th><th class="l hide-sm">Para quê</th></tr></thead><tbody>${PERSONNEL.map(([p, w, u]) => `<tr><td class="l"><b>${p}</b></td><td class="l">${w}</td><td class="l hide-sm">${u}</td></tr>`).join("")}</tbody></table></div>
+      <h2>Formações</h2><div class="grid three">${OFF_FORMS.map((f) => `<div class="card form-card">${diagram({ off: f.off, y0: 40, h: 72 })}<h3>${f.n} <span class="muted small">personnel ${f.p}</span></h3><p>${f.d}</p></div>`).join("")}</div>`;
+  } else if (sub === "defesa") {
+    body = `<p class="lede">A defesa tem dois nomes para cada jogada: a <b>frente</b> (quantos jogadores na linha e quantos linebackers, como 4-3) e a <b>cobertura</b> (como os de trás marcam o passe, como Cover 3).</p>
+      <h2>Frentes</h2><div class="grid three">${DEF_FORMS.map((f) => `<div class="card form-card">${diagram({ def: f.def, off: OL_MINI, h: 58 })}<h3>${f.n}</h3><p>${f.d}</p></div>`).join("")}</div>
+      <h2>Coberturas</h2>
+      <p class="small muted">Mano a mano: cada defensor segue um recebedor. Zona: cada defensor cuida de um pedaço do campo. As áreas sombreadas são as zonas do fundo (escuras) e as curtas (claras).</p>
+      <div class="grid three">${COVERAGES.map((c) => `<div class="card form-card">${diagram({ def: c.def, off: OL_MINI, zones: c.zones, h: 58 })}<h3>${c.n} <span class="muted small">${c.tag}</span></h3><p>${c.d}</p></div>`).join("")}</div>`;
+  } else {
+    const routeCard = ([num, n, d, path]) => `<div class="card form-card">${diagram({ off: [["WR", 50, 72]], routes: [{ d: path }], y0: 4, h: 80, los: 69.5, ball: false })}<h3>${num !== null ? `<span class="route-n">${num}</span> ` : ""}${n}</h3><p>${d}</p></div>`;
+    const tree = diagram({ off: [["WR", 50, 72]], y0: 4, h: 80, los: 69.5, ball: false,
+      routes: ROUTE_TREE.map(([num, , , path]) => {
+        const pts = path.match(/-?\d+(\.\d+)?/g).map(Number);
+        return { d: path, t: num, tx: pts[pts.length - 2] + (num === "9" ? 3 : 0), ty: pts[pts.length - 1] - 2 };
+      }) });
+    body = `<p class="lede">Cada recebedor tem um caminho combinado na jogada: a rota. As principais formam a "árvore de rotas", numerada de 0 a 9 (a numeração muda um pouco de time para time).</p>
+      ${ROUTE_LEGEND}
+      <div class="grid two"><div class="card tree">${tree}</div><div class="card"><ol class="tree-list">${ROUTE_TREE.map(([num, n]) => `<li><span class="route-n">${num}</span> ${n}</li>`).join("")}</ol></div></div>
+      <h2>A árvore, rota por rota</h2><div class="grid three">${ROUTE_TREE.map(routeCard).join("")}</div>
+      <h2>Outras rotas comuns</h2><div class="grid three">${ROUTES_MORE.map(([n, d, p]) => routeCard([null, n, d, p])).join("")}</div>
+      <h2>Conceitos (rotas combinadas)</h2><div class="card"><ul class="plain">${CONCEPTS.map(([n, d]) => `<li><b>${n}.</b> ${d}</li>`).join("")}</ul></div>`;
+  }
+  app.innerHTML = `<h1>Regras e jogadas</h1>${seg}${body}`;
+}
