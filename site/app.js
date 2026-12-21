@@ -894,9 +894,9 @@ const POS_W = { QB: 100, DE: 72, EDGE: 72, OLB: 70, OT: 66, T: 66, LT: 66, WR: 6
 const STARTER_SLOTS = { QB: 1, RB: 1, WR: 3, TE: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
 const posGroup = (p) => ({ OLB: "LB", ILB: "LB", MLB: "LB", EDGE: "DE", NT: "DT", FS: "S", SS: "S", PK: "K" }[p] || p);
 const INJ_STATUS = {
-  "Injured Reserve": ["Lista de lesionados (IR)", "out", 5], "Out": ["Fora", "out", 4], "Doubtful": ["Duvidoso", "doubt", 3],
-  "Questionable": ["Questionável", "q", 2], "Physically Unable to Perform": ["PUP (fora)", "out", 4], "Suspension": ["Suspenso", "out", 4],
-  "Day-To-Day": ["Dia a dia", "q", 1], "Probable": ["Provável", "q", 1],
+  "Injured Reserve": ["Injured Reserve (IR)", "out", 5], "Out": ["Out", "out", 4], "Doubtful": ["Doubtful", "doubt", 3],
+  "Questionable": ["Questionable", "q", 2], "Physically Unable to Perform": ["PUP", "out", 4], "Suspension": ["Suspended", "out", 4],
+  "Day-To-Day": ["Day-to-day", "q", 1], "Probable": ["Probable", "q", 1],
 };
 async function fetchLeagueInjuries(lg) {
   const key = `inj:${lg}`;
@@ -948,12 +948,12 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
   return `<div class="card scroll"><table class="inj"><thead><tr><th class="l">Jogador</th><th class="l">Pos.</th><th class="l">Situação</th><th class="l hide-sm">Atualizado</th><th class="l">Nota da ESPN</th></tr></thead><tbody>${list
     .map((r) => {
       const [label, cls] = INJ_STATUS[r.status] || [r.status, "q"];
-      return `<tr><td class="l"><a href="${playerHref(lg, r.id)}"><b>${esc(r.name)}</b></a>${r.starter ? ' <span class="starter">titular</span>' : ""}</td>
+      return `<tr><td class="l"><a href="${playerHref(lg, r.id)}"><b>${esc(r.name)}</b></a>${r.starter ? ' <span class="starter">starter</span>' : ""}</td>
         <td class="l">${esc(r.pos)}</td><td class="l"><span class="inj-st ${cls}">${esc(label)}</span></td><td class="l hide-sm muted">${esc(fmt(r.date))}</td>
         <td class="l small muted note-cell">${esc(r.note || "")}</td></tr>`;
     })
     .join("")}</tbody></table></div>
-    <p class="legend">Titulares primeiro (pelo depth chart${lg === "cfb" ? ", ou pela produção na temporada" : " e pela produção na temporada"}), e entre eles as posições que mais pesam no jogo, com o quarterback no topo. As notas vêm da ESPN, em inglês.</p>`;
+    <p class="legend">Starters primeiro (pelo depth chart${lg === "cfb" ? ", ou pela produção na temporada" : " e pela produção na temporada"}), e entre eles as posições que mais pesam no jogo, com o quarterback no topo. As notas vêm da ESPN, em inglês.</p>`;
 }
 
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
@@ -962,7 +962,7 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
 const BOARD_GROUPS = [
   { g: "Passe", items: [
     { k: "pyd", label: "Jardas passadas" },
-    { k: "rtg", label: "Rating de QB", min: (p) => (p.att || 0) >= 14 * Math.max(1, (p.gp || 1) - 2) },
+    { k: "rtg", label: "Passer rating", min: (p) => (p.att || 0) >= 14 * Math.max(1, (p.gp || 1) - 2) },
     { k: "ptd", label: "Touchdowns de passe", m: 1 },
     { k: "int", label: "Interceptações lançadas", m: 1 },
     { k: "cmp", label: "Passes completos", m: 1 },
@@ -982,24 +982,24 @@ const BOARD_GROUPS = [
     { k: "pts", label: "Pontos marcados (sem conversões de 2)" },
   ] },
   { g: "Fumbles", items: [
-    { k: "ff", label: "Fumbles forçados", only: (p) => isDefPos(p.p) || (p.tkl || 0) > 10 },
+    { k: "ff", label: "Forced fumbles", only: (p) => isDefPos(p.p) || (p.tkl || 0) > 10 },
     { k: "fum", label: "Fumbles (ataque)" },
-    { k: "fl", label: "Fumbles perdidos", m: 1 },
+    { k: "fl", label: "Fumbles lost", m: 1 },
   ] },
   { g: "Defesa", items: [
     { k: "sacks", label: "Sacks" },
     { k: "tkl", label: "Tackles" },
     { k: "dint", label: "Interceptações" },
-    { k: "tfl", label: "Tackles para perda", m: 1 },
-    { k: "pd", label: "Passes defendidos", m: 1 },
-    { k: "dinttd", label: "Pick-six (INT para TD)", m: 1 },
+    { k: "tfl", label: "Tackles for loss", m: 1 },
+    { k: "pd", label: "Passes defended", m: 1 },
+    { k: "dinttd", label: "Pick-six", m: 1 },
   ] },
   { g: "Special teams", items: [
     { k: "fgm", label: "Field goals convertidos" },
     { k: "pavg", label: "Média de punt", min: (p) => (p.punts || 0) >= 20 },
     { k: "fglong", label: "Field goal mais longo", m: 1 },
     { k: "fg50", label: "Field goals de 50+ jardas", m: 1 },
-    { k: "pin20", label: "Punts dentro da 20", m: 1 },
+    { k: "pin20", label: "Punts inside the 20", m: 1 },
     { k: "kryd", label: "Jardas em kick return", m: 1 },
     { k: "pryd", label: "Jardas em punt return", m: 1 },
   ] },
@@ -1498,8 +1498,8 @@ function rulesIndex() {
   return [
     ...PENALTIES.flatMap((g) => g.items.map(([pt, en]) => ({ t: pt, s: en, h: "#/regras/faltas", k: "Falta" }))),
     ...OFF_FORMS.map((f) => ({ t: f.n, s: "Formação de ataque", h: "#/regras/ataque", k: "Regras" })),
-    ...DEF_FORMS.map((f) => ({ t: f.n, s: "Frente da defesa", h: "#/regras/defesa", k: "Regras" })),
-    ...COVERAGES.map((f) => ({ t: f.n, s: "Cobertura", h: "#/regras/defesa", k: "Regras" })),
+    ...DEF_FORMS.map((f) => ({ t: f.n, s: "Front da defesa", h: "#/regras/defesa", k: "Regras" })),
+    ...COVERAGES.map((f) => ({ t: f.n, s: "Coverage", h: "#/regras/defesa", k: "Regras" })),
     ...[...ROUTE_TREE.map((r) => r[1]), ...ROUTES_MORE.map((r) => r[0])].map((n) => ({ t: n, s: "Rota", h: "#/regras/rotas", k: "Regras" })),
   ];
 }
