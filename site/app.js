@@ -533,15 +533,17 @@ function winProbSVG(d, home, away, lg) {
       ${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<circle cx="${endX}" cy="${Y(lastWp).toFixed(1)}" r="5" class="now"/>` : ""}
     </svg></div></details>`;
 }
-function driveField(dr, isAway, color) {
+function driveField(dr, isAway, color, res = "", defColor = "") {
   const s = dr.start?.yardLine, e = dr.end?.yardLine;
   if (s == null) return "";
-  const pos = (yl) => (isAway ? 100 - yl : yl);
-  const a = pos(s), b = pos(e ?? s);
-  const x1 = 10 + a, x2 = 10 + b;
-  const dir = isAway ? 1 : -1;
+  // yardLine da ESPN é absoluto, medido a partir da end zone do mandante: mandante ataca para a direita, visitante para a esquerda
+  const x1 = 10 + s, x2 = 10 + (e ?? s);
+  const dir = Math.sign(x2 - x1) || (isAway ? -1 : 1); // a ponta aponta para onde a bola andou
   const lines = Array.from({ length: 9 }, (_, i) => `<line x1="${20 + i * 10}" x2="${20 + i * 10}" y1="0" y2="14" class="yd"/>`).join("");
-  return `<svg class="dfield" viewBox="0 0 120 14" preserveAspectRatio="none"><rect x="0" y="0" width="10" height="14" class="ez"/><rect x="110" y="0" width="10" height="14" class="ez"/>${lines}<line x1="60" x2="60" y1="0" y2="14" class="fifty"/>
+  // touchdown: pinta a end zone onde a bola entrou (do ataque, ou a do outro lado se foi TD da defesa)
+  const offTD = res === "TD", defTD = /INT TD|FUMBLE RETURN TD|PUNT RETURN TD|BLOCKED.*TD/i.test(res);
+  const ezFill = (right) => (offTD && right !== isAway ? `fill="${color}"` : defTD && right === isAway ? `fill="${defColor || color}"` : 'class="ez"');
+  return `<svg class="dfield" viewBox="0 0 120 14" preserveAspectRatio="none"><rect x="0" y="0" width="10" height="14" ${ezFill(false)}/><rect x="110" y="0" width="10" height="14" ${ezFill(true)}/>${lines}<line x1="60" x2="60" y1="0" y2="14" class="fifty"/>
     <rect x="${Math.min(x1, x2)}" y="4" width="${Math.max(0.8, Math.abs(x2 - x1))}" height="6" fill="${color}" rx="1"/>
     <polygon points="${x2},2 ${x2 + 2.5 * dir},7 ${x2},12" fill="${color}"/></svg>`;
 }
@@ -561,11 +563,14 @@ function drivesHTML(d, lg, home, away) {
     return `<details class="drive ${DRIVE_GOOD.has(res) ? "good" : ""}" data-id="${esc(dr.id)}" ${open.has(String(dr.id)) || live ? "open" : ""}>
       <summary>${img(t.logo || t.logos?.[0]?.href, "", "dlogo")}<span class="dres">${live ? '<span class="live">EM ANDAMENTO</span>' : esc(DRIVE_RESULT[res] || res || "")}</span>
         <span class="dinfo muted small">${esc(qLabel(dr.start?.period?.number || 0))} ${esc(dr.start?.clock?.displayValue || "")} · ${esc(dr.start?.text || "")} → ${esc(dr.end?.text || "")} · ${esc(ptDrive(dr.description))}</span>
-        ${driveField(dr, isAway, teamColor(lg, t))}</summary>
+        ${driveField(dr, isAway, teamColor(lg, t), res, teamColor(lg, isAway ? home.team : away.team))}</summary>
       <ol class="plays">${plays || '<li class="muted">Sem jogadas.</li>'}</ol></details>`;
   });
   return `<details class="sec" open><summary><h2>Drives <span class="muted small">· ${all.length}</span></h2></summary>
-    <p class="muted small">Do mais recente para o primeiro. A barra mostra onde o drive começou e terminou no campo (${esc(away.team.abbreviation)} ataca para a direita, ${esc(home.team.abbreviation)} para a esquerda). Clique para ver as jogadas.</p>
+    <p class="muted small">Do mais recente para o primeiro. Clique num drive para ver as jogadas.</p>
+    <div class="drive-legend muted small"><span><svg viewBox="0 0 30 10" width="30" height="10"><rect x="0" y="3" width="24" height="4" fill="currentColor"/><polygon points="24,0 30,5 24,10" fill="currentColor"/></svg> barra = do início ao fim do drive; a ponta mostra para onde a bola andou (${esc(home.team.abbreviation)} ataca para a direita, ${esc(away.team.abbreviation)} para a esquerda; ponta contra o ataque = drive que perdeu jardas)</span>
+      <span><svg viewBox="0 0 12 10" width="12" height="10"><rect x="0" y="0" width="12" height="10" fill="currentColor"/></svg> end zone pintada = touchdown</span>
+      <span>Barras cinza nas pontas = end zones; linha do meio = 50 jardas</span></div>
     <div class="drives">${rows.join("")}</div></details>`;
 }
 function boxScoreHTML(d, lg) {

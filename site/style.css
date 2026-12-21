@@ -535,3 +535,4 @@ table.past-st { margin-bottom: 10px; }
 .match.clickable { cursor: pointer; transition: border-color .15s; }
 .match.clickable:hover { border-color: var(--line-strong); }
 svg.wp .now { fill: var(--accent); }
+.drive-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; } .drive-legend svg { vertical-align: middle; margin-right: 4px; }
