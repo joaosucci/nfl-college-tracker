@@ -1358,7 +1358,7 @@ async function renderStats() {
     .join("");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular. Clique no jogador para ver a página dele.</p>
     <div class="stats-top">
-      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a></div>
+      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
       <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
       <span class="spacer"></span>
       <button class="btn small" id="open-all">Abrir todas</button>
@@ -1899,7 +1899,7 @@ function renderTeamRank(lg) {
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Ranking dos times pelo conjunto da temporada: ${side === "off" ? "ataque, com os números do próprio time" : "defesa, com o que os adversários conseguiram contra ela"}. Clique no título de uma coluna para ordenar por ela.</p>
     <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
       <div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>
     </div>
@@ -1959,7 +1959,7 @@ function renderPower(lg) {
   const nT = Object.keys(state[lg].odds?.teams || {}).length;
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Power ranking calculado pelo site com os números da temporada. Não é opinião: cada time recebe uma nota que soma ${POWER_W.map(([, l, w]) => `${l.toLowerCase()} (${Math.round(w * 100)}%)`).join(", ")}.</p>
     <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     </div>
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Tabela que falta</th><th>Rank ESPN FPI</th></tr></thead><tbody>
@@ -2022,7 +2022,7 @@ async function renderCompare(lg, mode, a, b) {
   lg = lg === "cfb" ? "cfb" : "nfl";
   mode = mode === "t" ? "t" : "j";
   const seg = `<div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a class="on" href="#/comparar/${lg}/${mode}">Comparar</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a class="on" href="#/comparar/${lg}/${mode}">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
       <div class="seg"><a href="#/comparar/nfl/${mode}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/comparar/cfb/${mode}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
       <div class="seg"><a href="#/comparar/${lg}/j" class="${mode === "j" ? "on" : ""}">Jogadores</a><a href="#/comparar/${lg}/t" class="${mode === "t" ? "on" : ""}">Times</a></div></div>`;
   const go = (x, y) => { location.hash = `#/comparar/${lg}/${mode}/${encodeURIComponent(x || "-")}/${encodeURIComponent(y || "-")}`; };
@@ -2097,6 +2097,102 @@ async function renderCompare(lg, mode, a, b) {
     ${body}
     <p class="legend">Temporada atual. O número pequeno é a posição na liga; em destaque, quem leva vantagem.</p>`;
   ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => go(i === 0 ? e.target.value : T[0]?.id, i === 1 ? e.target.value : T[1]?.id)));
+}
+
+// ------------------------------------------------------------------ Temporadas passadas
+const SEASON_LEADERS = [
+  ["offense", "passing.passingYards", "Jardas passadas", "passing", "passingYards"],
+  ["offense", "passing.passingTouchdowns", "TDs de passe", "passing", "passingTouchdowns"],
+  ["offense", "rushing.rushingYards", "Jardas corridas", "rushing", "rushingYards"],
+  ["offense", "receiving.receivingYards", "Jardas recebidas", "receiving", "receivingYards"],
+  ["defense", "defensive.sacks", "Sacks", "defensive", "sacks"],
+  ["defense", "defensiveInterceptions.interceptions", "Interceptions", "defensiveInterceptions", "interceptions"],
+  ["defense", "defensive.totalTackles", "Tackles", "defensive", "totalTackles"],
+];
+const ESPN_WEB = "https://site.web.api.espn.com/apis/common/v3/sports/football";
+async function seasonLeaders(lg, year) {
+  const slug = lg === "cfb" ? "college-football" : "nfl";
+  return Promise.all(SEASON_LEADERS.map(async ([cat, sort, label, cname, key]) => {
+    try {
+      const d = await espn(`${ESPN_WEB}/${slug}/statistics/byathlete?region=us&lang=en&contentorigin=espn&season=${year}&seasontype=2&category=${cat}&sort=${sort}:desc&limit=5&isqualified=false`);
+      const names = Object.fromEntries((d.categories || []).map((c) => [c.name.toLowerCase(), c.names || []]));
+      const rows = (d.athletes || []).map((a) => {
+        const c = (a.categories || []).find((x) => x.name.toLowerCase() === cname.toLowerCase());
+        const i = (names[cname.toLowerCase()] || []).indexOf(key);
+        const v = c && i >= 0 ? c.totals?.[i] : null;
+        return { id: a.athlete?.id, n: a.athlete?.displayName, team: a.athlete?.teamShortName, v: v && v !== "-" ? v : null };
+      });
+      return { label, rows };
+    } catch (e) { return { label, rows: [] }; }
+  }));
+}
+async function seasonPost(lg, year) {
+  const slug = lg === "cfb" ? "college-football" : "nfl";
+  if (lg === "nfl") {
+    const weeks = await Promise.all([1, 2, 3, 5].map((w) => espn(`${ESPN_SITE}/nfl/scoreboard?seasontype=3&week=${w}&dates=${year}`).catch(() => null)));
+    return weeks.map((d, i) => ({ round: ["Wild Card", "Divisional", "Finais de conferência", "Super Bowl"][i], events: d?.events || [] }));
+  }
+  const d = await espn(`${ESPN_SITE}/${slug}/scoreboard?seasontype=3&dates=${year}&groups=80&limit=200`).catch(() => null);
+  const ev = (d?.events || []).filter((e) => /Playoff|National Championship|BCS/i.test(e.competitions?.[0]?.notes?.[0]?.headline || ""));
+  const order = [["Primeira rodada", /First Round/i], ["Quartas de final", /Quarterfinal/i], ["Semifinais", /Semifinal/i], ["Final nacional", /National Championship/i]];
+  return order.map(([round, re]) => ({ round, events: ev.filter((e) => re.test(e.competitions[0].notes[0].headline)) })).filter((r) => r.events.length);
+}
+function pastGameRow(lg, e) {
+  const c = e.competitions?.[0] || {};
+  const cs = (c.competitors || []).slice().sort((a) => (a.homeAway === "away" ? -1 : 1));
+  const team = (x) => `<span class="${x.winner ? "win" : "muted"}">${img(x.team?.logo, "", "dlogo")} ${esc(x.team?.shortDisplayName || x.team?.abbreviation || "")} <b>${esc(x.score)}</b></span>`;
+  return `<a class="past-game" href="${gameHref(lg, e.id)}">${cs.map(team).join('<span class="muted">x</span>')}</a>`;
+}
+async function renderSeasons(lg, year) {
+  lg = lg === "cfb" ? "cfb" : "nfl";
+  const cur = +state[lg].season || new Date().getFullYear();
+  const first = lg === "nfl" ? 2002 : 2004;
+  year = +year || cur - 1;
+  if (year >= cur) year = cur - 1;
+  const years = Array.from({ length: cur - first }, (_, i) => cur - 1 - i);
+  const here = location.hash;
+  const head = `<h1>Temporadas passadas</h1>
+    <div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a class="on" href="#/temporadas/${lg}">Temporadas passadas</a></div><div class="seg"><a href="#/temporadas/nfl/${year}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/temporadas/cfb/${year}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
+    <select id="season-sel">${years.map((y) => `<option value="${y}" ${y === year ? "selected" : ""}>${y}${lg === "nfl" ? ` (Super Bowl ${romanSB(y - 1965)})` : ""}</option>`).join("")}</select></div>`;
+  app.innerHTML = `${head}<p class="muted">Carregando a temporada ${year}…</p>`;
+  const bindSel = () => document.getElementById("season-sel")?.addEventListener("change", (e) => { location.hash = `#/temporadas/${lg}/${e.target.value}`; });
+  bindSel();
+  const [post, leaders, standings] = await Promise.all([
+    seasonPost(lg, year),
+    seasonLeaders(lg, year),
+    lg === "nfl" ? espn(`${ESPN_STAND}/nfl/standings?season=${year}&level=3`).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (location.hash !== here) return;
+  const finalRound = post[post.length - 1];
+  const fin = finalRound?.events?.[0];
+  let champ = "";
+  if (fin) {
+    const c = fin.competitions[0];
+    const w = c.competitors.find((x) => x.winner), l = c.competitors.find((x) => !x.winner);
+    if (w && l) champ = `<div class="champ card">${img(w.team?.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão ${lg === "nfl" ? `· Super Bowl ${romanSB(year - 1965)}` : "nacional"}</div><h2>${esc(w.team?.displayName || "")}</h2><div class="muted">${esc(w.score)} x ${esc(l.score)} sobre o ${esc(l.team?.displayName || "")}${c.venue?.fullName ? ` · ${esc(c.venue.fullName)}` : ""}</div><a href="${gameHref(lg, fin.id)}">Ver o jogo ›</a></div></div>`;
+  }
+  const postHTML = post.length ? `<h2>${lg === "nfl" ? "Playoffs" : "College Football Playoff"}</h2><div class="past-rounds">${post.map((r) => `<div><h3>${esc(r.round)}</h3>${r.events.map((e) => pastGameRow(lg, e)).join("") || '<p class="muted small">—</p>'}</div>`).join("")}</div>` : `<p class="muted">Sem dados de playoff para ${year}.</p>`;
+  let standHTML = "";
+  if (standings?.children) {
+    standHTML = `<details class="sec"><summary><h2>Classificação final</h2></summary><div class="grid two">${standings.children.map((conf) => `<div><h3>${esc(conf.abbreviation || conf.name)}</h3>${(conf.children || []).map((dv) => {
+      const rows = (dv.standings?.entries || []).map((e) => {
+        const st = Object.fromEntries((e.stats || []).map((s) => [s.name, s]));
+        return { t: e.team, w: +(st.wins?.value || 0), rec: st.overall?.displayValue || `${st.wins?.displayValue}-${st.losses?.displayValue}`, seed: st.playoffSeed?.value, pct: +(st.winPercent?.value || 0) };
+      }).sort((a, b) => b.pct - a.pct);
+      return `<table class="box past-st"><thead><tr><th class="l">${esc(dv.name)}</th><th>Campanha</th><th>Seed</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="l">${img(r.t.logos?.[0]?.href, "", "dlogo")} ${esc(r.t.shortDisplayName || r.t.displayName)}</td><td>${esc(r.rec)}</td><td>${r.seed && r.seed <= 7 ? r.seed : ""}</td></tr>`).join("")}</tbody></table>`;
+    }).join("")}</div>`).join("")}</div></details>`;
+  }
+  const leadHTML = `<h2>Líderes da temporada regular</h2><div class="grid three">${leaders.filter((l) => l.rows.length).map((l) => `<div class="card"><h3>${esc(l.label)}</h3><ol class="lead-list">${l.rows.map((r) => `<li><a href="${playerHref(lg, r.id)}">${esc(r.n)}</a> <span class="muted small">${esc(r.team || "")}</span>${r.v ? ` <b>${esc(r.v)}</b>` : ""}</li>`).join("")}</ol></div>`).join("")}</div>
+    ${lg === "cfb" ? '<p class="muted small">No college a ESPN não informa os números de ataque de temporadas antigas: a lista mostra a ordem dos líderes, sem os valores.</p>' : ""}`;
+  app.innerHTML = `${head}${champ}${postHTML}${leadHTML}${standHTML}<p class="legend">Fonte: ESPN. Clique num jogo para ver drives e box score.</p>`;
+  bindSel();
+}
+function romanSB(n) {
+  if (n <= 0) return "";
+  const m = [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let r = "";
+  for (const [v, s] of m) while (n >= v) { r += s; n -= v; }
+  return r;
 }
 
 // ------------------------------------------------------------------ Report da rodada
@@ -2213,7 +2309,7 @@ function route(keepScroll = false) {
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
   if (a === "bowl") tab = "cfb";
   if (a === "jogo") tab = "jogos";
-  if (a === "comparar") tab = "estatisticas";
+  if (a === "comparar" || a === "temporadas") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   // bolinha vermelha na aba Jogos quando tem jogo acontecendo
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
@@ -2231,6 +2327,7 @@ function route(keepScroll = false) {
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);
+    else if (a === "temporadas") renderSeasons(b, c);
     else if (a === "favoritos") renderFavorites();
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
