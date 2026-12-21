@@ -3,23 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NFL &amp; College Tracker</title>
+  <title>Gridiron · NFL &amp; College</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    // aplica o tema antes de desenhar a página, para não piscar
+    (function () {
+      var t = localStorage.getItem("theme");
+      if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#/jogos">🏈 <span>NFL &amp; College</span></a>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#/jogos">Gridiron<span>NFL · College</span></a>
+      <div class="actions">
+        <input id="search" type="search" placeholder="Buscar time" autocomplete="off" aria-label="Buscar time">
+        <button id="refresh" class="btn primary" title="Buscar dados novos agora">Atualizar</button>
+        <button id="theme" class="btn icon" title="Trocar modo claro/escuro" aria-label="Trocar modo claro/escuro"></button>
+      </div>
+      <div id="search-results" class="search-results" hidden></div>
+    </div>
     <nav class="tabs">
       <a href="#/jogos" data-tab="jogos">Jogos</a>
+      <a href="#/favoritos" data-tab="favoritos">Meus times</a>
       <a href="#/nfl" data-tab="nfl">NFL</a>
       <a href="#/nfl/playoffs" data-tab="nfl-playoffs">Playoffs NFL</a>
       <a href="#/cfb" data-tab="cfb">College</a>
       <a href="#/cfb/playoffs" data-tab="cfb-playoffs">Playoff College</a>
+      <a href="#/estatisticas" data-tab="estatisticas">Estatísticas</a>
     </nav>
-    <button id="refresh" class="refresh" title="Buscar dados novos agora">↻ Atualizar</button>
-    <input id="search" type="search" placeholder="Buscar time…" autocomplete="off">
-    <div id="search-results" class="search-results" hidden></div>
   </header>
   <main id="app"><p class="muted">Carregando…</p></main>
   <footer class="foot">

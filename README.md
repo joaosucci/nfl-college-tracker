@@ -1,8 +1,9 @@
 # NFL & College Tracker
 
-Site para acompanhar a NFL e o college football (FBS): classificação por divisão e conferência,
-chaveamento dos playoffs, rankings (CFP, AP, Coaches) e uma página por time com os principais
-jogadores do ataque e o destaque da defesa.
+Site para acompanhar a NFL e o college football (FBS): placar ao vivo, classificação por divisão e
+conferência, chaveamento dos playoffs, rankings (CFP, AP, Coaches), líderes de estatística da liga,
+"Meus times" (favoritos salvos no navegador) e uma página por time com destaques do elenco, elenco
+completo e a formação titular desenhada no campo. Tem modo claro e escuro.
 
 ## Como funciona
 

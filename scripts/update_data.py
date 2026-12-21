@@ -22,7 +22,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "site", "data")
-CACHE_FILE = os.path.join(ROOT, "cache", "athletes.json")
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football"
 STANDINGS = "https://site.api.espn.com/apis/v2/sports/football"
@@ -140,76 +139,162 @@ def should_update(boards: dict, hours: float) -> bool:
 
 # ---------------------------------------------------------------- líderes por time
 
-def load_cache() -> dict:
-    try:
-        with open(CACHE_FILE) as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return {}
+STATS_URL = "https://site.web.api.espn.com/apis/common/v3/sports/football"
+
+# apelido -> (categoria, estatística) da ESPN. Listas são somadas.
+STAT_KEYS = {
+    "gp": [("general", "gamesPlayed")],
+    "ff": [("general", "fumblesForced")],
+    "fr": [("general", "fumblesRecovered")],
+    "cmp": [("passing", "completions")],
+    "att": [("passing", "passingAttempts")],
+    "pyd": [("passing", "passingYards")],
+    "ptd": [("passing", "passingTouchdowns")],
+    "int": [("passing", "interceptions")],
+    "rtg": [("passing", "QBRating")],
+    "car": [("rushing", "rushingAttempts")],
+    "ryd": [("rushing", "rushingYards")],
+    "rtd": [("rushing", "rushingTouchdowns")],
+    "rlong": [("rushing", "longRushing")],
+    "fum": [("rushing", "rushingFumbles"), ("receiving", "receivingFumbles")],
+    "fl": [("rushing", "rushingFumblesLost"), ("receiving", "receivingFumblesLost")],
+    "rec": [("receiving", "receptions")],
+    "tgt": [("receiving", "receivingTargets")],
+    "recyd": [("receiving", "receivingYards")],
+    "rectd": [("receiving", "receivingTouchdowns")],
+    "tkl": [("defensive", "totalTackles")],
+    "sacks": [("defensive", "sacks")],
+    "tfl": [("defensive", "tacklesForLoss")],
+    "pd": [("defensive", "passesDefended")],
+    "dint": [("defensiveinterceptions", "interceptions")],
+    "dinttd": [("defensiveinterceptions", "interceptionTouchdowns")],
+    "fgm": [("kicking", "fieldGoalsMade")],
+    "fga": [("kicking", "fieldGoalAttempts")],
+    "fglong": [("kicking", "longFieldGoalMade")],
+    "fg50": [("kicking", "fieldGoalsMade50")],
+    "xpm": [("kicking", "extraPointsMade")],
+    "xpa": [("kicking", "extraPointAttempts")],
+    "punts": [("punting", "punts")],
+    "pavg": [("punting", "grossAvgPuntYards")],
+    "pnet": [("punting", "netAvgPuntYards")],
+    "pin20": [("punting", "puntsInside20")],
+    "kr": [("returning", "kickReturns")],
+    "kryd": [("returning", "kickReturnYards")],
+    "krtd": [("returning", "kickReturnTouchdowns")],
+    "pr": [("returning", "puntReturns")],
+    "pryd": [("returning", "puntReturnYards")],
+    "prtd": [("returning", "puntReturnTouchdowns")],
+    "pts": [("scoring", "totalPoints")],
+    "td": [("scoring", "totalTouchdowns")],
+}
 
 
-def athlete_info(league: str, ref: str, cache: dict) -> dict:
-    ath_id = ref.split("/athletes/")[1].split("?")[0]
-    key = f"{league}:{ath_id}"
-    if key not in cache:
-        d = get_json(https(ref))
-        cache[key] = {
-            "id": ath_id,
-            "name": d.get("displayName"),
-            "short": d.get("shortName"),
-            "pos": (d.get("position") or {}).get("abbreviation"),
-            "jersey": d.get("jersey"),
-            "headshot": (d.get("headshot") or {}).get("href"),
-        }
-    return cache[key]
-
-
-OFFENSE = [("passingLeader", "Passe"), ("rushingLeader", "Corrida"), ("receivingLeader", "Recepção")]
-DEFENSE = [("sacks", "Sacks"), ("totalTackles", "Tackles"), ("interceptions", "Interceptações")]
-
-
-def team_leaders(league_key: str, season: int, team_id: str, cache: dict) -> dict:
+def fetch_players(league_key: str, season: int) -> list:
+    """Estatísticas da temporada de todos os jogadores da liga (ataque, defesa e special teams)."""
     slug = LEAGUES[league_key]["slug"]
-    try:
-        d = get_json(f"{CORE}/{slug}/seasons/{season}/types/2/teams/{team_id}/leaders")
-    except RuntimeError:
-        return {}
-    cats = {c["name"]: c for c in d.get("categories", [])}
+    players: dict = {}
+    urls = []
+    for cat in ("offense", "defense", "specialTeams"):
+        base = (f"{STATS_URL}/{slug}/statistics/byathlete?region=us&lang=en&contentorigin=espn"
+                f"&isqualified=false&limit=1000&category={cat}&season={season}&seasontype=2")
+        first = get_json(base + "&page=1")
+        pages = first.get("pagination", {}).get("pages", 1)
+        yield_pages = [first]
+        if pages > 1:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                yield_pages += list(pool.map(lambda n: get_json(f"{base}&page={n}"), range(2, pages + 1)))
+        for page in yield_pages:
+            names = {c["name"]: c["names"] for c in page.get("categories", [])}
+            for a in page.get("athletes", []):
+                ath = a["athlete"]
+                vals = {}
+                for c in a.get("categories", []):
+                    for n, v in zip(names.get(c["name"], []), c.get("values", [])):
+                        if v is not None:
+                            vals[(c["name"], n)] = v
+                p = players.setdefault(ath["id"], {
+                    "id": ath["id"],
+                    "n": ath.get("displayName"),
+                    "t": str(ath.get("teamId")),
+                    "p": (ath.get("position") or {}).get("abbreviation"),
+                    "j": ath.get("jersey"),
+                })
+                for alias, sources in STAT_KEYS.items():
+                    total = sum(vals.get(src, 0) or 0 for src in sources)
+                    if total and alias not in p:
+                        p[alias] = round(total, 1) if isinstance(total, float) and not total.is_integer() else int(total)
+    out = [p for p in players.values() if any(k not in ("id", "n", "t", "p", "j", "gp") for k in p)]
+    return out
 
-    def top(name: str):
-        c = cats.get(name)
-        if not c or not c.get("leaders"):
-            return None
-        lead = c["leaders"][0]
-        ref = (lead.get("athlete") or {}).get("$ref")
-        if not ref:
-            return None
-        return {**athlete_info(league_key, ref, cache), "value": lead.get("value"), "line": lead.get("displayValue")}
 
-    offense = []
-    for name, label in OFFENSE:
-        p = top(name)
-        if p:
-            offense.append({**p, "category": label})
+import re
 
-    defense = []
-    for name, label in DEFENSE:
-        p = top(name)
-        if p:
-            defense.append({**p, "category": label})
-
-    # Destaque da defesa: quem mais se destaca em relação a uma referência da temporada.
-    ref_values = {"Sacks": 8.0, "Tackles": 90.0, "Interceptações": 4.0}
-    standout = None
-    if defense:
-        standout = max(defense, key=lambda p: (p["value"] or 0) / ref_values[p["category"]])
-    return {"offense": offense, "defense": defense, "standout": standout}
+LINE_PATTERNS = {
+    "passingLeader": (re.compile(r"(\d+)/(\d+), (-?[\d,]+) YDS, (\d+) TD, (\d+) INT"), ("cmp", "att", "pyd", "ptd", "int")),
+    "rushingLeader": (re.compile(r"(\d+) CAR, (-?[\d,]+) YDS, (\d+) TD"), ("car", "ryd", "rtd")),
+    "receivingLeader": (re.compile(r"(\d+) REC, (-?[\d,]+) YDS, (\d+) TD"), ("rec", "recyd", "rectd")),
+}
 
 
-def all_leaders(league_key: str, season: int, team_ids: list[str], cache: dict) -> dict:
+def enrich_cfb_offense(players: list, season: int, team_ids: list) -> list:
+    """No college a ESPN não entrega as estatísticas de ataque por jogador na lista geral.
+    Completa com os líderes de cada time (que trazem todos os jogadores com estatística) e o roster."""
+    by_id = {p["id"]: p for p in players}
+
+    def one(tid):
+        try:
+            lead = get_json(f"{CORE}/college-football/seasons/{season}/types/2/teams/{tid}/leaders")
+            roster = get_json(f"{SITE}/college-football/teams/{tid}/roster")
+        except RuntimeError:
+            return tid, None, None
+        return tid, lead, roster
+
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = pool.map(lambda tid: (tid, team_leaders(league_key, season, tid, cache)), team_ids)
-        return {tid: data for tid, data in results}
+        results = list(pool.map(one, team_ids))
+    for tid, lead, roster in results:
+        if not lead:
+            continue
+        people = {}
+        for g in (roster or {}).get("athletes", []):
+            for a in g.get("items", []):
+                people[str(a["id"])] = a
+        rtg = {}
+        for cat in lead.get("categories", []):
+            name = cat.get("name")
+            for l in cat.get("leaders", []):
+                ref = (l.get("athlete") or {}).get("$ref", "")
+                if "/athletes/" not in ref:
+                    continue
+                aid = ref.split("/athletes/")[1].split("?")[0]
+                if name == "quarterbackRating":
+                    rtg[aid] = l.get("value")
+                    continue
+                pat = LINE_PATTERNS.get(name)
+                if not pat:
+                    continue
+                m = pat[0].search(l.get("displayValue") or "")
+                if not m:
+                    continue
+                person = people.get(aid, {})
+                p = by_id.get(aid)
+                if not p:
+                    p = by_id[aid] = {"id": aid, "n": person.get("displayName"), "t": str(tid),
+                                      "p": (person.get("position") or {}).get("abbreviation"), "j": person.get("jersey")}
+                    if not p["n"]:
+                        continue
+                for key, val in zip(pat[1], m.groups()):
+                    v = int(val.replace(",", ""))
+                    if v:
+                        p[key] = v
+        for aid, v in rtg.items():
+            if aid in by_id and v and by_id[aid].get("att"):
+                by_id[aid]["rtg"] = round(v, 1)
+    for p in by_id.values():
+        if not p.get("td"):
+            td = (p.get("rtd") or 0) + (p.get("rectd") or 0)
+            if td:
+                p["td"] = td
+    return [p for p in by_id.values() if p.get("n")]
 
 
 # ---------------------------------------------------------------- jogos do playoff
@@ -345,12 +430,11 @@ def main() -> int:
         print(f"Nenhum jogo em andamento nem terminado nas últimas {args.window}h. Nada a atualizar.")
         return 0
 
-    cache = load_cache()
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
 
     nfl = build_nfl()
     nfl_ids = [t["id"] for c in nfl["conferences"] for d in c["divisions"] for t in d["teams"]]
-    nfl["leaders"] = all_leaders("nfl", nfl["season"], nfl_ids, cache)
+    write("players-nfl.json", fetch_players("nfl", nfl["season"]))
     nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", [])]
     nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
     nfl["updated"] = now
@@ -359,15 +443,12 @@ def main() -> int:
 
     cfb = build_cfb()
     cfb_ids = sorted({t["id"] for c in cfb["conferences"] for t in c["teams"]})
-    cfb["leaders"] = all_leaders("cfb", cfb["season"], cfb_ids, cache)
+    write("players-cfb.json", enrich_cfb_offense(fetch_players("cfb", cfb["season"]), cfb["season"], cfb_ids))
     cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
     cfb["updated"] = now
     write("cfb.json", cfb)
     print(f"College: {len(cfb_ids)} times")
 
-    os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
-    with open(CACHE_FILE, "w") as f:
-        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     write("meta.json", {"updated": now})
     return 0
 

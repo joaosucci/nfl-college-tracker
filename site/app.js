@@ -1,31 +1,46 @@
-/* NFL & College Tracker: site estático que lê data/nfl.json e data/cfb.json. */
+/* Gridiron: site estático de NFL e college football.
+   Base: data/*.json (gerados pela rotina do GitHub). Placar, classificação e rankings
+   também podem vir direto da ESPN pelo navegador (botão Atualizar). */
 "use strict";
 
-const state = { nfl: null, cfb: null, nflView: "div", cfbConf: null, cfbRank: "cfp" };
+const state = {
+  nfl: null, cfb: null, players: {}, rosters: {},
+  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo",
+  liveAt: null,
+};
 const app = document.getElementById("app");
+const LG_NAME = { nfl: "NFL", cfb: "College" };
+const HEADSHOT = { nfl: "nfl", cfb: "college-football" };
 
 // ------------------------------------------------------------------ utilidades
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? esc(u) : "");
-const img = (src, alt = "", cls = "") => (safeUrl(src) ? `<img src="${safeUrl(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy">` : "");
+const img = (src, alt = "", cls = "") => (safeUrl(src) ? `<img src="${safeUrl(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="this.style.visibility='hidden'">` : "");
 const teamLink = (lg, t, extra = "") =>
   `<a class="team" href="#/time/${lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span>${extra}</a>`;
 const diffCls = (d) => (String(d).startsWith("+") ? "pos" : String(d).startsWith("-") ? "neg" : "");
-const fmtDate = (iso) =>
-  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const TZ = "America/Sao_Paulo";
+const fmtDate = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const num = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR"));
+const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${HEADSHOT[lg]}/players/full/${id}.png`;
 
 async function load(name) {
   const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
   if (!r.ok) throw new Error(`Não consegui carregar ${name}.json`);
   return r.json();
 }
+async function loadPlayers(lg) {
+  if (!state.players[lg]) state.players[lg] = await load(`players-${lg}`);
+  return state.players[lg];
+}
 
 function allTeams(lg) {
   const d = state[lg];
   if (!d) return [];
-  if (lg === "nfl") return d.conferences.flatMap((c) => c.divisions.flatMap((dv) => dv.teams.map((t) => ({ ...t, conference: c.abbr, division: dv.name }))));
-  return d.conferences.flatMap((c) => c.teams.map((t) => ({ ...t, conference: c.name })));
+  if (lg === "nfl") return d.conferences.flatMap((c) => c.divisions.flatMap((dv) => dv.teams.map((t, i) => ({ ...t, conference: c.abbr, division: dv.name, divRank: i + 1 }))));
+  return d.conferences.flatMap((c) => c.teams.map((t, i) => ({ ...t, conference: c.name, divRank: i + 1 })));
 }
+const teamMap = (lg) => Object.fromEntries(allTeams(lg).map((t) => [t.id, t]));
 
 function findGame(games, a, b) {
   return games.find((g) => {
@@ -39,13 +54,97 @@ function winnerId(g) {
   return w ? w.id : null;
 }
 
-// ------------------------------------------------------------------ NFL: classificação
+// ------------------------------------------------------------------ favoritos e tema
+const favs = {
+  list() {
+    try { return JSON.parse(localStorage.getItem("favs") || "[]"); } catch { return []; }
+  },
+  has(lg, id) { return this.list().includes(`${lg}:${id}`); },
+  toggle(lg, id) {
+    const key = `${lg}:${id}`;
+    const l = this.list();
+    const i = l.indexOf(key);
+    if (i >= 0) l.splice(i, 1); else l.push(key);
+    localStorage.setItem("favs", JSON.stringify(l));
+  },
+};
+
+const themeBtn = document.getElementById("theme");
+function paintThemeBtn() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  themeBtn.textContent = dark ? "☀" : "☾";
+  themeBtn.title = dark ? "Mudar para modo claro" : "Mudar para modo escuro";
+}
+themeBtn.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("theme", next);
+  paintThemeBtn();
+});
+paintThemeBtn();
+
+// ------------------------------------------------------------------ jogadores: linhas de estatística e destaques
+function statLine(p) {
+  if (!p) return "";
+  const parts = [];
+  if (p.att) parts.push(`${p.cmp || 0}/${p.att}, ${num(p.pyd)} jds, ${p.ptd || 0} TD, ${p.int || 0} INT`);
+  if (p.car && (p.ryd || 0) >= 50) parts.push(`${p.car} corridas, ${num(p.ryd)} jds, ${p.rtd || 0} TD`);
+  if (p.rec) parts.push(`${p.rec} rec, ${num(p.recyd)} jds, ${p.rectd || 0} TD`);
+  const d = [];
+  if (p.tkl) d.push(`${p.tkl} tackles`);
+  if (p.sacks) d.push(`${p.sacks} ${p.sacks === 1 ? "sack" : "sacks"}`);
+  if (p.tfl && !p.att) d.push(`${p.tfl} TFL`);
+  if (p.dint) d.push(`${p.dint} INT`);
+  if (p.pd) d.push(`${p.pd} PD`);
+  if (p.ff) d.push(`${p.ff} FF`);
+  if (d.length && !p.att && !p.rec) parts.push(d.join(", "));
+  if (p.fga) parts.push(`FG ${p.fgm || 0}/${p.fga}${p.fglong ? `, mais longo ${p.fglong}` : ""}${p.xpa ? `, XP ${p.xpm || 0}/${p.xpa}` : ""}`);
+  if (p.punts) parts.push(`${p.punts} punts, média ${p.pavg}${p.pin20 ? `, ${p.pin20} dentro da 20` : ""}`);
+  if ((p.kr || p.pr) && !p.att) {
+    const r = [];
+    if (p.kr) r.push(`${p.kr} kick returns, ${num(p.kryd)} jds${p.krtd ? `, ${p.krtd} TD` : ""}`);
+    if (p.pr) r.push(`${p.pr} punt returns, ${num(p.pryd)} jds${p.prtd ? `, ${p.prtd} TD` : ""}`);
+    if (!parts.length || p.krtd || p.prtd) parts.push(r.join(" · "));
+  }
+  return parts.join(" · ");
+}
+
+const offScore = (p) => (p.pyd || 0) * 0.04 + (p.ptd || 0) * 4 - (p.int || 0) * 2 + (p.ryd || 0) * 0.1 + (p.rtd || 0) * 6 + (p.recyd || 0) * 0.1 + (p.rectd || 0) * 6 + (p.rec || 0) * 0.5 - (p.fl || 0) * 2;
+const defScore = (p) => (p.tkl || 0) + (p.sacks || 0) * 4 + (p.tfl || 0) * 1.5 + (p.dint || 0) * 5 + (p.pd || 0) * 1.5 + (p.ff || 0) * 4 + (p.dinttd || 0) * 6;
+const isDefPos = (pos) => /^(DE|DT|NT|DL|LB|ILB|OLB|MLB|CB|S|FS|SS|DB|EDGE)$/.test(pos || "");
+
+function teamHighlights(players, teamId) {
+  const roster = players.filter((p) => p.t === teamId);
+  const offense = roster.filter((p) => !isDefPos(p.p) && offScore(p) > 0).sort((a, b) => offScore(b) - offScore(a)).slice(0, 3);
+  const defense = roster.filter((p) => isDefPos(p.p) || defScore(p) > 20).filter((p) => !offense.includes(p)).sort((a, b) => defScore(b) - defScore(a)).slice(0, 3);
+  // special teams: só aparece se alguém realmente se destaca
+  let special = null;
+  const returners = roster.filter((p) => (p.krtd || 0) + (p.prtd || 0) > 0).sort((a, b) => (b.krtd || 0) + (b.prtd || 0) - ((a.krtd || 0) + (a.prtd || 0)));
+  const kickers = roster.filter((p) => (p.fga || 0) >= 10 && p.fgm / p.fga >= 0.85).sort((a, b) => b.fgm / b.fga - a.fgm / a.fga || b.fgm - a.fgm);
+  const punters = roster.filter((p) => (p.punts || 0) >= 20 && (p.pavg || 0) >= 48);
+  if (returners.length) special = { ...returners[0], why: "Retornador com touchdown" };
+  else if (kickers.length) special = { ...kickers[0], why: `Kicker com ${Math.round((kickers[0].fgm / kickers[0].fga) * 100)}% nos field goals` };
+  else if (punters.length) special = { ...punters[0], why: "Punter com média alta" };
+  return { offense, defense, special };
+}
+
+function playerCard(lg, p, label) {
+  if (!p) return "";
+  return `<div class="card"><div class="player">
+    <img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+    <div><div class="cat">${esc(label)}</div>
+    <div class="name">${esc(p.n)} <span class="muted small">${esc(p.p || "")}</span></div>
+    <div class="line">${esc(statLine(p))}</div></div></div></div>`;
+}
+
+// ------------------------------------------------------------------ classificação
 function standingsTable(lg, teams, { showSeed = false, conf = false } = {}) {
   const rows = teams
     .map((t) => {
       const clinch = t.clincher ? `<span class="badge ${esc(t.clincher)}">${esc(t.clincher)}</span>` : "";
+      const fav = favs.has(lg, t.id) ? ' <span title="Favorito">★</span>' : "";
       return `<tr>
-        <td>${showSeed && t.seed && +t.seed <= 7 ? `<span class="seed">${esc(t.seed)}</span>` : showSeed ? '<span class="seed"></span>' : ""}${teamLink(lg, t, clinch)}</td>
+        <td>${showSeed ? `<span class="seed">${t.seed && +t.seed <= 7 ? esc(t.seed) : ""}</span>` : ""}${teamLink(lg, t, clinch + fav)}</td>
         <td>${esc(t.record)}</td>
         ${lg === "nfl" ? `<td class="hide-sm">${esc(t.pct)}</td>` : ""}
         ${conf ? `<td>${esc(t.conf)}</td>` : `<td class="hide-sm">${esc(t.div)}</td>`}
@@ -82,40 +181,32 @@ function renderNFL() {
       })
       .join("")}</div>`;
   }
-  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1><p class="muted">Classificação da temporada regular.</p>${seg}${body}
-    <p class="legend">z: garantiu o 1º lugar da conferência e a folga · y: garantiu a divisão · x: garantiu vaga nos playoffs · e: eliminado · Div.: campanha contra a divisão · PF/PC: pontos feitos e contra.</p>`;
-  app.querySelectorAll(".seg button").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.nflView = b.dataset.v;
-      renderNFL();
-    })
-  );
+  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1><p class="lede">Classificação da temporada regular.</p>${seg}${body}
+    <p class="legend">z: 1º da conferência e folga · y: campeão da divisão · x: vaga nos playoffs · e: eliminado · Div.: campanha contra a divisão · PF/PC: pontos feitos e contra.</p>`;
+  app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
 }
 
-// ------------------------------------------------------------------ chaveamento genérico
+// ------------------------------------------------------------------ chaveamento
 function slotHTML(lg, team, seed, game, fallback) {
   if (!team) return `<div class="slot tbd"><span class="seed">${seed ?? ""}</span>${esc(fallback || "A definir")}</div>`;
   let cls = "";
   let score = "";
   if (game) {
     const gt = game.teams.find((t) => t.id === team.id);
-    if (gt && (game.completed || (gt.score && gt.score !== "0"))) score = gt.score;
+    if (gt && game.state !== "pre") score = gt.score;
     if (game.completed) cls = gt && gt.winner ? "win" : "lose";
   }
   return `<div class="slot ${cls}"><span class="seed">${seed ?? ""}</span>${img(team.logo)}<a href="#/time/${lg}/${esc(team.id)}">${esc(team.short || team.abbr || team.name)}</a><span class="score">${esc(score)}</span></div>`;
 }
-
 function matchHTML(lg, a, b, games, note) {
   const g = a?.team && b?.team ? findGame(games, a.team.id, b.team.id) : null;
-  const status = g ? (g.completed ? "Final" : fmtDate(g.date)) : "";
+  const status = g ? (g.completed ? "Final" : g.state === "in" ? `<span class="live">AO VIVO</span> ${esc(g.status)}` : esc(fmtDate(g.date))) : "";
   const label = note || (g && g.note) || "";
   return `<div class="match">${label ? `<div class="note">${esc(label)}</div>` : ""}
     ${slotHTML(lg, a?.team, a?.seed, g, a?.fallback)}
     ${slotHTML(lg, b?.team, b?.seed, g, b?.fallback)}
-    ${status ? `<div class="status">${esc(status)}</div>` : ""}</div>`;
+    ${status ? `<div class="status">${status}</div>` : ""}</div>`;
 }
-
-// Retorna o lado vencedor de um confronto (ou null se não decidido)
 function advance(a, b, games) {
   if (!a?.team || !b?.team) return null;
   const w = winnerId(findGame(games, a.team.id, b.team.id));
@@ -123,7 +214,6 @@ function advance(a, b, games) {
   return a.team.id === w ? a : b;
 }
 
-// ------------------------------------------------------------------ NFL playoffs
 function renderNFLPlayoffs() {
   const d = state.nfl;
   const games = d.playoffGames || [];
@@ -131,10 +221,8 @@ function renderNFLPlayoffs() {
   const confs = d.conferences.map((c) => {
     const s = {};
     c.seeds.forEach((t) => (s[+t.seed] = { team: t, seed: +t.seed }));
-    // Wild Card
     const wc = [[2, 7], [3, 6], [4, 5]].map(([x, y]) => [s[x], s[y]]);
     const wcWinners = wc.map(([x, y]) => advance(x, y, games));
-    // Divisional: 1 x pior seed restante; os outros dois se enfrentam
     let div = [[s[1], { fallback: "Pior seed restante" }], [{ fallback: "Vencedor WC" }, { fallback: "Vencedor WC" }]];
     if (wcWinners.every(Boolean)) {
       const r = [...wcWinners].sort((p, q) => p.seed - q.seed);
@@ -146,7 +234,6 @@ function renderNFLPlayoffs() {
     const champ = advance(confGame[0], confGame[1], games);
     return { c, s, wc, div, confGame, champ };
   });
-
   const col = (title, matches) => `<div class="round"><h3>${title}</h3>${matches.join("")}</div>`;
   const confBracket = (x) => `
     <h2>${esc(x.c.name)}</h2>
@@ -158,16 +245,15 @@ function renderNFLPlayoffs() {
       ${col("Divisional", x.div.map(([a, b]) => matchHTML("nfl", a, b, games)))}
       ${col("Final de conferência", [matchHTML("nfl", x.confGame[0], x.confGame[1], games)])}
     </div>`;
-
   const sb = matchHTML("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games, "Super Bowl");
   app.innerHTML = `<h1>Playoffs da NFL ${esc(d.season)}</h1>
-    <p class="muted">${started ? "Chaveamento com os resultados dos jogos." : "Projeção: se a temporada acabasse hoje, este seria o chaveamento pelos seeds atuais."}</p>
+    <p class="lede">${started ? "Chaveamento com os resultados dos jogos." : "Projeção: se a temporada acabasse hoje, este seria o chaveamento pelos seeds atuais."}</p>
     ${confs.map(confBracket).join("")}
     <h2>Super Bowl</h2><div style="max-width:320px">${sb}</div>
     <p class="legend">Na NFL o chaveamento é refeito a cada rodada: o seed 1 enfrenta sempre o pior seed que sobrar.</p>`;
 }
 
-// ------------------------------------------------------------------ College: rankings + conferências
+// ------------------------------------------------------------------ College
 function rankList(r) {
   if (!r) return '<p class="muted">Ranking indisponível.</p>';
   return `<ol class="rank-list">${r.teams
@@ -185,7 +271,7 @@ function rankList(r) {
 function renderCFB() {
   const d = state.cfb;
   if (!state.cfbConf) {
-    const preferred = d.conferences.find((c) => /SEC|Southeastern/.test(c.name));
+    const preferred = d.conferences.find((c) => /Southeastern/.test(c.name));
     state.cfbConf = (preferred || d.conferences[0]).name;
   }
   const conf = d.conferences.find((c) => c.name === state.cfbConf) || d.conferences[0];
@@ -193,9 +279,9 @@ function renderCFB() {
   const ranks = {};
   (d.rankings.cfp || d.rankings.ap || { teams: [] }).teams.forEach((t) => (ranks[t.id] = t.rank));
   const confTeams = conf.teams.map((t) => ({ ...t, short: ranks[t.id] ? `${ranks[t.id]} ${t.short}` : t.short }));
-
   app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>
-    <div class="grid two" style="grid-template-columns: minmax(280px, 1fr) minmax(320px, 2fr)">
+    <p class="lede">Rankings da semana e classificação das conferências da FBS.</p>
+    <div class="grid side">
       <div class="card">
         <div class="seg">
           <button data-r="cfp" class="${state.cfbRank === "cfp" ? "on" : ""}">CFP</button>
@@ -206,37 +292,26 @@ function renderCFB() {
         ${rankList(rk)}
       </div>
       <div class="card">
-        <label class="muted small">Conferência </label>
-        <select id="conf-sel">${d.conferences.map((c) => `<option ${c.name === conf.name ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option ${c.name === conf.name ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
         <div style="margin-top:10px">${standingsTable("cfb", confTeams, { conf: true })}</div>
         <p class="legend">Conf.: campanha dentro da conferência. O número antes do nome é a posição no ranking do CFP.</p>
       </div>
     </div>`;
-  app.querySelectorAll(".seg button").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.cfbRank = b.dataset.r;
-      renderCFB();
-    })
-  );
-  document.getElementById("conf-sel").addEventListener("change", (e) => {
-    state.cfbConf = e.target.value;
-    renderCFB();
-  });
+  app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.cfbRank = b.dataset.r; renderCFB(); }));
+  document.getElementById("conf-sel").addEventListener("change", (e) => { state.cfbConf = e.target.value; renderCFB(); });
 }
 
-// ------------------------------------------------------------------ College Football Playoff (12 times)
 function renderCFBPlayoffs() {
   const d = state.cfb;
   const games = d.cfpGames || [];
   const seeds = {};
   (d.rankings.tournament?.teams || []).forEach((t) => (seeds[t.rank] = { team: t, seed: t.rank }));
   if (!Object.keys(seeds).length) {
-    app.innerHTML = `<h1>College Football Playoff</h1><p class="muted">Os seeds do playoff ainda não foram definidos.</p>`;
+    app.innerHTML = `<h1>College Football Playoff</h1><p class="lede">Os seeds do playoff ainda não foram definidos.</p>`;
     return;
   }
   const first = [[5, 12], [6, 11], [7, 10], [8, 9]].map(([x, y]) => [seeds[x], seeds[y]]);
   const w = first.map(([a, b]) => advance(a, b, games) || { fallback: `Venc. ${a.seed}x${b.seed}` });
-  // QF: 1 x (8/9), 2 x (7/10), 3 x (6/11), 4 x (5/12)
   const qf = [[seeds[1], w[3]], [seeds[4], w[0]], [seeds[2], w[2]], [seeds[3], w[1]]];
   const qfw = qf.map(([a, b], i) => advance(a, b, games) || { fallback: `Venc. QF ${i + 1}` });
   const sf = [[qfw[0], qfw[1]], [qfw[2], qfw[3]]];
@@ -244,42 +319,296 @@ function renderCFBPlayoffs() {
   const sfNotes = games.filter((g) => /Semifinal/.test(g.note || "")).map((g) => g.note);
   const finalNote = (games.find((g) => /Championship/.test(g.note || "")) || {}).note || "Final nacional";
   const short = (n) => (n || "").replace("College Football Playoff ", "").replace("First Round Game", "Primeira rodada").replace("Quarterfinal at the ", "Quartas · ").replace("Semifinal at the ", "Semi · ").replace(/ Presented by .*/, "");
-
   const col = (title, html) => `<div class="round"><h3>${title}</h3>${html}</div>`;
+  const gNote = (a, b, dflt) => short(a?.team && b?.team ? findGame(games, a.team.id, b.team.id)?.note : "") || dflt;
   app.innerHTML = `<h1>College Football Playoff ${esc(d.season)}</h1>
-    <p class="muted">12 times. Os seeds 1 a 4 folgam na primeira rodada e entram nas quartas.</p>
-    <div class="bracket" style="grid-auto-columns: minmax(220px, 1fr)">
-      ${col("Primeira rodada", first.map(([a, b]) => matchHTML("cfb", a, b, games, short(findGame(games, a.team.id, b.team.id)?.note) || "Primeira rodada")).join(""))}
-      ${col("Quartas de final", qf.map(([a, b]) => {
-        const g = a?.team && b?.team ? findGame(games, a.team.id, b.team.id) : null;
-        return matchHTML("cfb", a, b, games, short(g?.note) || "Quartas");
-      }).join(""))}
+    <p class="lede">12 times. Os seeds 1 a 4 folgam na primeira rodada e entram nas quartas.</p>
+    <div class="bracket">
+      ${col("Primeira rodada", first.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Primeira rodada"))).join(""))}
+      ${col("Quartas de final", qf.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Quartas"))).join(""))}
       ${col("Semifinais", sf.map(([a, b], i) => matchHTML("cfb", a, b, games, short(sfNotes[i]) || "Semifinal")).join(""))}
       ${col("Final", matchHTML("cfb", sfw[0], sfw[1], games, short(finalNote).replace("National Championship", "Final nacional")))}
     </div>`;
 }
 
-// ------------------------------------------------------------------ Página do time
-const catLabel = { Sacks: "sacks", Tackles: "tackles", "Interceptações": "interceptações" };
+// ------------------------------------------------------------------ Jogos
+function gameCard(lg, g) {
+  const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
+  const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
+  const showScore = g.state !== "pre";
+  const isFav = g.teams.some((t) => favs.has(lg, t.id));
+  const row = (t) => {
+    const cls = g.completed ? (t.winner ? "win" : "lose") : "";
+    const link = t.id && t.id !== "undefined" ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name || t.abbr)}</a>` : esc(t.name || "A definir");
+    return `<div class="slot ${cls}">${img(t.logo)}${link}${favs.has(lg, t.id) ? " ★" : ""}<span class="score">${showScore ? esc(t.score) : ""}</span></div>`;
+  };
+  const live = g.state === "in" ? '<span class="live">AO VIVO</span> ' : "";
+  const when = g.state === "pre" ? fmtDate(g.date) : g.status;
+  return `<div class="match${isFav ? " fav" : ""}">${g.note ? `<div class="note">${esc(g.note)}</div>` : ""}${row(away)}${row(home)}
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}</div></div>`;
+}
+function gamesByDay(lg, games) {
+  const order = { in: 0, pre: 1, post: 2 };
+  const days = {};
+  [...games].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((g) => {
+    const k = new Date(g.date).toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit" });
+    (days[k] = days[k] || []).push(g);
+  });
+  return Object.entries(days)
+    .map(([d, gs]) => `<h3 style="margin-top:18px">${esc(d)}</h3><div class="grid three">${gs.sort((a, b) => order[a.state] - order[b.state]).map((g) => gameCard(lg, g)).join("")}</div>`)
+    .join("");
+}
+function recentCfb() {
+  const now = Date.now();
+  return (state.cfb.games || []).filter((g) => {
+    const t = new Date(g.date).getTime();
+    return g.state === "in" || (t > now - 3 * 864e5 && t < now + 10 * 864e5);
+  });
+}
+function renderGames() {
+  const nflGames = state.nfl.games || [];
+  const cfbGames = recentCfb();
+  const liveCount = [...nflGames, ...cfbGames].filter((g) => g.state === "in").length;
+  app.innerHTML = `<h1>Jogos</h1>
+    <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Horários de Brasília.</p>
+    <h2>NFL${state.nfl.week ? ` · Semana ${esc(state.nfl.week)}` : ""}</h2>
+    ${nflGames.length ? gamesByDay("nfl", nflGames) : '<p class="muted">Sem jogos nesta semana.</p>'}
+    <h2>College</h2>
+    ${cfbGames.length ? gamesByDay("cfb", cfbGames) : '<p class="muted">Sem jogos nos próximos dias.</p>'}`;
+}
 
-function playerCard(p, star = false) {
-  if (!p) return "";
-  const head = safeUrl(p.headshot) ? `<img src="${safeUrl(p.headshot)}" alt="" loading="lazy">` : `<img alt="">`;
-  return `<div class="card ${star ? "star" : ""}"><div class="player">${head}<div>
-    <div class="cat">${star ? "★ Destaque da defesa · " : ""}${esc(p.category)}</div>
-    <div class="name">${esc(p.name)} <span class="muted small">${esc(p.pos || "")}${p.jersey ? " #" + esc(p.jersey) : ""}</span></div>
-    <div class="line">${esc(p.line)}${catLabel[p.category] && /^[\d.]+$/.test(p.line) ? " " + catLabel[p.category] : ""}</div></div></div></div>`;
+// ------------------------------------------------------------------ Página do time
+async function fetchRoster(lg, id) {
+  const key = `${lg}:${id}`;
+  if (!state.rosters[key]) {
+    const slug = lg === "nfl" ? "nfl" : "college-football";
+    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/roster`);
+    if (!r.ok) throw new Error("roster");
+    state.rosters[key] = await r.json();
+  }
+  return state.rosters[key];
+}
+
+const GROUP_NAMES = { offense: "Ataque", defense: "Defesa", specialTeam: "Special teams", injuredReserveOrOut: "Lesionados / fora", suspended: "Suspensos", practiceSquad: "Practice squad", extra: "Outros jogadores com estatística na temporada" };
+
+function rosterHTML(lg, roster, statsById, highlightIds) {
+  const listed = new Set((roster.athletes || []).flatMap((g) => g.items.map((a) => String(a.id))));
+  const extra = Object.values(statsById).filter((p) => !listed.has(String(p.id))).map((p) => ({ id: p.id, displayName: p.n, jersey: p.j, position: { abbreviation: p.p } }));
+  const groups = [...(roster.athletes || [])];
+  if (extra.length) groups.push({ position: "extra", items: extra });
+  return groups
+    .filter((g) => g.items && g.items.length)
+    .map((g) => {
+      const rows = [...g.items]
+        .sort((a, b) => (a.position?.abbreviation || "").localeCompare(b.position?.abbreviation || "") || (+a.jersey || 0) - (+b.jersey || 0))
+        .map((a) => {
+          const st = statsById[a.id];
+          const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "Novato" : `${a.experience.years} anos`) : "") : a.experience?.displayValue || "";
+          const inj = (a.injuries || []).length ? `<span class="tag">${esc(a.injuries[0].status || "lesão")}</span>` : "";
+          const hl = highlightIds.has(String(a.id)) ? ' <span title="Destaque">★</span>' : "";
+          return `<tr>
+            <td>${esc(a.jersey || "")}</td>
+            <td class="l"><span class="who">${img(a.headshot?.href)}<span>${esc(a.displayName)}${hl}${inj}</span></span></td>
+            <td class="l">${esc(a.position?.abbreviation || "")}</td>
+            <td class="hide-sm">${esc(a.age || "")}</td>
+            <td class="hide-sm">${esc(a.displayHeight || "")}</td>
+            <td class="hide-sm">${esc((a.displayWeight || "").replace(" lbs", ""))}</td>
+            <td class="l hide-sm">${esc(exp)}</td>
+            <td class="l hide-sm">${esc(a.college?.shortName || "")}</td>
+            <td class="stat">${esc(statLine(st))}</td>
+          </tr>`;
+        })
+        .join("");
+      return `<h3 style="margin-top:18px">${esc(GROUP_NAMES[g.position] || g.position)} · ${g.items.length}</h3>
+        <div class="card roster scroll"><table><thead><tr><th>#</th><th class="l">Jogador</th><th class="l">Pos</th><th class="hide-sm">Idade</th><th class="hide-sm">Alt.</th><th class="hide-sm">Peso (lb)</th><th class="l hide-sm">${lg === "nfl" ? "Experiência" : "Ano"}</th><th class="l hide-sm">${lg === "nfl" ? "College" : ""}</th><th class="l">Temporada</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    })
+    .join("");
 }
 
 
-function renderTeam(lg, id) {
+// ------------------------------------------------------------------ Campo (formação)
+// posições em % do campo. Ataque embaixo, defesa em cima, linha de scrimmage em 50%.
+// Visto de trás do ataque: a esquerda da defesa fica no lado direito da tela.
+const SPOTS = {
+  lt: [36, 57], lg: [43, 57], c: [50, 57], rg: [57, 57], rt: [64, 57], te: [71, 58], te2: [29, 58],
+  wr1: [7, 57], wr2: [93, 61], wr3: [82, 62], qb: [50, 73], rb: [40, 76], fb: [50, 66], rb2: [60, 76],
+  // 4-3 / 4-2-5
+  lde: [71, 43], ldt: [56, 43], rdt: [44, 43], rde: [29, 43], nt: [50, 43],
+  slb: [69, 29], mlb: [50, 28], wlb: [31, 29], lb1: [59, 29], lb2: [41, 29],
+  lilb: [58, 28], rilb: [42, 28],
+  lcb: [92, 39], rcb: [8, 39], nb: [81, 34], ss: [64, 12], fs: [36, 12],
+};
+const SPOTS_34 = { lde: [64, 43], rde: [36, 43], slb: [77, 40], wlb: [23, 40] };
+const POS_LABEL = { lt: "LT", lg: "LG", c: "C", rg: "RG", rt: "RT", te: "TE", te2: "TE", wr1: "WR", wr2: "WR", wr3: "WR", qb: "QB", rb: "RB", rb2: "RB", fb: "FB",
+  lde: "DE", rde: "DE", ldt: "DT", rdt: "DT", nt: "NT", slb: "LB", mlb: "LB", wlb: "LB", lb1: "LB", lb2: "LB", lilb: "LB", rilb: "LB", lcb: "CB", rcb: "CB", nb: "NB", ss: "SS", fs: "FS",
+  pk: "K", p: "P", ls: "LS", kr: "KR", pr: "PR", h: "H" };
+
+async function fetchDepth(lg, id) {
+  const key = `dc:${lg}:${id}`;
+  if (!(key in state.rosters)) {
+    try {
+      const slug = lg === "nfl" ? "nfl" : "college-football";
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/depthcharts`);
+      state.rosters[key] = r.ok ? await r.json() : null;
+    } catch (e) { state.rosters[key] = null; }
+  }
+  return state.rosters[key];
+}
+
+// Monta {off, def, st} com {key: athleteId} e os nomes das formações
+function formationFromDepth(dc) {
+  const charts = dc?.depthchart || [];
+  if (!charts.length) return null;
+  const off = charts.find((c) => /WR|TE/.test(c.name));
+  const def = charts.find((c) => /\d-\d|Nickel|Dime|D$/.test(c.name) && c !== off);
+  const st = charts.find((c) => /Special/.test(c.name));
+  if (!off || !def) return null;
+  const first = (pos) => pos?.athletes?.[0]?.id && String(pos.athletes[0].id);
+  const o = {};
+  const wr = +(off.name.match(/(\d)\s*WR/)?.[1] || 3);
+  const te = +(off.name.match(/(\d)\s*TE/)?.[1] || 1);
+  const rbs = Math.max(0, 5 - wr - te);
+  for (const [k, v] of Object.entries(off.positions)) {
+    if (k === "fb" && rbs < 2) continue;
+    if (/^wr\d$/.test(k) && +k.slice(2) > wr) continue;
+    if (k === "wr") { v.athletes.slice(0, wr).forEach((a, i) => (o[`wr${i + 1}`] = String(a.id))); continue; }
+    if (k === "te" && te >= 2) { o.te = first(v); o.te2 = v.athletes[1] && String(v.athletes[1].id); continue; }
+    o[k] = first(v);
+  }
+  const m = def.name.match(/(\d)-(\d)/);
+  const dl = m ? +m[1] : 4;
+  const lb = m ? +m[2] : 3;
+  const dbs = 11 - dl - lb;
+  const d = {};
+  for (const [k, v] of Object.entries(def.positions)) {
+    if (k === "nb" && dbs < 5) continue;
+    d[k] = first(v);
+  }
+  const s = {};
+  if (st) for (const k of ["pk", "p", "ls", "kr", "pr"]) if (st.positions[k]) s[k] = first(st.positions[k]);
+  return { off: o, def: d, st: s, offName: off.name, defName: def.name, wr, te, rbs, dl, lb, dbs, is34: dl === 3 };
+}
+
+// College: a ESPN não publica depth chart. Estima os titulares pela produção (11 personnel e nickel 4-2-5).
+function formationFromRoster(roster, statsById) {
+  const items = (roster.athletes || []).filter((g) => ["offense", "defense", "specialTeam"].includes(g.position)).flatMap((g) => g.items);
+  // o roster de college da ESPN às vezes vem incompleto: junta quem tem estatística no time
+  const known = new Set(items.map((a) => String(a.id)));
+  Object.values(statsById).forEach((p) => {
+    if (!known.has(String(p.id))) items.push({ id: p.id, displayName: p.n, jersey: p.j, position: { abbreviation: p.p } });
+  });
+  const byPos = (re) => items.filter((a) => re.test(a.position?.abbreviation || ""));
+  const st = (a) => statsById[String(a.id)] || {};
+  const top = (list, fn, n) => [...list].sort((a, b) => fn(st(b), b) - fn(st(a), a)).slice(0, n);
+  const exp = (a) => a.experience?.years || 0;
+  const used = new Set();
+  const take = (list) => list.filter((a) => !used.has(a.id)).map((a) => (used.add(a.id), a));
+  const o = {};
+  const [qb] = take(top(byPos(/^QB$/), (x) => x.att || 0, 1));
+  const [rb] = take(top(byPos(/^(RB|HB)$/), (x) => (x.car || 0) + (x.rec || 0), 1));
+  const wrs = take(top(byPos(/^WR$/), (x) => (x.recyd || 0) + 1, 3));
+  const [te] = take(top(byPos(/^TE$/), (x) => (x.recyd || 0) + 1, 1));
+  const centers = byPos(/^C$/);
+  const ol = take(top([...centers, ...byPos(/^(OL|OT|OG|T|G)$/)], (x, a) => (centers.includes(a) ? 100 : 0) + exp(a), 5));
+  if (qb) o.qb = qb.id;
+  if (rb) o.rb = rb.id;
+  wrs.forEach((a, i) => (o[`wr${i + 1}`] = a.id));
+  if (te) o.te = te.id;
+  const olKeys = ["c", "lt", "rt", "lg", "rg"];
+  ol.forEach((a, i) => (o[olKeys[i]] = a.id));
+  const d = {};
+  const dl = take(top(byPos(/^(DL|DE|DT|NT|EDGE)$/), defScore, 4));
+  const ends = [...dl].sort((a, b) => (st(b).sacks || 0) - (st(a).sacks || 0));
+  [["lde", ends[0]], ["rde", ends[1]], ["ldt", ends[2]], ["rdt", ends[3]]].forEach(([k, a]) => a && (d[k] = a.id));
+  take(top(byPos(/^(LB|ILB|OLB|MLB)$/), defScore, 2)).forEach((a, i) => (d[`lb${i + 1}`] = a.id));
+  const saf = take(top(byPos(/^(S|FS|SS)$/), defScore, 2));
+  const cbs = take(top(byPos(/^(CB|DB)$/), defScore, 5 - saf.length));
+  const safeties = [...saf, ...cbs.slice(3)];
+  [["ss", safeties[0]], ["fs", safeties[1]]].forEach(([k, a]) => a && (d[k] = a.id));
+  [["lcb", cbs[0]], ["rcb", cbs[1]], ["nb", cbs[2]]].forEach(([k, a]) => a && (d[k] = a.id));
+  const s = {};
+  const [k] = top(byPos(/^(PK|K)$/), (x) => x.fga || 0, 1);
+  const [pt] = top(byPos(/^P$/), (x) => x.punts || 0, 1);
+  if (k) s.pk = k.id;
+  if (pt) s.p = pt.id;
+  return { off: o, def: d, st: s, offName: "3WR 1TE", defName: "Nickel 4-2-5", wr: 3, te: 1, rbs: 1, dl: 4, lb: 2, dbs: 5, is34: false, estimated: true };
+}
+
+function formationText(f) {
+  const personnel = `${f.rbs}${f.te}`;
+  const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const offTxt = `<b>${personnel} personnel</b> <span class="muted">(${esc(f.offName)})</span><br><span class="small">${plural(f.rbs, "running back", "running backs")}, ${plural(f.te, "tight end", "tight ends")} e ${plural(f.wr, "wide receiver", "wide receivers")}. No “personnel” o primeiro número é a quantidade de running backs e o segundo, de tight ends. Com o QB e 5 jogadores de linha, fecham os 11.</span>`;
+  let defName = `${f.dl}-${f.lb}`;
+  if (f.dbs === 5) defName = `Nickel ${f.dl}-${f.lb}-5`;
+  if (f.dbs === 6) defName = `Dime ${f.dl}-${f.lb}-6`;
+  const defTxt = `<b>${esc(defName)}</b> <span class="muted">(${esc(f.defName)})</span><br><span class="small">${f.dl} na linha defensiva, ${f.lb} linebackers e ${f.dbs} defensive backs. O primeiro número é a linha, o segundo os linebackers${f.dbs >= 5 ? "; o quinto defensive back (nickel) entra para marcar o recebedor do slot" : ""}.</span>`;
+  return { offTxt, defTxt };
+}
+
+function fieldHTML(lg, f, info) {
+  const dot = (key, id, side, pos) => {
+    if (!id) return "";
+    const a = info(id);
+    const last = (a.name || "").split(" ").slice(1).join(" ") || a.name || "";
+    const style = pos ? `left:${pos[0]}%;top:${pos[1]}%` : "";
+    return `<button class="dot ${side}" data-id="${esc(id)}" style="${style}" title="${esc(a.name)}">
+      <span class="ring"><img src="${headshot(lg, esc(id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></span>
+      <span class="plabel">${esc(POS_LABEL[key] || key.toUpperCase())}${a.jersey ? " #" + esc(a.jersey) : ""}</span>
+      <span class="nm">${esc(last)}</span></button>`;
+  };
+  const spot = (k) => (f.is34 && SPOTS_34[k]) || SPOTS[k];
+  const extra = Object.keys(f.def).filter((k) => !spot(k));
+  const offDots = Object.entries(f.off).map(([k, id]) => dot(k, id, "off", spot(k) || [50, 85])).join("");
+  const defDots = Object.entries(f.def).map(([k, id]) => dot(k, id, "def", spot(k) || [20 + extra.indexOf(k) * 15, 26])).join("");
+  const stDots = Object.entries(f.st).map(([k, id]) => dot(k, id, "off", null)).join("");
+  return `<div class="field" id="field">
+      <span class="side-tag" style="top:8px">Defesa</span><span class="side-tag" style="bottom:8px">Ataque</span>
+      ${defDots}${offDots}
+    </div>
+    ${stDots ? `<div class="side-label">Special teams</div><div class="st-row">${stDots}</div>` : ""}`;
+}
+
+function bindField(lg, container, info) {
+  let pop = null;
+  const close = () => { if (pop) { pop.remove(); pop = null; } container.querySelectorAll(".dot.sel").forEach((d) => d.classList.remove("sel")); };
+  container.querySelectorAll(".dot").forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasSel = b.classList.contains("sel");
+      close();
+      if (wasSel) return;
+      b.classList.add("sel");
+      const a = info(b.dataset.id);
+      pop = document.createElement("div");
+      pop.className = "pop";
+      const bio = [a.pos, a.age ? `${a.age} anos` : "", a.height, a.weight, a.exp].filter(Boolean).join(" · ");
+      pop.innerHTML = `<button class="x" aria-label="Fechar">×</button>
+        <div class="head"><img src="${headshot(lg, esc(b.dataset.id))}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(a.name)}</b><span class="bio">${a.jersey ? "#" + esc(a.jersey) + " · " : ""}${esc(bio)}</span></div></div>
+        <div class="st">${esc(statLine(a.stats)) || '<span class="muted">Sem estatísticas na temporada.</span>'}</div>`;
+      const host = b.closest(".field") || b.closest(".st-row").parentElement;
+      host.style.position = "relative";
+      host.appendChild(pop);
+      const hr = host.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      let left = br.left - hr.left + br.width / 2 - 135;
+      left = Math.max(6, Math.min(left, hr.width - 276));
+      let top = br.bottom - hr.top + 6;
+      if (top + 170 > hr.height && br.top - hr.top > 180) top = br.top - hr.top - pop.offsetHeight - 6;
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+      pop.querySelector(".x").addEventListener("click", close);
+    })
+  );
+  document.addEventListener("click", (e) => { if (pop && !pop.contains(e.target)) close(); });
+}
+
+async function renderTeam(lg, id) {
   const d = state[lg];
   const t = allTeams(lg).find((x) => x.id === id);
   if (!t) {
     app.innerHTML = `<p class="muted">Time não encontrado.</p>`;
     return;
   }
-  const L = (d.leaders || {})[id] || {};
   let rankTxt = "";
   if (lg === "cfb") {
     const r = (d.rankings.cfp?.teams || []).find((x) => x.id === id) || (d.rankings.ap?.teams || []).find((x) => x.id === id);
@@ -295,97 +624,227 @@ function renderTeam(lg, id) {
   ];
   if (lg === "nfl" && t.seed && +t.seed <= 7) facts.unshift(["Seed", t.seed]);
   if (rankTxt) facts.unshift(["Ranking", rankTxt]);
-
-  const others = (L.defense || []).filter((p) => !L.standout || p.id !== L.standout.id || p.category !== L.standout.category);
+  const isFav = favs.has(lg, id);
   app.innerHTML = `
-    <div class="team-head" style="--team:${t.color ? "#" + esc(t.color) : "#1c2230"}">
+    <div class="team-head" style="--team:${/^[0-9a-f]{6}$/i.test(t.color || "") ? "#" + t.color : "var(--text)"}">
       ${img(t.logo)}
       <div><h1>${esc(t.name)}</h1>
         <div class="muted">${esc(lg === "nfl" ? t.division : t.conference)}</div>
         <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
       </div>
+      <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
-    <h2>Principais jogadores do ataque</h2>
-    <div class="grid three">${(L.offense || []).map((p) => playerCard(p)).join("") || '<p class="muted">Sem dados de jogadores.</p>'}</div>
-    <h2>Defesa</h2>
-    <div class="grid three">${playerCard(L.standout, true)}${others.map((p) => playerCard(p)).join("")}</div>
-    <p class="legend">Os jogadores são os líderes do time em cada estatística na temporada regular. O destaque da defesa é quem está mais acima da média da liga em ${Object.values(catLabel).join(", ")}.</p>`;
-}
+    <h2>Destaques do elenco</h2>
+    <div id="highlights"><p class="muted">Carregando jogadores…</p></div>
+    <h2>Elenco</h2>
+    <div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
+    <div id="roster"><p class="muted">Carregando elenco…</p></div>`;
+  app.querySelectorAll("#roster-view button").forEach((b) => b.addEventListener("click", () => {
+    state.rosterView = b.dataset.v;
+    app.querySelectorAll("#roster-view button").forEach((x) => x.classList.toggle("on", x === b));
+    drawRoster();
+  }));
+  document.getElementById("fav-toggle").addEventListener("click", () => { favs.toggle(lg, id); renderTeam(lg, id); });
 
-// ------------------------------------------------------------------ Jogos (placar)
-function gameCard(lg, g) {
-  const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
-  const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
-  const showScore = g.state !== "pre";
-  const row = (t) => {
-    const cls = g.completed ? (t.winner ? "win" : "lose") : "";
-    const link = t.id && t.id !== "undefined" ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name || t.abbr)}</a>` : esc(t.name || "A definir");
-    return `<div class="slot ${cls}">${img(t.logo)}${link}<span class="score">${showScore ? esc(t.score) : ""}</span></div>`;
+  let players = [];
+  try { players = await loadPlayers(lg); } catch (e) { /* sem estatísticas */ }
+  if (location.hash !== `#/time/${lg}/${id}`) return;
+  const h = teamHighlights(players, id);
+  const hlIds = new Set([...h.offense, ...h.defense, ...(h.special ? [h.special] : [])].map((p) => String(p.id)));
+  document.getElementById("highlights").innerHTML = players.length
+    ? `<div class="side-label">Ataque</div><div class="grid three">${h.offense.map((p) => playerCard(lg, p, p.p || "Ataque")).join("") || '<p class="muted">Sem dados.</p>'}</div>
+       <div class="side-label">Defesa</div><div class="grid three">${h.defense.map((p) => playerCard(lg, p, p.p || "Defesa")).join("") || '<p class="muted">Sem dados.</p>'}</div>
+       ${h.special ? `<div class="side-label">Special teams</div><div class="grid three">${playerCard(lg, h.special, h.special.why)}</div>` : ""}
+       <p class="legend">Destaques escolhidos pela produção na temporada regular: jardas e touchdowns no ataque; tackles, sacks, interceptações e fumbles forçados na defesa. Special teams só aparece quando alguém se destaca.</p>`
+    : '<p class="muted">Estatísticas indisponíveis.</p>';
+
+  const statsById = Object.fromEntries(players.filter((p) => p.t === id).map((p) => [String(p.id), p]));
+  let roster, depth;
+  try {
+    [roster, depth] = await Promise.all([fetchRoster(lg, id), lg === "nfl" ? fetchDepth(lg, id) : Promise.resolve(null)]);
+  } catch (e) {
+    document.getElementById("roster").innerHTML = '<p class="muted">Não consegui carregar o elenco agora. Tente o botão Atualizar.</p>';
+    return;
+  }
+  if (location.hash !== `#/time/${lg}/${id}`) return;
+  const people = {};
+  (roster.athletes || []).forEach((g) => g.items.forEach((a) => (people[String(a.id)] = a)));
+  // depth chart pode citar jogadores fora do roster atual
+  (depth?.depthchart || []).forEach((c) => Object.values(c.positions).forEach((p) => p.athletes.forEach((a) => {
+    if (!people[String(a.id)]) people[String(a.id)] = { id: a.id, displayName: a.displayName, jersey: a.jersey, position: p.position };
+  })));
+  const info = (aid) => {
+    const a = people[String(aid)] || {};
+    const st = statsById[String(aid)];
+    const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
+    return { name: a.displayName || st?.n || "", jersey: a.jersey, pos: a.position?.abbreviation || st?.p, age: a.age, height: a.displayHeight, weight: a.displayWeight, exp, stats: st };
   };
-  const live = g.state === "in" ? '<span class="live">AO VIVO</span> ' : "";
-  const when = g.state === "pre" ? fmtDate(g.date) : g.status;
-  return `<div class="match">${g.note ? `<div class="note">${esc(g.note)}</div>` : ""}${row(away)}${row(home)}
-    <div class="status">${live}${esc(when)}${g.broadcast ? " · " + esc(g.broadcast) : ""}</div></div>`;
+  function drawRoster() {
+    const box = document.getElementById("roster");
+    if (!box || !roster) return;
+    if (state.rosterView === "lista") {
+      box.innerHTML = rosterHTML(lg, roster, statsById, hlIds);
+      return;
+    }
+    const f = formationFromDepth(depth) || formationFromRoster(roster, statsById);
+    const t2 = formationText(f);
+    box.innerHTML = `<div class="formation-head"><div class="card"><h3>Ataque</h3>${t2.offTxt}</div><div class="card"><h3>Defesa</h3>${t2.defTxt}</div></div>
+      ${f.estimated ? '<p class="legend" style="margin-top:0">A ESPN não publica a escalação (depth chart) de times de college, então os titulares são estimados pela produção na temporada, numa formação padrão.</p>' : '<p class="legend" style="margin-top:0">Titulares e formação base do depth chart do time na ESPN. Toque num jogador para ver os detalhes.</p>'}
+      ${fieldHTML(lg, f, info)}`;
+    bindField(lg, box, info);
+  }
+  drawRoster();
 }
 
-function gamesByDay(lg, games) {
-  const order = { in: 0, pre: 1, post: 2 };
-  const days = {};
-  [...games].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((g) => {
-    const k = new Date(g.date).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" });
-    (days[k] = days[k] || []).push(g);
+// ------------------------------------------------------------------ Estatísticas (líderes da liga)
+const BOARDS = [
+  { k: "pyd", label: "Jardas passadas" },
+  { k: "ptd", label: "Touchdowns de passe" },
+  { k: "rtg", label: "Rating de QB", min: (p) => (p.att || 0) >= 14 * Math.max(1, (p.gp || 1) - 2) },
+  { k: "ryd", label: "Jardas corridas" },
+  { k: "rtd", label: "Touchdowns corridos" },
+  { k: "recyd", label: "Jardas recebidas" },
+  { k: "rec", label: "Recepções" },
+  { k: "rectd", label: "Touchdowns recebidos" },
+  { k: "td", label: "Touchdowns totais" },
+  { k: "sacks", label: "Sacks" },
+  { k: "tkl", label: "Tackles" },
+  { k: "tfl", label: "Tackles para perda" },
+  { k: "dint", label: "Interceptações" },
+  { k: "pd", label: "Passes defendidos" },
+  { k: "ff", label: "Fumbles forçados", only: (p) => isDefPos(p.p) || (p.tkl || 0) > 10 },
+  { k: "fum", label: "Fumbles (ataque)" },
+  { k: "fl", label: "Fumbles perdidos" },
+  { k: "int", label: "Interceptações sofridas (QB)" },
+  { k: "fgm", label: "Field goals convertidos" },
+  { k: "pts", label: "Pontos marcados" },
+];
+
+async function renderStats() {
+  const lg = state.statsLg;
+  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular.</p>
+    <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
+    <div id="boards"><p class="muted">Carregando…</p></div>`;
+  app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.statsLg = b.dataset.l; renderStats(); }));
+  let players;
+  try { players = await loadPlayers(lg); } catch (e) {
+    document.getElementById("boards").innerHTML = '<p class="muted">Estatísticas indisponíveis.</p>';
+    return;
+  }
+  if (location.hash !== "#/estatisticas" || state.statsLg !== lg) return;
+  const teams = teamMap(lg);
+  const n = state.statsAll ? 25 : 10;
+  const boards = BOARDS.map((b) => {
+    const list = players.filter((p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p))).sort((x, y) => y[b.k] - x[b.k]).slice(0, n);
+    if (!list.length) return "";
+    return `<div class="card board"><h3>${esc(b.label)}</h3><ol>${list
+      .map((p, i) => {
+        const t = teams[p.t];
+        return `<li><span class="n">${i + 1}</span><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+          <span class="who"><b>${esc(p.n)}</b><span>${esc(p.p || "")} · ${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
+          <span class="val">${esc(num(p[b.k]))}</span></li>`;
+      })
+      .join("")}</ol></div>`;
   });
-  return Object.entries(days)
-    .map(([d, gs]) => `<h3 style="margin-top:16px">${esc(d)}</h3><div class="grid three">${gs.sort((a, b) => order[a.state] - order[b.state]).map((g) => gameCard(lg, g)).join("")}</div>`)
-    .join("");
+  document.getElementById("boards").innerHTML = `<div class="grid three">${boards.join("")}</div>
+    <p style="text-align:center;margin-top:16px"><button class="btn" id="more">${state.statsAll ? "Mostrar top 10" : "Mostrar top 25"}</button></p>`;
+  document.getElementById("more").addEventListener("click", () => { state.statsAll = !state.statsAll; renderStats(); });
 }
 
-function renderGames() {
-  const now = Date.now();
-  const nflGames = state.nfl.games || [];
-  const cfbGames = (state.cfb.games || []).filter((g) => {
-    const t = new Date(g.date).getTime();
-    return g.state === "in" || (t > now - 3 * 864e5 && t < now + 10 * 864e5);
-  });
-  const liveCount = [...nflGames, ...cfbGames].filter((g) => g.state === "in").length;
-  app.innerHTML = `<h1>Jogos</h1>
-    <p class="muted">${liveCount ? `${liveCount} jogo(s) ao vivo agora. ` : ""}Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Use o botão Atualizar para ver na hora. Horários de Brasília.</p>
-    <h2>NFL${state.nfl.week ? ` · semana ${esc(state.nfl.week)}` : ""}</h2>
-    ${nflGames.length ? gamesByDay("nfl", nflGames) : '<p class="muted">Sem jogos nesta semana.</p>'}
-    <h2>College</h2>
-    ${cfbGames.length ? gamesByDay("cfb", cfbGames) : '<p class="muted">Sem jogos nos próximos dias.</p>'}`;
+// ------------------------------------------------------------------ Meus times
+function pickerHTML() {
+  const block = (lg) => {
+    const teams = allTeams(lg).sort((a, b) => a.name.localeCompare(b.name));
+    return `<h3 style="margin-top:14px">${LG_NAME[lg]}</h3><div class="picker">${teams
+      .map((t) => `<label>${"<input type=checkbox data-lg=" + lg + " data-id=" + esc(t.id) + (favs.has(lg, t.id) ? " checked" : "") + ">"}${img(t.logo)}<span>${esc(t.name)}</span></label>`)
+      .join("")}</div>`;
+  };
+  return `<div class="card"><input id="pick-filter" class="btn" style="width:100%;text-align:left;font-weight:400" placeholder="Filtrar times…">${block("nfl")}${block("cfb")}</div>`;
 }
 
+function nextAndLast(lg, id) {
+  const games = lg === "nfl" ? state.nfl.games || [] : state.cfb.games || [];
+  const mine = games.filter((g) => g.teams.some((t) => t.id === id)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  return { live: mine.find((g) => g.state === "in"), next: mine.find((g) => g.state === "pre"), last: [...mine].reverse().find((g) => g.completed) };
+}
+function gameText(g, id) {
+  if (!g) return "—";
+  const me = g.teams.find((t) => t.id === id);
+  const op = g.teams.find((t) => t.id !== id);
+  const where = me?.homeAway === "home" ? "x" : "@";
+  if (g.state === "pre") return `${where} ${esc(op?.name || "A definir")} · ${esc(fmtDate(g.date))}`;
+  const res = g.completed ? (me?.winner ? "V" : op?.winner ? "D" : "E") + " " : "";
+  return `${res}${esc(me?.score)}–${esc(op?.score)} ${where} ${esc(op?.name || "")}`;
+}
+
+async function renderFavorites() {
+  const list = favs.list().map((k) => k.split(":"));
+  if (!list.length || state.editFavs) {
+    app.innerHTML = `<h1>Meus times</h1>
+      <p class="lede">${list.length ? "Marque ou desmarque os times que quer acompanhar." : "Escolha os times que você quer acompanhar. Eles aparecem aqui com campanha, próximo jogo e destaques, e ficam marcados com ★ no resto do site."}</p>
+      ${list.length ? '<p><button class="btn primary" id="done">Pronto</button></p>' : ""}
+      ${pickerHTML()}
+      <p class="legend">Os favoritos ficam salvos neste navegador.</p>`;
+    app.querySelectorAll(".picker input").forEach((c) => c.addEventListener("change", () => {
+      favs.toggle(c.dataset.lg, c.dataset.id);
+      if (!state.editFavs) { state.editFavs = true; renderFavorites(); }
+    }));
+    const f = document.getElementById("pick-filter");
+    f.addEventListener("input", () => {
+      const q = f.value.toLowerCase();
+      app.querySelectorAll(".picker label").forEach((l) => (l.style.display = l.textContent.toLowerCase().includes(q) ? "" : "none"));
+    });
+    const done = document.getElementById("done");
+    if (done) done.addEventListener("click", () => { state.editFavs = false; renderFavorites(); });
+    if (!list.length) state.editFavs = true;
+    return;
+  }
+  const cards = [];
+  for (const [lg, id] of list) {
+    const t = allTeams(lg).find((x) => x.id === id);
+    if (!t) continue;
+    const g = nextAndLast(lg, id);
+    let players = [];
+    try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
+    const h = teamHighlights(players, id);
+    const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
+    const pos = lg === "nfl" ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
+    cards.push(`<div class="card fav-card">
+      <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record)}</span></span></a>
+      <dl>
+        <dt>Posição</dt><dd>${pos}</dd>
+        ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id)}</dd>` : ""}
+        <dt>Último jogo</dt><dd>${gameText(g.last, id)}</dd>
+        <dt>Próximo</dt><dd>${gameText(g.next, id)}</dd>
+        <dt>Ataque</dt><dd>${star(h.offense[0])}</dd>
+        <dt>Defesa</dt><dd>${star(h.defense[0])}</dd>
+      </dl></div>`);
+  }
+  if (location.hash !== "#/favoritos") return;
+  app.innerHTML = `<h1>Meus times</h1>
+    <p class="lede">Seus times favoritos. <a href="#/favoritos" id="edit" style="color:var(--accent);font-weight:600">Editar lista</a></p>
+    <div class="grid three">${cards.join("")}</div>`;
+  document.getElementById("edit").addEventListener("click", (e) => { e.preventDefault(); state.editFavs = true; renderFavorites(); });
+}
 
 // ------------------------------------------------------------------ atualização na hora (direto da ESPN)
-// A API da ESPN aceita chamadas do navegador, então o botão "Atualizar" busca
-// placares, classificação e rankings na hora. Os líderes de cada time continuam
-// vindo da rotina do GitHub (mudam pouco e exigem muitas chamadas).
 const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/football";
 const ESPN_STAND = "https://site.api.espn.com/apis/v2/sports/football";
-
 async function espn(url) {
   const r = await fetch(url, { cache: "no-store" });
   if (!r.ok) throw new Error(`ESPN respondeu ${r.status}`);
   return r.json();
 }
-
 function jsStatMap(entry) {
   const out = {};
-  for (const st of entry.stats || []) {
-    const key = st.type || st.name;
-    out[key] = st.summary || st.displayValue;
-  }
+  for (const st of entry.stats || []) out[st.type || st.name] = st.summary || st.displayValue;
   return out;
 }
 function jsTeamBrief(t) {
   return {
-    id: String(t.id),
-    name: t.displayName || t.location,
+    id: String(t.id), name: t.displayName || t.location,
     short: t.shortDisplayName || t.nickname || t.location || t.abbreviation,
-    abbr: t.abbreviation,
-    logo: (t.logos && t.logos[0] && t.logos[0].href) || t.logo,
-    color: t.color,
+    abbr: t.abbreviation, logo: (t.logos && t.logos[0] && t.logos[0].href) || t.logo, color: t.color,
   };
 }
 function jsStandingRow(e) {
@@ -412,7 +871,6 @@ function jsGame(ev) {
     })),
   };
 }
-
 async function refreshLive() {
   const [nflSb, cfbSb, nflSt, cfbSt, rk, cfbPost] = await Promise.all([
     espn(`${ESPN_SITE}/nfl/scoreboard`),
@@ -422,7 +880,6 @@ async function refreshLive() {
     espn(`${ESPN_SITE}/college-football/rankings`),
     espn(`${ESPN_SITE}/college-football/scoreboard?seasontype=3&groups=80&limit=300`).catch(() => null),
   ]);
-
   state.nfl.games = (nflSb.events || []).map(jsGame);
   state.nfl.week = nflSb.week?.number ?? state.nfl.week;
   state.nfl.conferences = nflSt.children.map((conf) => {
@@ -430,14 +887,11 @@ async function refreshLive() {
     const seeds = divisions.flatMap((d) => d.teams).filter((t) => /^\d+$/.test(t.seed || "") && +t.seed <= 7).sort((a, b) => +a.seed - +b.seed);
     return { name: conf.name, abbr: conf.abbreviation, divisions, seeds };
   });
-  // jogos de playoff da NFL que aparecem no placar atual
-  const nflPost = state.nfl.games.filter((g) => nflSb.season?.type === 3);
-  if (nflPost.length) {
+  if (nflSb.season?.type === 3) {
     const byId = Object.fromEntries((state.nfl.playoffGames || []).map((g) => [g.id, g]));
-    nflPost.forEach((g) => (byId[g.id] = { ...byId[g.id], ...g }));
+    state.nfl.games.forEach((g) => (byId[g.id] = { ...byId[g.id], ...g }));
     state.nfl.playoffGames = Object.values(byId);
   }
-
   state.cfb.games = (cfbSb.events || []).map(jsGame);
   const confs = [];
   const collect = (node) => {
@@ -455,13 +909,13 @@ async function refreshLive() {
   }
   if (Object.keys(rankings).length) state.cfb.rankings = rankings;
   if (cfbPost) state.cfb.cfpGames = (cfbPost.events || []).map(jsGame).filter((g) => g.note && g.note.includes("Playoff"));
-
+  state.rosters = {};
   state.liveAt = new Date();
 }
 
 function showUpdated() {
   const el = document.getElementById("updated");
-  if (state.liveAt) el.textContent = `Atualizado agora há pouco (${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}), direto da ESPN`;
+  if (state.liveAt) el.textContent = `Atualizado às ${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, direto da ESPN`;
   else {
     const up = state.nfl.updated || state.cfb.updated;
     if (up) el.textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
@@ -474,6 +928,8 @@ async function onRefreshClick() {
   btn.textContent = "Atualizando…";
   try {
     await refreshLive();
+    // estatísticas dos jogadores: pega a versão mais nova publicada pela rotina
+    state.players = {};
     showUpdated();
     route(true);
     btn.textContent = "Atualizado ✓";
@@ -481,12 +937,8 @@ async function onRefreshClick() {
     console.error(e);
     btn.textContent = "Falhou, tente de novo";
   }
-  setTimeout(() => {
-    btn.disabled = false;
-    btn.textContent = "↻ Atualizar";
-  }, 1500);
+  setTimeout(() => { btn.disabled = false; btn.textContent = "Atualizar"; }, 1500);
 }
-
 const hasLiveGames = () => [...(state.nfl?.games || []), ...(state.cfb?.games || [])].some((g) => g.state === "in");
 
 // ------------------------------------------------------------------ busca
@@ -494,25 +946,15 @@ const search = document.getElementById("search");
 const results = document.getElementById("search-results");
 search.addEventListener("input", () => {
   const q = search.value.trim().toLowerCase();
-  if (q.length < 2) {
-    results.hidden = true;
-    return;
-  }
-  const hits = [
-    ...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })),
-    ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" })),
-  ].filter((t) => `${t.name} ${t.abbr}`.toLowerCase().includes(q)).slice(0, 12);
-  results.innerHTML = hits.map((t) => `<a href="#/time/${t.lg}/${esc(t.id)}">${img(t.logo, "", "")}<span>${esc(t.name)}</span><span class="muted small" style="margin-left:auto">${t.lg === "nfl" ? "NFL" : "College"}</span></a>`).join("") || '<p class="muted" style="padding:10px">Nada encontrado.</p>';
-  results.querySelectorAll("img").forEach((i) => (i.style.width = i.style.height = "20px"));
+  if (q.length < 2) { results.hidden = true; return; }
+  const hits = [...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })), ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" }))]
+    .filter((t) => `${t.name} ${t.abbr}`.toLowerCase().includes(q))
+    .slice(0, 12);
+  results.innerHTML = hits.map((t) => `<a href="#/time/${t.lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.name)}</span><span class="muted small" style="margin-left:auto">${LG_NAME[t.lg]}</span></a>`).join("") || '<p class="muted" style="padding:10px;margin:0">Nada encontrado.</p>';
   results.hidden = false;
 });
-results.addEventListener("click", () => {
-  results.hidden = true;
-  search.value = "";
-});
-document.addEventListener("click", (e) => {
-  if (!results.contains(e.target) && e.target !== search) results.hidden = true;
-});
+results.addEventListener("click", () => { results.hidden = true; search.value = ""; });
+document.addEventListener("click", (e) => { if (!results.contains(e.target) && e.target !== search) results.hidden = true; });
 
 // ------------------------------------------------------------------ rotas
 function route(keepScroll = false) {
@@ -522,16 +964,19 @@ function route(keepScroll = false) {
   if (a === "nfl" && b === "playoffs") tab = "nfl-playoffs";
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time") tab = b === "cfb" ? "cfb" : "nfl";
-  if (a === "jogos") tab = "jogos";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   if (!keepScroll) window.scrollTo(0, 0);
+  // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
+  if (keepScroll && (a === "time" || (a === "favoritos" && state.editFavs))) return;
   try {
     if (a === "time") renderTeam(b, c);
-    else if (a === "jogos") renderGames();
+    else if (a === "favoritos") renderFavorites();
+    else if (a === "estatisticas") renderStats();
     else if (tab === "nfl-playoffs") renderNFLPlayoffs();
     else if (tab === "cfb-playoffs") renderCFBPlayoffs();
     else if (a === "cfb") renderCFB();
-    else renderNFL();
+    else if (a === "nfl") renderNFL();
+    else renderGames();
   } catch (err) {
     console.error(err);
     app.innerHTML = `<p class="muted">Algo deu errado ao montar esta página.</p>`;
@@ -547,23 +992,16 @@ function route(keepScroll = false) {
   }
   showUpdated();
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
-  window.addEventListener("hashchange", () => route());
+  window.addEventListener("hashchange", () => { state.editFavs = false; route(); });
   route();
-  // Busca dados novos direto da ESPN ao abrir a página
   refreshLive().then(() => { showUpdated(); route(true); }).catch(() => {});
-  // Com jogo ao vivo: atualiza o placar a cada 1 minuto. Sem jogo: a cada 10 minutos.
+  // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos
   let last = Date.now();
   setInterval(async () => {
     if (document.hidden) return;
     const wait = hasLiveGames() ? 60e3 : 600e3;
     if (Date.now() - last < wait) return;
     last = Date.now();
-    try {
-      await refreshLive();
-      showUpdated();
-      route(true);
-    } catch (e) {
-      /* mantém os dados atuais */
-    }
+    try { await refreshLive(); showUpdated(); route(true); } catch (e) { /* mantém os dados atuais */ }
   }, 15e3);
 })();
