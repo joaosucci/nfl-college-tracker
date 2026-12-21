@@ -1417,7 +1417,7 @@ async function renderStats() {
     .join("");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular. Clique no jogador para ver a página dele.</p>
     <div class="stats-top">
-      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
+      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
       <span class="spacer"></span>
       <button class="btn small" id="open-all">Abrir todas</button>
@@ -1958,7 +1958,7 @@ function renderTeamRank(lg) {
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Ranking dos times pelo conjunto da temporada: ${side === "off" ? "ataque, com os números do próprio time" : "defesa, com o que os adversários conseguiram contra ela"}. Clique no título de uma coluna para ordenar por ela.</p>
     <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
       <div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>
     </div>
@@ -2018,7 +2018,7 @@ function renderPower(lg) {
   const nT = Object.keys(state[lg].odds?.teams || {}).length;
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Power ranking calculado pelo site com os números da temporada. Não é opinião: cada time recebe uma nota que soma ${POWER_W.map(([, l, w]) => `${l.toLowerCase()} (${Math.round(w * 100)}%)`).join(", ")}.</p>
     <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     </div>
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Tabela que falta</th><th>Rank ESPN FPI</th></tr></thead><tbody>
@@ -2081,7 +2081,7 @@ async function renderCompare(lg, mode, a, b) {
   lg = lg === "cfb" ? "cfb" : "nfl";
   mode = mode === "t" ? "t" : "j";
   const seg = `<div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a class="on" href="#/comparar/${lg}/${mode}">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a class="on" href="#/comparar/${lg}/${mode}">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/comparar/nfl/${mode}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/comparar/cfb/${mode}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
       <div class="seg"><a href="#/comparar/${lg}/j" class="${mode === "j" ? "on" : ""}">Jogadores</a><a href="#/comparar/${lg}/t" class="${mode === "t" ? "on" : ""}">Times</a></div></div>`;
   const go = (x, y) => { location.hash = `#/comparar/${lg}/${mode}/${encodeURIComponent(x || "-")}/${encodeURIComponent(y || "-")}`; };
@@ -2211,7 +2211,7 @@ async function renderSeasons(lg, year) {
   const years = Array.from({ length: cur - first }, (_, i) => cur - 1 - i);
   const here = location.hash;
   const head = `<h1>Temporadas passadas</h1>
-    <div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a class="on" href="#/temporadas/${lg}">Temporadas passadas</a></div><div class="seg"><a href="#/temporadas/nfl/${year}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/temporadas/cfb/${year}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
+    <div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a class="on" href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div><div class="seg"><a href="#/temporadas/nfl/${year}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/temporadas/cfb/${year}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     <select id="season-sel">${years.map((y) => `<option value="${y}" ${y === year ? "selected" : ""}>${y}${lg === "nfl" ? ` (Super Bowl ${romanSB(y - 1965)})` : ""}</option>`).join("")}</select></div>`;
   app.innerHTML = `${head}<p class="muted">Carregando a temporada ${year}…</p>`;
   const bindSel = () => document.getElementById("season-sel")?.addEventListener("change", (e) => { location.hash = `#/temporadas/${lg}/${e.target.value}`; });
@@ -2252,6 +2252,75 @@ function romanSB(n) {
   let r = "";
   for (const [v, s] of m) while (n >= v) { r += s; n -= v; }
   return r;
+}
+
+// ------------------------------------------------------------------ Recordes e marcas (NFL)
+// Recordes conferidos na Wikipedia (List of NFL individual records / quarterback records) em 21/12/2026.
+const NFL_SEASON_REC = [
+  { k: "pyd", label: "Jardas passadas", v: 5477, who: "Peyton Manning", when: "2013" },
+  { k: "ptd", label: "TDs de passe", v: 55, who: "Peyton Manning", when: "2013" },
+  { k: "cmp", label: "Passes completos", v: 490, who: "Tom Brady", when: "2022" },
+  { k: "ryd", label: "Jardas corridas", v: 2105, who: "Eric Dickerson", when: "1984" },
+  { k: "rtd", label: "TDs corridos", v: 28, who: "LaDainian Tomlinson", when: "2006" },
+  { k: "rec", label: "Recepções", v: 149, who: "Michael Thomas", when: "2019" },
+  { k: "recyd", label: "Jardas recebidas", v: 1964, who: "Calvin Johnson", when: "2012" },
+  { k: "rectd", label: "TDs recebidos", v: 23, who: "Randy Moss", when: "2007" },
+  { k: "td", label: "Touchdowns totais", v: 31, who: "LaDainian Tomlinson", when: "2006" },
+  { k: "pts", label: "Pontos", v: 186, who: "LaDainian Tomlinson", when: "2006" },
+  { k: "sacks", label: "Sacks", v: 23, who: "Myles Garrett", when: "2025" },
+  { k: "dint", label: "Interceptions", v: 14, who: "Night Train Lane", when: "1952 (12 jogos)" },
+];
+const NFL_CAREER_REC = [
+  ["Jardas passadas", "89.214", "Tom Brady", "2000–2022"],
+  ["TDs de passe", "649", "Tom Brady", "2000–2022"],
+  ["Vitórias como QB titular", "251", "Tom Brady", "2001–2022"],
+  ["Jardas corridas", "18.355", "Emmitt Smith", "1990–2004"],
+  ["TDs corridos", "164", "Emmitt Smith", "1990–2004"],
+  ["Recepções", "1.549", "Jerry Rice", "1985–2004"],
+  ["Jardas recebidas", "22.895", "Jerry Rice", "1985–2004"],
+  ["TDs recebidos", "197", "Jerry Rice", "1985–2004"],
+  ["Sacks (oficial desde 1982)", "200", "Bruce Smith", "1985–2003"],
+  ["Interceptions", "81", "Paul Krause", "1964–1979"],
+  ["Pontos", "2.673", "Adam Vinatieri", "1996–2020"],
+];
+const NFL_OTHER_REC = [
+  ["Passer rating numa temporada", "122,5", "Aaron Rodgers", "2011"],
+  ["Field goal mais longo", "68 jardas", "Cam Little", "2025"],
+];
+async function renderRecords(lg) {
+  lg = lg === "cfb" ? "cfb" : "nfl";
+  const seg = `<div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a class="on" href="#/recordes/${lg}">Recordes</a></div>
+    <div class="seg"><a href="#/recordes/nfl" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/recordes/cfb" class="${lg === "cfb" ? "on" : ""}">College</a></div></div>`;
+  if (lg === "cfb") {
+    app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Os recordes do college ainda não estão aqui: a ESPN não manda os números de ataque das temporadas antigas e cada divisão tem o seu livro de recordes. Por enquanto esta página cobre a NFL.</p>`;
+    return;
+  }
+  app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Carregando…</p>`;
+  const ps = await loadPlayers("nfl").catch(() => []);
+  if (!location.hash.startsWith("#/recordes")) return;
+  const tm = teamMap("nfl");
+  const ts = state.nfl.teamStats || {};
+  const pace = NFL_SEASON_REC.map((r) => {
+    const best = ps.filter((p) => p[r.k]).sort((a, b) => b[r.k] - a[r.k])[0];
+    if (!best) return { r };
+    const g = ts[best.t]?.off?.g || best.gp || 1;
+    const proj = (best[r.k] / g) * 17;
+    return { r, p: best, g, proj, pct: proj / r.v };
+  });
+  const fmtN = (v, k) => (k === "sacks" ? String(+v.toFixed(1)).replace(".", ",") : num(Math.round(v)));
+  const paceHTML = `<div class="scroll"><table class="odds-tbl rec-pace"><thead><tr><th class="l">Recorde de temporada</th><th>Marca</th><th class="l">Líder em ${esc(state.nfl.season)}</th><th>Agora</th><th>Ritmo para 17 jogos</th><th class="l">Comparado ao recorde</th></tr></thead><tbody>
+    ${pace.map(({ r, p, g, proj, pct }) => `<tr class="${pct >= 1 ? "hot" : ""}"><td class="l"><b>${esc(r.label)}</b></td><td>${fmtN(r.v, r.k)}<div class="muted small">${esc(r.who)}, ${esc(r.when)}</div></td>
+      <td class="l">${p ? `<a href="${playerHref("nfl", p.id)}">${esc(p.n)}</a> <span class="muted small">${esc(tm[p.t]?.abbr || "")}</span>` : "—"}</td>
+      <td>${p ? fmtN(p[r.k], r.k) : "—"}<div class="muted small">${p ? `em ${g} jogos do time` : ""}</div></td><td>${p ? fmtN(proj, r.k) : "—"}</td>
+      <td class="l">${p ? `<div class="rec-bar"><span style="width:${Math.min(100, pct * 100)}%"></span></div> <span class="small">${pct >= 1 ? "<b>no ritmo de bater o recorde</b>" : `${Math.min(99, Math.floor(pct * 100))}% do recorde`}</span>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  const simple = (rows) => `<div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Marca</th><th>Recorde</th><th class="l">Quem</th><th>Quando</th></tr></thead><tbody>${rows.map(([l, v, w, q]) => `<tr><td class="l"><b>${esc(l)}</b></td><td>${esc(v)}</td><td class="l">${esc(w)}</td><td>${esc(q)}</td></tr>`).join("")}</tbody></table></div>`;
+  app.innerHTML = `<h1>Recordes e marcas</h1>${seg}
+    <p class="lede">Recordes da temporada regular da NFL e quem está mais perto deles em ${esc(state.nfl.season)}.</p>
+    <details class="sec" open><summary><h2>Em ritmo de recorde?</h2></summary><p class="muted small">Ritmo = o que o líder tem hoje dividido pelos jogos que o time já fez, vezes 17. Os recordes antigos foram feitos em temporadas mais curtas (14 a 16 jogos).</p>${paceHTML}</details>
+    <details class="sec" open><summary><h2>Recordes de uma temporada</h2></summary>${simple([...NFL_SEASON_REC.map((r) => [r.label, fmtN(r.v, r.k), r.who, r.when]), ...NFL_OTHER_REC])}</details>
+    <details class="sec" open><summary><h2>Recordes de carreira</h2></summary>${simple(NFL_CAREER_REC)}</details>
+    <p class="legend">Fonte dos recordes: Wikipedia (listas de recordes individuais e de quarterbacks da NFL), conferidas em 21/12/2026. Recordes de cada franquia ficam para uma próxima etapa.</p>`;
 }
 
 // ------------------------------------------------------------------ Report da rodada
@@ -2375,7 +2444,7 @@ function route(keepScroll = false) {
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
   if (a === "bowl") tab = "cfb";
   if (a === "jogo") tab = "jogos";
-  if (a === "comparar" || a === "temporadas") tab = "estatisticas";
+  if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   // bolinha vermelha na aba Jogos quando tem jogo acontecendo
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
@@ -2394,6 +2463,7 @@ function route(keepScroll = false) {
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);
     else if (a === "temporadas") renderSeasons(b, c);
+    else if (a === "recordes") renderRecords(b);
     else if (a === "favoritos") renderFavorites();
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
