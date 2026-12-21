@@ -2468,6 +2468,32 @@ function spreadPoints(pts, minD) {
   }
   return p;
 }
+// contorno convexo dos escudos de cada divisão: vira uma "faixa" arredondada pintada no mapa
+function hull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+// NFL começa com as áreas pintadas; no college são muitas e se cruzam, então só a que estiver em destaque
+const mapAreasOn = (lg) => state.mapAreas?.[lg] ?? lg === "nfl";
+function areasSVG(groups, placed, lg) {
+  const w = lg === "nfl" ? 44 : 30;
+  // Havaí fica num quadro à parte do mapa: entra na lista, mas não estica a área
+  const inset = (p) => p.x0 < 330 && p.y0 > 480;
+  return groups.map((g, gi) => {
+    const h = hull(placed.filter((p) => p.gi === gi && !inset(p)).map((p) => [p.x, p.y]));
+    if (!h.length) return "";
+    const d = h.length === 1 ? `M${h[0][0]} ${h[0][1]}h0.1` : `M${h.map((q) => q.map((v) => v.toFixed(1)).join(" ")).join("L")}Z`;
+    const id = `mk-${lg}-${gi}`;
+    return `<g class="area" data-g="${gi}" style="--c:${g.color}">
+      <mask id="${id}" maskUnits="userSpaceOnUse"><path d="${d}" stroke-width="${w + 6}" fill="#fff" stroke="#fff"/><path d="${d}" stroke-width="${w}" fill="#000" stroke="#000"/></mask>
+      <path class="fill" d="${d}" stroke-width="${w}"/><path class="edge" d="${d}" stroke-width="${w + 6}" mask="url(#${id})"/></g>`;
+  }).join("");
+}
 async function renderMap(lg) {
   lg = lg === "cfb" ? "cfb" : "nfl";
   app.innerHTML = `<p class="muted">Carregando o mapa…</p>`;
@@ -2493,11 +2519,13 @@ async function renderMap(lg) {
   app.innerHTML = `
     <h2>Mapa das ${lg === "nfl" ? "divisões da NFL" : "conferências do college"}</h2>
     <div class="seg"><a class="${lg === "nfl" ? "on" : ""}" href="#/mapa/nfl">NFL</a><a class="${lg === "cfb" ? "on" : ""}" href="#/mapa/cfb">College</a></div>
+    <label class="map-toggle"><input type="checkbox" id="map-areas-on" ${mapAreasOn(lg) ? "checked" : ""}> Pintar a área de todas as ${lg === "nfl" ? "divisões" : "conferências"}</label>
     <p class="lede">Passe o mouse (ou toque) numa ${lg === "nfl" ? "divisão" : "conferência"} para destacar os times dela. Passe o mouse num escudo para ver o nome; clique para abrir o time.${lg === "nfl" ? " As divisões da NFL não seguem bem a geografia: Dallas fica no Leste, Indianápolis no Sul." : ""}</p>
     <div class="map-wrap">
       <div class="map-box" id="map-box">
-        <svg viewBox="0 0 ${m.w} ${m.h}" class="usmap ${lg}" id="usmap" role="img" aria-label="Mapa dos Estados Unidos com os times">
+        <svg viewBox="0 0 ${m.w} ${m.h}" class="usmap ${lg} ${mapAreasOn(lg) ? "" : "no-areas"}" id="usmap" role="img" aria-label="Mapa dos Estados Unidos com os times">
           <path class="nation" d="${m.nation}"/><path class="states" d="${m.states}"/>
+          <g id="map-areas">${areasSVG(groups, placed, lg)}</g>
           <g id="map-teams">${teamsSVG}</g>
         </svg>
         <div class="map-tip" id="map-tip" hidden></div>
@@ -2511,11 +2539,16 @@ function bindMap(lg, groups) {
   const layer = document.getElementById("map-teams"), listEl = document.getElementById("map-list");
   if (!svg) return;
   let pinned = null, current = null;
+  document.getElementById("map-areas-on")?.addEventListener("change", (e) => {
+    state.mapAreas = { ...(state.mapAreas || {}), [lg]: e.target.checked };
+    svg.classList.toggle("no-areas", !e.target.checked);
+  });
   const setActive = (gi) => {
     const on = gi != null && gi !== "";
     if (String(gi) === String(current)) return;
     current = gi;
     svg.classList.toggle("has-active", on);
+    svg.querySelectorAll(".area").forEach((a) => a.classList.toggle("on", on && a.dataset.g === String(gi)));
     svg.querySelectorAll(".mt").forEach((el) => {
       const hit = on && el.dataset.g === String(gi);
       el.classList.toggle("on", hit);

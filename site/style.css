@@ -577,3 +577,14 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
   .map-list li { flex: 1 1 140px; }
   .map-box { padding: 2px; }
 }
+.map-toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; font-size: 14px; font-weight: 600; cursor: pointer; vertical-align: middle; }
+.usmap .area { transition: opacity .15s; }
+.usmap .area .fill { fill: var(--c); stroke: var(--c); stroke-linejoin: round; stroke-linecap: round; opacity: .2; }
+.usmap .area .edge { fill: var(--c); stroke: var(--c); stroke-linejoin: round; stroke-linecap: round; opacity: .75; }
+.usmap .area mask path { stroke-linejoin: round; stroke-linecap: round; }
+.usmap.cfb .area .fill { opacity: .12; }
+.usmap.cfb .area .edge { opacity: .45; }
+.usmap.has-active .area:not(.on) { opacity: .2; }
+.usmap .area.on .fill { opacity: .32; }
+.usmap .area.on .edge { opacity: 1; }
+.usmap.no-areas .area:not(.on) { display: none; }
