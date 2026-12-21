@@ -293,7 +293,8 @@ function renderNFLPlayoffs() {
     <p class="lede">${started ? "Chaveamento com os resultados dos jogos." : "Projeção: se a temporada acabasse hoje, este seria o chaveamento pelos seeds atuais."}</p>
     ${confs.map(confBracket).join("")}
     <h2>Super Bowl</h2><div style="max-width:320px">${sb}</div>
-    <p class="legend">Na NFL o chaveamento é refeito a cada rodada: o seed 1 enfrenta sempre o pior seed que sobrar.</p>`;
+    <p class="legend">Na NFL o chaveamento é refeito a cada rodada: o seed 1 enfrenta sempre o pior seed que sobrar.</p>
+    ${nflOddsHTML()}`;
 }
 
 // ------------------------------------------------------------------ College
@@ -377,7 +378,8 @@ function renderCFBPlayoffs() {
       ${col("Quartas de final", qf.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Quartas"))).join(""))}
       ${col("Semifinais", sf.map(([a, b], i) => matchHTML("cfb", a, b, games, short(sfNotes[i]) || "Semifinal")).join(""))}
       ${col("Final", matchHTML("cfb", sfw[0], sfw[1], games, short(finalNote).replace("National Championship", "Final nacional")))}
-    </div>`;
+    </div>
+    ${cfbOddsHTML(seeds, games)}`;
 }
 
 // ------------------------------------------------------------------ Jogos
@@ -879,6 +881,7 @@ async function renderTeam(lg, id) {
         <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}
           <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop" id="ir-pop" hidden><button class="x" aria-label="Fechar">×</button><h3>Injury report</h3><div id="injuries"><p class="muted">Carregando lesões…</p></div></div></div>
         </div>
+        ${teamOddsLine(lg, id)}
         <div class="stadium" id="stadium"></div>
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
@@ -1572,6 +1575,7 @@ async function onRefreshClick() {
     // estatísticas dos jogadores: pega a versão mais nova publicada pela rotina
     state.players = {};
     state.coaches = null;
+    state.report = null;
     showUpdated();
     route(true);
     btn.textContent = "Atualizado ✓";
@@ -1632,6 +1636,111 @@ search.addEventListener("keydown", (e) => {
 results.addEventListener("click", () => { results.hidden = true; search.value = ""; });
 document.addEventListener("click", (e) => { if (!results.contains(e.target) && e.target !== search) results.hidden = true; });
 
+
+// ------------------------------------------------------------------ Report da rodada
+// data/report.json é montado pela rotina (scripts/report.py): destaques escolhidos por pontuação,
+// resumos dos jogos e notícias da ESPN separadas em destaques, lesões e outras.
+async function loadReport() {
+  if (!state.report) {
+    try { state.report = await load("report"); } catch (e) { state.report = {}; }
+  }
+  return state.report;
+}
+const NEWS_KIND = [["highlight", "Destaques"], ["injury", "Lesões"], ["other", "Outras notícias"]];
+function reportItemHTML(lg, it) {
+  const t = teamMap(lg)[it.team || it.id];
+  const href = it.kind === "player" ? playerHref(lg, it.id) : `#/time/${lg}/${esc(it.id)}`;
+  const pic = it.kind === "player" ? `<img class="rep-pic" src="${headshot(lg, it.id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : img(t?.logo, "", "rep-pic logo");
+  const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação" }[it.cat] || "";
+  return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}</div>
+    <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
+}
+const newsLink = (n) => `<li><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a>${n.desc ? `<div class="muted small">${esc(n.desc)}</div>` : ""}</li>`;
+async function renderReport(lg) {
+  lg = lg === "cfb" ? "cfb" : "nfl";
+  app.innerHTML = `<h1>Report da rodada</h1><p class="muted">Carregando…</p>`;
+  const rep = (await loadReport())[lg];
+  if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
+  const seg = `<div class="seg"><a href="#/report/nfl" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/report/cfb" class="${lg === "cfb" ? "on" : ""}">College</a></div>`;
+  if (!rep) {
+    app.innerHTML = `<h1>Report da rodada</h1>${seg}<p class="muted">Ainda não há report para esta liga.</p>`;
+    return;
+  }
+  const when = rep.generated ? new Date(rep.generated).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const news = rep.news || [];
+  const newsHTML = NEWS_KIND.map(([k, label]) => {
+    const xs = news.filter((n) => (n.kind || "other") === k);
+    return xs.length ? `<details class="sec sub" ${k === "highlight" ? "open" : ""}><summary><h3>${label} <span class="muted small">· ${xs.length}</span></h3></summary><ul class="news">${xs.map(newsLink).join("")}</ul></details>` : "";
+  }).join("");
+  app.innerHTML = `<h1>Report da rodada</h1>${seg}
+    <p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}. Os destaques são escolhidos pelos números: grandes atuações, zebras, viradas, goleadas, sequências de vitórias e vagas garantidas.</p>
+    <h2>Os ${(rep.items || []).length} destaques</h2>
+    <div class="rep-grid">${(rep.items || []).map((it) => reportItemHTML(lg, it)).join("") || '<p class="muted">Nada fora da curva nesta rodada.</p>'}</div>
+    <details class="sec" open><summary><h2>Resumos dos jogos <span class="muted small">· ${(rep.recaps || []).length}</span></h2></summary>
+      <ul class="news">${(rep.recaps || []).map((r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`).join("") || '<li class="muted">Sem resumos.</li>'}</ul></details>
+    <details class="sec" open><summary><h2>Notícias <span class="muted small">· ${news.length}</span></h2></summary>${newsHTML || '<p class="muted">Sem notícias.</p>'}</details>
+    <p class="legend">Fonte: ESPN. Os links abrem a matéria completa no site da ESPN. Quer uma análise escrita da rodada? É só pedir no chat do projeto.</p>`;
+}
+
+// ------------------------------------------------------------------ Chances de playoff (ESPN FPI)
+const pctTxt = (v) => (v == null ? "—" : v >= 99.95 ? "✓" : v <= 0 ? "—" : v < 0.1 ? "<0,1%" : `${v >= 10 ? Math.min(99, Math.round(v)) : v.toFixed(1).replace(".", ",")}%`);
+const pctCell = (v) => `<td class="odds" style="--p:${Math.max(0, Math.min(100, v || 0))}">${pctTxt(v)}</td>`;
+// probabilidade de vitória pela diferença de FPI (pontos acima de um time médio, campo neutro)
+function winProb(fa, fb, sd = 15) {
+  const x = (fa - fb) / (sd * Math.SQRT2);
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return 50 * (1 + (x >= 0 ? erf : -erf));
+}
+function oddsUpdated(lg) {
+  const u = state[lg]?.odds?.updated;
+  return u ? new Date(u).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "";
+}
+function nflOddsHTML() {
+  const o = state.nfl.odds?.teams;
+  if (!o) return "";
+  const tbl = (c) => {
+    const rows = c.divisions.flatMap((d) => d.teams).map((t) => ({ t, o: o[t.id] || {} }))
+      .sort((a, b) => (b.o.playoffs || 0) - (a.o.playoffs || 0) || (b.o.title || 0) - (a.o.title || 0));
+    return `<h3>${esc(c.name)}</h3><div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Time</th><th>Proj.</th><th>Playoffs</th><th>Divisão</th><th>Divisional</th><th>Final conf.</th><th>Super Bowl</th><th>Título</th></tr></thead><tbody>
+      ${rows.map(({ t, o: x }) => `<tr><td class="l">${teamLink("nfl", t)}</td><td class="muted">${x.projW != null ? `${Math.round(x.projW)}-${Math.round(x.projW + x.projL) - Math.round(x.projW)}` : ""}</td>${["playoffs", "div", "divRound", "confGame", "final", "title"].map((k) => pctCell(x[k])).join("")}</tr>`).join("")}
+      </tbody></table></div>`;
+  };
+  return `<details class="sec" open><summary><h2>Chances de playoff</h2></summary>
+    <p class="muted small">Simulação do ESPN FPI (milhares de temporadas simuladas a partir da força de cada time e do calendário que falta). Atualizado em ${esc(oddsUpdated("nfl"))}. ✓ = já garantido.</p>
+    ${state.nfl.conferences.map(tbl).join("")}</details>`;
+}
+function cfbOddsHTML(seeds, games) {
+  const o = state.cfb.odds?.teams;
+  if (!o) return "";
+  const list = Object.values(seeds).sort((a, b) => a.seed - b.seed);
+  const out = (id) => games.some((g) => g.completed && g.teams.some((t) => t.id === id) && winnerId(g) && winnerId(g) !== id);
+  const next = (id) => games.find((g) => !g.completed && g.teams.some((t) => t.id === id) && g.teams.every((t) => t.id && t.id !== "undefined"));
+  const rows = list.map(({ team: t, seed }) => {
+    const x = o[t.id] || {};
+    const g = next(t.id);
+    const opp = g?.teams.find((y) => y.id !== t.id);
+    const fo = opp && o[opp.id]?.fpi;
+    const p = g && x.fpi != null && fo != null ? winProb(x.fpi, fo) : null;
+    const nextTxt = out(t.id) ? '<span class="muted">Eliminado</span>' : g ? `${pctTxt(p)} <span class="muted small">vs ${esc(opp.abbr || opp.name || "")}</span>` : '<span class="muted">—</span>';
+    return `<tr class="${out(t.id) ? "out" : ""}"><td>${seed}</td><td class="l">${teamLink("cfb", t)}</td><td>${x.fpi != null ? x.fpi.toFixed(1).replace(".", ",") : ""}</td><td class="nowrap">${nextTxt}</td>${pctCell(out(t.id) ? 0 : x.final)}${pctCell(out(t.id) ? 0 : x.title)}</tr>`;
+  });
+  return `<details class="sec" open><summary><h2>Chances no playoff</h2></summary>
+    <p class="muted small">FPI = quantos pontos o time é melhor que um time médio em campo neutro. "Próximo jogo" usa a diferença de FPI; "Chegar à final" e "Título" vêm da simulação do ESPN FPI. Atualizado em ${esc(oddsUpdated("cfb"))}.</p>
+    <div class="scroll"><table class="odds-tbl"><thead><tr><th>Seed</th><th class="l">Time</th><th>FPI</th><th>Próximo jogo</th><th>Chegar à final</th><th>Título</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></details>`;
+}
+function teamOddsLine(lg, id) {
+  const x = state[lg]?.odds?.teams?.[id];
+  if (!x) return "";
+  const f = [];
+  if (x.playoffs != null && (lg === "nfl" || x.playoffs > 0)) f.push(`Playoffs <b>${x.playoffs >= 99.95 ? "garantido" : pctTxt(x.playoffs)}</b>`);
+  if (lg === "nfl" && x.div > 0 && x.div < 99.95) f.push(`Divisão <b>${pctTxt(x.div)}</b>`);
+  if (x.final > 0) f.push(`${lg === "nfl" ? "Super Bowl" : "Final"} <b>${pctTxt(x.final)}</b>`);
+  if (x.title > 0) f.push(`Título <b>${pctTxt(x.title)}</b>`);
+  if (!f.length) return "";
+  return `<div class="odds-line"><a href="#/${lg}/playoffs">Chances (ESPN FPI)</a>: ${f.join(" · ")}</div>`;
+}
+
 // ------------------------------------------------------------------ rotas
 function route(keepScroll = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -1651,6 +1760,7 @@ function route(keepScroll = false) {
     else if (a === "bowl") renderBowl(b);
     else if (a === "tecnicos") renderCoaches();
     else if (a === "regras") renderRules(b);
+    else if (a === "report") renderReport(b);
     else if (a === "favoritos") renderFavorites();
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;

@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfbd  # noqa: E402  (complemento do college via CollegeFootballData)
+import report  # noqa: E402  (report automático da rodada)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "site", "data")
@@ -402,6 +403,29 @@ def game_brief(ev: dict) -> dict:
 
 # ---------------------------------------------------------------- NFL
 
+ODDS_URL = "https://site.web.api.espn.com/apis/fitt/v3/sports/football/{}/powerindex?region=us&lang=en&season={}&limit=1000"
+ODDS_KEYS = {"probmakeplayoffs": "playoffs", "probwindiv": "div", "probmakedivplayoffs": "divRound", "probmakeconfchamp": "confGame",
+             "probmaketitlegame": "final", "probwintitle": "title", "probwinconf": "conf", "projectedw": "projW", "projectedl": "projL", "fpi": "fpi"}
+
+
+def fetch_odds(slug: str, season: int) -> dict:
+    """Chances do FPI da ESPN (simulação da temporada feita pela própria ESPN), por time."""
+    try:
+        d = get_json(ODDS_URL.format(slug, season))
+    except RuntimeError:
+        return {}
+    names = {c["name"]: c.get("names", []) for c in d.get("categories", [])}
+    out = {}
+    for t in d.get("teams", []):
+        row = {}
+        for c in t.get("categories", []):
+            for k, v in zip(names.get(c["name"], []), c.get("values", [])):
+                if k in ODDS_KEYS and v is not None and ODDS_KEYS[k] not in row:
+                    row[ODDS_KEYS[k]] = round(v, 1)
+        out[str(t["team"]["id"])] = row
+    return {"updated": d.get("lastUpdated"), "teams": out}
+
+
 def build_nfl() -> dict:
     st = get_json(f"{STANDINGS}/nfl/standings?level=3")
     season = st.get("seasons", [{}])[0].get("year") if st.get("seasons") else None
@@ -513,6 +537,7 @@ def main() -> int:
     nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", [])]
     nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
     nfl["updated"] = now
+    nfl["odds"] = fetch_odds("nfl", nfl["season"])
     write("nfl.json", nfl)
     print(f"NFL: {len(nfl_ids)} times")
 
@@ -524,10 +549,12 @@ def main() -> int:
     write("players-cfb.json", cfb_players)
     cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
     cfb["updated"] = now
+    cfb["odds"] = fetch_odds("college-football", cfb["season"])
     write("cfb.json", cfb)
     print(f"College: {len(cfb_ids)} times")
 
     write("coaches.json", build_coaches(nfl, cfb))
+    report.run(get_json, boards, nfl, cfb, DATA_DIR)
     write("meta.json", {"updated": now})
     return 0
 

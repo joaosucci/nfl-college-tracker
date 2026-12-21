@@ -384,3 +384,32 @@ details.guide p { margin: 8px 0; }
 .form-pick select { font: inherit; font-weight: 500; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); color: var(--text); }
 details.guide.basic { margin-bottom: 8px; padding: 12px 14px; }
 details.guide.basic p { margin: 8px 0 0; }
+
+/* ---------- Report da rodada ---------- */
+.seg a { background: var(--panel); border-right: 1px solid var(--line-strong); color: var(--muted); padding: 5px 14px; font-weight: 600; font-size: 14px; text-decoration: none; }
+.seg a:last-child { border-right: 0; }
+.seg a.on { background: var(--text); color: var(--bg); }
+.rep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.rep-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); text-decoration: none; }
+.rep-card:hover { border-color: var(--line-strong); color: var(--text); }
+.rep-card b { display: block; line-height: 1.25; }
+.rep-pic { width: 56px; height: 42px; object-fit: cover; object-position: top; border-radius: 4px; background: var(--bg); flex: none; }
+.rep-pic.logo { object-fit: contain; height: 48px; background: none; }
+.rep-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
+.rep-line { font-variant-numeric: tabular-nums; margin-top: 3px; }
+.rep-score { font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 4px; white-space: nowrap; }
+ul.news { list-style: none; padding: 0; margin: 4px 0 10px; }
+ul.news li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.news li:last-child { border-bottom: 0; }
+details.sec.sub > summary h3 { margin: 10px 0 4px; }
+
+/* ---------- Chances de playoff ---------- */
+table.odds-tbl { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-bottom: 14px; }
+table.odds-tbl th, table.odds-tbl td { padding: 5px 8px; text-align: center; border-bottom: 1px solid var(--line); font-size: 14px; }
+table.odds-tbl th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.odds-tbl .l { text-align: left; }
+table.odds-tbl td.odds { background: linear-gradient(var(--accent), var(--accent)) no-repeat 8px calc(100% - 3px) / calc((100% - 16px) * var(--p) / 100) 3px; min-width: 64px; }
+table.odds-tbl tr.out { opacity: .5; }
+table.odds-tbl .nowrap { white-space: nowrap; }
+.odds-line { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.odds-line b { color: var(--text); }
