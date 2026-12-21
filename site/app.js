@@ -1305,7 +1305,7 @@ async function renderStats() {
     .join("");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular. Clique no jogador para ver a página dele.</p>
     <div class="stats-top">
-      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a></div>
+      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a></div>
       <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
       <span class="spacer"></span>
       <button class="btn small" id="open-all">Abrir todas</button>
@@ -1845,7 +1845,7 @@ function renderTeamRank(lg) {
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Ranking dos times pelo conjunto da temporada: ${side === "off" ? "ataque, com os números do próprio time" : "defesa, com o que os adversários conseguiram contra ela"}. Clique no título de uma coluna para ordenar por ela.</p>
     <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a></div>
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
       <div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>
     </div>
@@ -1858,6 +1858,70 @@ function renderTeamRank(lg) {
   app.querySelectorAll("#tr-side button").forEach((b) => b.addEventListener("click", () => { state.trSide = b.dataset.s; renderTeamRank(lg); }));
   app.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => { state.trSort = { ...state.trSort, [side]: th.dataset.k }; renderTeamRank(lg); }));
   document.getElementById("tr-all")?.addEventListener("click", () => { state.trAll = true; renderTeamRank(lg); });
+}
+
+// ------------------------------------------------------------------ Power ranking calculado
+// Nota própria do site, com pesos fixos e transparentes (z-score de cada item dentro da liga):
+const POWER_W = [["diff", "Saldo de pontos por jogo", 0.35], ["ypp", "Saldo de yards/play", 0.2], ["win", "Aproveitamento", 0.15], ["to", "Saldo de turnovers por jogo", 0.1], ["sos", "Força dos adversários já enfrentados", 0.2]];
+function powerRows(lg) {
+  const ts = state[lg].teamStats || {};
+  const odds = state[lg].odds?.teams || {};
+  const rows = allTeams(lg).map((t) => {
+    const s = ts[t.id];
+    if (!s?.off?.g) return null;
+    const g = s.off.g;
+    const w = +t.wins || 0, l = +t.losses || 0, tie = +t.ties || 0;
+    const nTeams = Object.keys(odds).length || 1;
+    const sosRank = odds[t.id]?.sos;
+    return {
+      t, g, o: odds[t.id] || {},
+      v: {
+        diff: (s.off.ppg ?? 0) - (s.def.ppg ?? 0),
+        ypp: (s.off.ypp ?? 0) - (s.def.ypp ?? 0),
+        win: w + l + tie ? (w + tie / 2) / (w + l + tie) : 0,
+        to: ((s.def.to ?? 0) - (s.off.to ?? 0)) / g,
+        sos: sosRank != null ? 1 - sosRank / nTeams : null,
+      },
+    };
+  }).filter(Boolean);
+  const z = {};
+  POWER_W.forEach(([k]) => {
+    const xs = rows.map((r) => r.v[k]).filter((x) => x != null);
+    const m = xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+    const sd = Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length || 1)) || 1;
+    z[k] = (x) => (x == null ? 0 : (x - m) / sd);
+  });
+  rows.forEach((r) => (r.score = POWER_W.reduce((a, [k, , w]) => a + w * z[k](r.v[k]), 0)));
+  rows.sort((a, b) => b.score - a.score);
+  POWER_W.forEach(([k]) => [...rows].sort((a, b) => (b.v[k] ?? -1e9) - (a.v[k] ?? -1e9)).forEach((r, i) => ((r.rk = r.rk || {})[k] = i + 1)));
+  return rows;
+}
+function renderPower(lg) {
+  const rows = powerRows(lg);
+  const all = state.pwAll || lg === "nfl";
+  const shown = all ? rows : rows.slice(0, 25);
+  const max = Math.max(...rows.map((r) => Math.abs(r.score)), 1);
+  const f1 = (x, d = 1) => (x >= 0 ? "+" : "") + x.toFixed(d).replace(".", ",");
+  const nT = Object.keys(state[lg].odds?.teams || {}).length;
+  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Power ranking calculado pelo site com os números da temporada. Não é opinião: cada time recebe uma nota que soma ${POWER_W.map(([, l, w]) => `${l.toLowerCase()} (${Math.round(w * 100)}%)`).join(", ")}.</p>
+    <div class="stats-top">
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a></div>
+      <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
+    </div>
+    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Tabela que falta</th><th>Rank ESPN FPI</th></tr></thead><tbody>
+      ${shown.map((r, i) => {
+        const left = r.o.sosLeft, past = r.o.sos;
+        const diffRank = r.o.fpiRank != null ? r.o.fpiRank - (i + 1) : null;
+        const sosTxt = (x) => (x == null ? "—" : `${x}º <span class="muted small">${x <= nT / 4 ? "difícil" : x > (nT * 3) / 4 ? "fácil" : "média"}</span>`);
+        return `<tr><td><b>${i + 1}</b></td><td class="l">${teamLink(lg, r.t)}</td><td>${esc(r.t.record || "")}</td>
+          <td class="l"><div class="pw-bar"><span class="${r.score >= 0 ? "pos" : "neg"}" style="width:${(Math.abs(r.score) / max) * 50}%;${r.score >= 0 ? "left:50%" : `right:50%`}"></span></div><span class="small">${f1(r.score, 2)}</span></td>
+          <td>${f1(r.v.diff)} <span class="rk">${r.rk.diff}º</span></td><td>${f1(r.v.ypp, 2)} <span class="rk">${r.rk.ypp}º</span></td><td>${f1(r.v.to, 2)} <span class="rk">${r.rk.to}º</span></td>
+          <td>${sosTxt(past)}</td><td>${sosTxt(left)}</td><td>${r.o.fpiRank != null ? `${r.o.fpiRank}º${diffRank ? ` <span class="rk">${diffRank > 0 ? "▼" : "▲"}${Math.abs(diffRank)}</span>` : ""}` : "—"}</td></tr>`;
+      }).join("")}</tbody></table></div>
+      ${!all ? `<button class="btn small" id="pw-all">Mostrar os ${rows.length} times</button>` : ""}
+      <p class="legend">Nota = soma ponderada de quantos desvios-padrão o time está acima ou abaixo da média da liga em cada item. "Adversários já enfrentados" e "Tabela que falta" mostram a posição na força de calendário da ESPN (1º = a mais difícil). A última coluna compara com o ranking do ESPN FPI (▲ = o FPI coloca o time mais alto do que a nossa nota, ▼ = mais baixo).</p>`
+    : '<p class="muted">As estatísticas dos times ainda não foram baixadas.</p>'}`;
+  document.getElementById("pw-all")?.addEventListener("click", () => { state.pwAll = true; renderPower(lg); });
 }
 
 // ------------------------------------------------------------------ Report da rodada
@@ -1990,6 +2054,7 @@ function route(keepScroll = false) {
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
       if (c === "times") renderTeamRank(state.statsLg);
+      else if (c === "power") renderPower(state.statsLg);
       else {
         state.statsJump = c || null;
         renderStats();

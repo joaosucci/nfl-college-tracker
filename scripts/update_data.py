@@ -405,7 +405,8 @@ def game_brief(ev: dict) -> dict:
 
 ODDS_URL = "https://site.web.api.espn.com/apis/fitt/v3/sports/football/{}/powerindex?region=us&lang=en&season={}&limit=1000"
 ODDS_KEYS = {"probmakeplayoffs": "playoffs", "probwindiv": "div", "probmakedivplayoffs": "divRound", "probmakeconfchamp": "confGame",
-             "probmaketitlegame": "final", "probwintitle": "title", "probwinconf": "conf", "projectedw": "projW", "projectedl": "projL", "fpi": "fpi"}
+             "probmaketitlegame": "final", "probwintitle": "title", "probwinconf": "conf", "projectedw": "projW", "projectedl": "projL", "fpi": "fpi",
+             "avgsosrank": "sos", "sosremainingrank": "sosLeft", "fpirank": "fpiRank", "epaoffense": "epaO", "epadefense": "epaD"}
 
 
 def fetch_odds(slug: str, season: int) -> dict:
