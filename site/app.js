@@ -349,12 +349,145 @@ function renderGames() {
   });
   const liveCount = [...nflGames, ...cfbGames].filter((g) => g.state === "in").length;
   app.innerHTML = `<h1>Jogos</h1>
-    <p class="muted">${liveCount ? `${liveCount} jogo(s) ao vivo agora. ` : ""}Durante os jogos o placar é atualizado a cada 30 minutos mais ou menos. Horários de Brasília.</p>
+    <p class="muted">${liveCount ? `${liveCount} jogo(s) ao vivo agora. ` : ""}Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Use o botão Atualizar para ver na hora. Horários de Brasília.</p>
     <h2>NFL${state.nfl.week ? ` · semana ${esc(state.nfl.week)}` : ""}</h2>
     ${nflGames.length ? gamesByDay("nfl", nflGames) : '<p class="muted">Sem jogos nesta semana.</p>'}
     <h2>College</h2>
     ${cfbGames.length ? gamesByDay("cfb", cfbGames) : '<p class="muted">Sem jogos nos próximos dias.</p>'}`;
 }
+
+
+// ------------------------------------------------------------------ atualização na hora (direto da ESPN)
+// A API da ESPN aceita chamadas do navegador, então o botão "Atualizar" busca
+// placares, classificação e rankings na hora. Os líderes de cada time continuam
+// vindo da rotina do GitHub (mudam pouco e exigem muitas chamadas).
+const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/football";
+const ESPN_STAND = "https://site.api.espn.com/apis/v2/sports/football";
+
+async function espn(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`ESPN respondeu ${r.status}`);
+  return r.json();
+}
+
+function jsStatMap(entry) {
+  const out = {};
+  for (const st of entry.stats || []) {
+    const key = st.type || st.name;
+    out[key] = st.summary || st.displayValue;
+  }
+  return out;
+}
+function jsTeamBrief(t) {
+  return {
+    id: String(t.id),
+    name: t.displayName || t.location,
+    short: t.shortDisplayName || t.nickname || t.location || t.abbreviation,
+    abbr: t.abbreviation,
+    logo: (t.logos && t.logos[0] && t.logos[0].href) || t.logo,
+    color: t.color,
+  };
+}
+function jsStandingRow(e) {
+  const s = jsStatMap(e);
+  return {
+    ...jsTeamBrief(e.team),
+    record: s.total, wins: s.wins, losses: s.losses, ties: s.ties,
+    pct: s.winpercent || s.leaguewinpercent, conf: s.vsconf, div: s.vsdiv || s.divisionrecord,
+    home: s.home || s.homerecord, away: s.road || s.awayrecord, pf: s.pointsfor, pa: s.pointsagainst,
+    diff: s.pointdifferential || s.differential, streak: s.streak, seed: s.playoffseed, clincher: s.clincher,
+  };
+}
+function jsGame(ev) {
+  const comp = ev.competitions[0];
+  const type = comp.status.type;
+  const notes = (comp.notes || []).map((n) => n.headline).filter(Boolean);
+  const b = comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : null;
+  return {
+    id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null,
+    status: type.shortDetail, state: type.state, broadcast: b, completed: !!type.completed,
+    teams: comp.competitors.map((c) => ({
+      id: String(c.team?.id), abbr: c.team?.abbreviation, name: c.team?.displayName, logo: c.team?.logo,
+      score: c.score, winner: !!c.winner, homeAway: c.homeAway,
+    })),
+  };
+}
+
+async function refreshLive() {
+  const [nflSb, cfbSb, nflSt, cfbSt, rk, cfbPost] = await Promise.all([
+    espn(`${ESPN_SITE}/nfl/scoreboard`),
+    espn(`${ESPN_SITE}/college-football/scoreboard?groups=80&limit=300`),
+    espn(`${ESPN_STAND}/nfl/standings?level=3`),
+    espn(`${ESPN_STAND}/college-football/standings?group=80&level=3`),
+    espn(`${ESPN_SITE}/college-football/rankings`),
+    espn(`${ESPN_SITE}/college-football/scoreboard?seasontype=3&groups=80&limit=300`).catch(() => null),
+  ]);
+
+  state.nfl.games = (nflSb.events || []).map(jsGame);
+  state.nfl.week = nflSb.week?.number ?? state.nfl.week;
+  state.nfl.conferences = nflSt.children.map((conf) => {
+    const divisions = conf.children.map((dv) => ({ name: dv.name, abbr: dv.abbreviation, teams: dv.standings.entries.map(jsStandingRow) }));
+    const seeds = divisions.flatMap((d) => d.teams).filter((t) => /^\d+$/.test(t.seed || "") && +t.seed <= 7).sort((a, b) => +a.seed - +b.seed);
+    return { name: conf.name, abbr: conf.abbreviation, divisions, seeds };
+  });
+  // jogos de playoff da NFL que aparecem no placar atual
+  const nflPost = state.nfl.games.filter((g) => nflSb.season?.type === 3);
+  if (nflPost.length) {
+    const byId = Object.fromEntries((state.nfl.playoffGames || []).map((g) => [g.id, g]));
+    nflPost.forEach((g) => (byId[g.id] = { ...byId[g.id], ...g }));
+    state.nfl.playoffGames = Object.values(byId);
+  }
+
+  state.cfb.games = (cfbSb.events || []).map(jsGame);
+  const confs = [];
+  const collect = (node) => {
+    if (node.standings?.entries?.length) confs.push({ name: node.name, abbr: node.abbreviation, teams: node.standings.entries.map(jsStandingRow) });
+    (node.children || []).forEach(collect);
+  };
+  (cfbSt.children || []).forEach(collect);
+  if (confs.length) state.cfb.conferences = confs;
+  const rankings = {};
+  for (const r of rk.rankings || []) {
+    rankings[r.type] = {
+      name: r.name, headline: r.headline,
+      teams: (r.ranks || []).map((x) => ({ rank: x.current, previous: x.previous, record: x.recordSummary, ...jsTeamBrief(x.team) })),
+    };
+  }
+  if (Object.keys(rankings).length) state.cfb.rankings = rankings;
+  if (cfbPost) state.cfb.cfpGames = (cfbPost.events || []).map(jsGame).filter((g) => g.note && g.note.includes("Playoff"));
+
+  state.liveAt = new Date();
+}
+
+function showUpdated() {
+  const el = document.getElementById("updated");
+  if (state.liveAt) el.textContent = `Atualizado agora há pouco (${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}), direto da ESPN`;
+  else {
+    const up = state.nfl.updated || state.cfb.updated;
+    if (up) el.textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
+  }
+}
+
+async function onRefreshClick() {
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  btn.textContent = "Atualizando…";
+  try {
+    await refreshLive();
+    showUpdated();
+    route(true);
+    btn.textContent = "Atualizado ✓";
+  } catch (e) {
+    console.error(e);
+    btn.textContent = "Falhou, tente de novo";
+  }
+  setTimeout(() => {
+    btn.disabled = false;
+    btn.textContent = "↻ Atualizar";
+  }, 1500);
+}
+
+const hasLiveGames = () => [...(state.nfl?.games || []), ...(state.cfb?.games || [])].some((g) => g.state === "in");
 
 // ------------------------------------------------------------------ busca
 const search = document.getElementById("search");
@@ -412,20 +545,25 @@ function route(keepScroll = false) {
     app.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
     return;
   }
-  const up = state.nfl.updated || state.cfb.updated;
-  if (up) document.getElementById("updated").textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
+  showUpdated();
+  document.getElementById("refresh").addEventListener("click", onRefreshClick);
   window.addEventListener("hashchange", () => route());
   route();
-  // Recarrega os dados a cada 5 minutos enquanto a página estiver aberta
+  // Busca dados novos direto da ESPN ao abrir a página
+  refreshLive().then(() => { showUpdated(); route(true); }).catch(() => {});
+  // Com jogo ao vivo: atualiza o placar a cada 1 minuto. Sem jogo: a cada 10 minutos.
+  let last = Date.now();
   setInterval(async () => {
     if (document.hidden) return;
+    const wait = hasLiveGames() ? 60e3 : 600e3;
+    if (Date.now() - last < wait) return;
+    last = Date.now();
     try {
-      [state.nfl, state.cfb] = await Promise.all([load("nfl"), load("cfb")]);
-      const u = state.nfl.updated || state.cfb.updated;
-      if (u) document.getElementById("updated").textContent = `Atualizado em ${new Date(u).toLocaleString("pt-BR")}`;
+      await refreshLive();
+      showUpdated();
       route(true);
     } catch (e) {
       /* mantém os dados atuais */
     }
-  }, 5 * 60 * 1000);
+  }, 15e3);
 })();
