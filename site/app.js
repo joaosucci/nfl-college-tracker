@@ -1254,7 +1254,7 @@ async function refreshLive() {
 
 function showUpdated() {
   const el = document.getElementById("updated");
-  if (state.liveAt) el.textContent = `Atualizado às ${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, direto da ESPN`;
+  if (state.liveAt) el.textContent = `Atualizado às ${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}, direto da ESPN`;
   else {
     const up = state.nfl.updated || state.cfb.updated;
     if (up) el.textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
