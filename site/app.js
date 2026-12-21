@@ -1193,9 +1193,20 @@ function fieldHTML(lg, f, info) {
     ${stDots ? `<div class="side-label">Special teams</div><div class="st-row">${stDots}</div>` : ""}`;
 }
 
+// fundo escurecido atrás de um card flutuante; clicar nele fecha o card
+function dimBackground(onClose) {
+  const d = document.createElement("div");
+  d.className = "dim";
+  d.addEventListener("click", (e) => { e.stopPropagation(); onClose(); });
+  document.body.appendChild(d);
+  document.body.classList.add("no-scroll");
+  return () => { d.remove(); if (!document.querySelector(".dim")) document.body.classList.remove("no-scroll"); };
+}
+const isPhone = () => matchMedia("(max-width: 720px)").matches;
+
 function bindField(lg, container, info) {
-  let pop = null;
-  const close = () => { if (pop) { pop.remove(); pop = null; } container.querySelectorAll(".dot.sel").forEach((d) => d.classList.remove("sel")); };
+  let pop = null, undim = null;
+  const close = () => { if (pop) { pop.remove(); pop = null; } undim?.(); undim = null; container.querySelectorAll(".dot.sel").forEach((d) => d.classList.remove("sel")); };
   container.querySelectorAll(".dot").forEach((b) =>
     b.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1207,10 +1218,19 @@ function bindField(lg, container, info) {
       pop = document.createElement("div");
       pop.className = "pop";
       const bio = [a.pos, a.age ? `${a.age} anos` : "", a.height, a.weight, a.exp].filter(Boolean).join(" · ");
-      pop.innerHTML = `<button class="x" aria-label="Fechar">×</button>
+      pop.innerHTML = `<div class="pop-x"><button class="x" aria-label="Fechar">×</button></div>
         <div class="head"><img src="${headshot(lg, esc(b.dataset.id))}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(a.name)}</b><span class="bio">${a.jersey ? "#" + esc(a.jersey) + " · " : ""}${esc(bio)}</span></div></div>
         <div class="st">${esc(statLine(a.stats)) || '<span class="muted">Sem estatísticas na temporada.</span>'}</div>
         <p style="margin:8px 0 0"><a class="btn small" href="${playerHref(lg, b.dataset.id)}">Ver página do jogador</a></p>`;
+      pop.addEventListener("click", (ev) => ev.stopPropagation());
+      pop.querySelector(".x").addEventListener("click", close);
+      if (isPhone()) {
+        // no celular vira um card no meio da tela, com o fundo escurecido
+        pop.classList.add("modal");
+        document.body.appendChild(pop);
+        undim = dimBackground(close);
+        return;
+      }
       const host = b.closest(".field") || b.closest(".st-row").parentElement;
       host.style.position = "relative";
       host.appendChild(pop);
@@ -1222,7 +1242,6 @@ function bindField(lg, container, info) {
       if (top + 170 > hr.height && br.top - hr.top > 180) top = br.top - hr.top - pop.offsetHeight - 6;
       pop.style.left = `${left}px`;
       pop.style.top = `${top}px`;
-      pop.querySelector(".x").addEventListener("click", close);
     })
   );
   document.addEventListener("click", (e) => { if (pop && !pop.contains(e.target)) close(); });
@@ -1257,7 +1276,7 @@ async function renderTeam(lg, id) {
       <div><h1>${esc(t.name)}</h1>
         <div class="muted">${esc(lg === "nfl" ? t.division : t.conference)}</div>
         <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}
-          <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop" id="ir-pop" hidden><button class="x" aria-label="Fechar">×</button><h3>Injury report</h3><div id="injuries"><p class="muted">Carregando lesões…</p></div></div></div>
+          <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop modal" id="ir-pop" hidden><div class="modal-head"><h3>Injury report</h3><button class="x" aria-label="Fechar">×</button></div><div class="modal-body" id="injuries"><p class="muted">Carregando lesões…</p></div></div></div>
         </div>
         ${teamOddsLine(lg, id)}
         <div class="stadium" id="stadium"></div>
@@ -1275,10 +1294,12 @@ async function renderTeam(lg, id) {
   }));
   const irBtn = document.getElementById("ir-btn");
   const irPop = document.getElementById("ir-pop");
-  irBtn.addEventListener("click", (e) => { e.stopPropagation(); irPop.hidden = !irPop.hidden; });
-  irPop.querySelector(".x").addEventListener("click", () => (irPop.hidden = true));
+  let undim = null;
+  const closeIR = () => { irPop.hidden = true; undim?.(); undim = null; };
+  irBtn.addEventListener("click", (e) => { e.stopPropagation(); if (irPop.hidden) { irPop.hidden = false; undim = dimBackground(closeIR); } else closeIR(); });
+  irPop.querySelector(".x").addEventListener("click", closeIR);
   irPop.addEventListener("click", (e) => e.stopPropagation());
-  document.addEventListener("click", () => irPop && (irPop.hidden = true), { once: true });
+  window.addEventListener("hashchange", closeIR, { once: true });
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
     const el = document.getElementById("stadium");

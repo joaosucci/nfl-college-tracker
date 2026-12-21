@@ -674,3 +674,21 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
   .bracket .round { scroll-snap-align: start; }
 }
 .search-results { z-index: 60; }
+
+/* ---------- Cards flutuantes: cabeçalho com o X fixo e fundo escurecido ---------- */
+.dim { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.5); }
+body.no-scroll { overflow: hidden; }
+.ir-pop.modal { position: fixed; z-index: 71; left: 50%; top: 8vh; right: auto; transform: translateX(-50%); width: min(760px, 94vw); max-height: 80vh; overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+.ir-pop.modal[hidden] { display: none; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.modal-head h3 { margin: 0 !important; }
+.modal-head .x, .ir-pop.modal .x { position: static; font-size: 26px; line-height: 1; padding: 0 4px; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.modal-body { overflow: auto; padding: 10px 14px 14px; -webkit-overflow-scrolling: touch; }
+.pop .pop-x { position: absolute; top: 4px; right: 8px; }
+.pop.modal { position: fixed; z-index: 71; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(340px, 90vw); max-height: 80vh; overflow: auto; padding-top: 0; }
+.pop.modal .pop-x { position: sticky; top: 0; display: flex; justify-content: flex-end; background: var(--panel); margin: 0 -12px 4px; padding: 6px 10px 0; }
+.pop.modal .x { position: static; font-size: 26px; }
+@media (max-width: 720px) {
+  .team-head .ir-pop.modal { left: 50%; right: auto; top: 8vh; width: 94vw; max-height: 78vh; }
+}
+.pop .pop-x .x { position: static; }
