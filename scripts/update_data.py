@@ -426,6 +426,53 @@ def fetch_odds(slug: str, season: int) -> dict:
     return {"updated": d.get("lastUpdated"), "teams": out}
 
 
+TEAMSTATS_URL = "https://site.web.api.espn.com/apis/common/v3/sports/football/{}/statistics/byteam?region=us&lang=en&contentorigin=espn&limit=300{}"
+
+
+def fetch_teamstats(slug: str) -> dict:
+    """Estatísticas do time inteiro (ataque = próprias, defesa = dos adversários), para os rankings de ataque e defesa."""
+    try:
+        d = get_json(TEAMSTATS_URL.format(slug, "&groups=80" if slug != "nfl" else ""))
+    except RuntimeError:
+        return {}
+    names = {c["name"]: c.get("names", []) for c in d.get("categories", [])}
+    out = {}
+    for t in d.get("teams", []):
+        own, opp = {}, {}
+        for c in t.get("categories", []):
+            side = opp if (c.get("displayName") or "").startswith("Opponent") else own
+            for k, v in zip(names.get(c["name"], []), c.get("values", [])):
+                key = f"{c['name']}.{k}"
+                if v is not None and key not in side:
+                    side[key] = v
+        def pick(x):
+            g = x.get("general.gamesPlayed") or 0
+            plays = (x.get("passing.passingAttempts") or 0) + (x.get("passing.sacks") or 0) + (x.get("rushing.rushingAttempts") or 0)
+            tot = x.get("passing.netTotalYards") or x.get("passing.totalYards") or 0
+            r = {
+                "g": g,
+                "ppg": x.get("passing.totalPointsPerGame"),
+                "ypg": x.get("passing.netYardsPerGame") or x.get("passing.yardsPerGame"),
+                "pypg": x.get("passing.netPassingYardsPerGame"),
+                "rypg": x.get("rushing.rushingYardsPerGame"),
+                "ypp": tot / plays if plays else None,
+                "td": (x.get("passing.passingTouchdowns") or 0) + (x.get("rushing.rushingTouchdowns") or 0),
+                "third": x.get("miscellaneous.thirdDownConvPct"),
+                "int": x.get("passing.interceptions"),
+                "sacks": x.get("passing.sacks"),
+                "fl": x.get("general.fumblesLost"),
+                "fd": x.get("miscellaneous.firstDowns"),
+            }
+            if r["pypg"] is None and r["ypg"] is not None and r["rypg"] is not None:
+                r["pypg"] = r["ypg"] - r["rypg"]
+            if x.get("passing.interceptions") is not None:
+                r["to"] = (x.get("passing.interceptions") or 0) + (x.get("general.fumblesLost") or 0)
+            return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items() if v is not None}
+        out[str(t["team"]["id"])] = {"off": pick(own), "def": pick(opp),
+                                     "take": own.get("miscellaneous.totalTakeaways"), "give": own.get("miscellaneous.totalGiveaways")}
+    return out
+
+
 def build_nfl() -> dict:
     st = get_json(f"{STANDINGS}/nfl/standings?level=3")
     season = st.get("seasons", [{}])[0].get("year") if st.get("seasons") else None
@@ -538,6 +585,7 @@ def main() -> int:
     nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
     nfl["updated"] = now
     nfl["odds"] = fetch_odds("nfl", nfl["season"])
+    nfl["teamStats"] = fetch_teamstats("nfl")
     write("nfl.json", nfl)
     print(f"NFL: {len(nfl_ids)} times")
 
@@ -550,6 +598,7 @@ def main() -> int:
     cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
     cfb["updated"] = now
     cfb["odds"] = fetch_odds("college-football", cfb["season"])
+    cfb["teamStats"] = fetch_teamstats("college-football")
     write("cfb.json", cfb)
     print(f"College: {len(cfb_ids)} times")
 

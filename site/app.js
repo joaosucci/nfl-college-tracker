@@ -1123,6 +1123,7 @@ async function renderStats() {
     .join("");
   app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular. Clique no jogador para ver a página dele.</p>
     <div class="stats-top">
+      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a></div>
       <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
       <span class="spacer"></span>
       <button class="btn small" id="open-all">Abrir todas</button>
@@ -1130,7 +1131,7 @@ async function renderStats() {
       <button class="btn small" id="more">${state.statsAll ? "Top 10" : "Top 25"}</button>
     </div>
     <div class="stats-layout"><nav class="side-menu">${menu}</nav><div id="boards"><p class="muted">Carregando…</p></div></div>`;
-  app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.statsLg = b.dataset.l; renderStats(); }));
+  app.querySelectorAll(".seg button[data-l]").forEach((b) => b.addEventListener("click", () => { state.statsLg = b.dataset.l; renderStats(); }));
   document.getElementById("more").addEventListener("click", () => { state.statsAll = !state.statsAll; renderStats(); });
   const setAll = (open) => {
     app.querySelectorAll("details.board, details.bgroup").forEach((d) => (d.open = open));
@@ -1637,6 +1638,46 @@ results.addEventListener("click", () => { results.hidden = true; search.value = 
 document.addEventListener("click", (e) => { if (!results.contains(e.target) && e.target !== search) results.hidden = true; });
 
 
+
+// ------------------------------------------------------------------ Ranking de ataques e defesas (time inteiro)
+const TEAM_COLS = {
+  off: [["ppg", "Pontos/jogo", 1], ["ypg", "Jardas/jogo", 1], ["pypg", "Passing yds/jogo", 1], ["rypg", "Rushing yds/jogo", 1], ["ypp", "Yards/play", 1], ["td", "TDs", 1], ["third", "3rd down %", 1], ["to", "Turnovers", -1]],
+  def: [["ppg", "Pontos sofridos/jogo", -1], ["ypg", "Jardas/jogo", -1], ["pypg", "Passing yds/jogo", -1], ["rypg", "Rushing yds/jogo", -1], ["ypp", "Yards/play", -1], ["sacks", "Sacks", 1], ["to", "Takeaways", 1], ["third", "3rd down %", -1]],
+};
+function renderTeamRank(lg) {
+  const ts = state[lg].teamStats || {};
+  const tm = teamMap(lg);
+  const side = state.trSide || "off";
+  const cols = TEAM_COLS[side];
+  const sortK = state.trSort?.[side] || "ppg";
+  const dir = (cols.find((c) => c[0] === sortK) || cols[0])[2];
+  const rows = Object.entries(ts).filter(([id]) => tm[id]).map(([id, v]) => ({ t: tm[id], x: v[side] || {} }))
+    .filter((r) => r.x[sortK] != null).sort((a, b) => dir * (b.x[sortK] - a.x[sortK]));
+  // ranking de cada coluna, para mostrar a posição pequena ao lado do número
+  const ranks = {};
+  cols.forEach(([k, , d]) => { [...rows].sort((a, b) => d * (b.x[k] - a.x[k])).forEach((r, i) => ((ranks[k] = ranks[k] || {})[r.t.id] = i + 1)); });
+  const all = state.trAll || lg === "nfl";
+  const shown = all ? rows : rows.slice(0, 25);
+  const fmt = (k, v) => (v == null ? "—" : k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
+  const n = rows.length;
+  const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
+  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Ranking dos times pelo conjunto da temporada: ${side === "off" ? "ataque, com os números do próprio time" : "defesa, com o que os adversários conseguiram contra ela"}. Clique no título de uma coluna para ordenar por ela.</p>
+    <div class="stats-top">
+      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a></div>
+      <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
+      <div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>
+    </div>
+    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank"><thead><tr><th>#</th><th class="l">Time</th>${cols.map(([k, label]) => `<th class="sortable ${k === sortK ? "on" : ""}" data-k="${k}">${label}${k === sortK ? " ▾" : ""}</th>`).join("")}</tr></thead><tbody>
+      ${shown.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${teamLink(lg, r.t)}</td>${cols.map(([k]) => `<td class="${k === sortK ? "sorted" : ""}">${fmt(k, r.x[k])} <span class="rk ${rkCls(ranks[k][r.t.id])}">${ranks[k][r.t.id] ?? ""}º</span></td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>
+    ${!all ? `<button class="btn small" id="tr-all">Mostrar os ${rows.length} times</button>` : ""}
+    <p class="legend">O número pequeno é a posição do time naquela estatística (verde = top 10%, vermelho = últimos 10%). Turnovers no ataque = interceptions + fumbles perdidos; takeaways na defesa = interceptions + fumbles recuperados${lg === "cfb" ? " (no college a ESPN só informa as interceptions)" : ""}. Fonte: ESPN.</p>`
+    : '<p class="muted">As estatísticas dos times ainda não foram baixadas. Elas chegam na próxima atualização da rotina.</p>'}`;
+  app.querySelectorAll("#tr-side button").forEach((b) => b.addEventListener("click", () => { state.trSide = b.dataset.s; renderTeamRank(lg); }));
+  app.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => { state.trSort = { ...state.trSort, [side]: th.dataset.k }; renderTeamRank(lg); }));
+  document.getElementById("tr-all")?.addEventListener("click", () => { state.trAll = true; renderTeamRank(lg); });
+}
+
 // ------------------------------------------------------------------ Report da rodada
 // data/report.json é montado pela rotina (scripts/report.py): destaques escolhidos por pontuação,
 // resumos dos jogos e notícias da ESPN separadas em destaques, lesões e outras.
@@ -1764,8 +1805,11 @@ function route(keepScroll = false) {
     else if (a === "favoritos") renderFavorites();
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
-      state.statsJump = c || null;
-      renderStats();
+      if (c === "times") renderTeamRank(state.statsLg);
+      else {
+        state.statsJump = c || null;
+        renderStats();
+      }
     }
     else if (tab === "nfl-playoffs") renderNFLPlayoffs();
     else if (tab === "cfb-playoffs") renderCFBPlayoffs();

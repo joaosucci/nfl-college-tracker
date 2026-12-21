@@ -413,3 +413,12 @@ table.odds-tbl tr.out { opacity: .5; }
 table.odds-tbl .nowrap { white-space: nowrap; }
 .odds-line { font-size: 14px; color: var(--muted); margin-top: 6px; }
 .odds-line b { color: var(--text); }
+
+/* ---------- Ranking de times ---------- */
+.stats-top .seg { margin-right: 8px; }
+table.team-rank th.sortable { cursor: pointer; }
+table.team-rank th.sortable:hover, table.team-rank th.on { color: var(--text); }
+table.team-rank td.sorted { font-weight: 700; }
+table.team-rank .rk { font-size: 11px; color: var(--muted); font-weight: 400; }
+table.team-rank .rk.top { color: #2e7d32; font-weight: 700; }
+table.team-rank .rk.bot { color: var(--accent); }
