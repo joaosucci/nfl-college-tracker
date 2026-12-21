@@ -1,0 +1,31 @@
+# NFL & College Tracker
+
+Site para acompanhar a NFL e o college football (FBS): classificação por divisão e conferência,
+chaveamento dos playoffs, rankings (CFP, AP, Coaches) e uma página por time com os principais
+jogadores do ataque e o destaque da defesa.
+
+## Como funciona
+
+- `scripts/update_data.py` baixa os dados da API pública da ESPN e grava `site/data/*.json`.
+  Só usa a biblioteca padrão do Python.
+- `site/` é um site estático (HTML, CSS e JavaScript puro) que lê esses JSON.
+- `.github/workflows/update.yml` roda todo dia às 7h (Brasília). Se algum jogo terminou nas
+  últimas 36 horas, atualiza os dados, salva no repositório e publica no GitHub Pages.
+  Em dias sem jogo não faz nada.
+
+## Rodar localmente
+
+```bash
+python3 scripts/update_data.py --force
+cd site && python3 -m http.server 8000
+# abra http://localhost:8000
+```
+
+## Atualizar na hora
+
+Em **Actions → Atualizar dados e publicar → Run workflow**.
+
+## Observação
+
+A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
+[CollegeFootballData.com](https://collegefootballdata.com) é a alternativa para o college.

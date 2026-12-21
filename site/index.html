@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NFL &amp; College Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/nfl">🏈 <span>NFL &amp; College</span></a>
+    <nav class="tabs">
+      <a href="#/nfl" data-tab="nfl">NFL</a>
+      <a href="#/nfl/playoffs" data-tab="nfl-playoffs">Playoffs NFL</a>
+      <a href="#/cfb" data-tab="cfb">College</a>
+      <a href="#/cfb/playoffs" data-tab="cfb-playoffs">Playoff College</a>
+    </nav>
+    <input id="search" type="search" placeholder="Buscar time…" autocomplete="off">
+    <div id="search-results" class="search-results" hidden></div>
+  </header>
+  <main id="app"><p class="muted">Carregando…</p></main>
+  <footer class="foot">
+    <span id="updated"></span>
+    <span>Dados: API pública da ESPN</span>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
