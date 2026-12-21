@@ -392,8 +392,10 @@ function gameCard(lg, g) {
   const isFav = g.teams.some((t) => favs.has(lg, t.id));
   const row = (t) => {
     const cls = g.completed ? (t.winner ? "win" : "lose") : "";
-    const inner = `${img(t.logo)}<span>${esc(t.name || t.abbr || "A definir")}${favs.has(lg, t.id) ? " ★" : ""}</span><span class="score">${showScore ? esc(t.score) : ""}</span>`;
-    return t.id && t.id !== "undefined" ? `<a class="slot ${cls}" href="#/time/${lg}/${esc(t.id)}">${inner}</a>` : `<div class="slot tbd">${inner}</div>`;
+    const ok = t.id && t.id !== "undefined";
+    const name = `${img(t.logo)}<span>${esc(t.name || t.abbr || "A definir")}${favs.has(lg, t.id) ? " ★" : ""}</span>`;
+    // só o escudo e o nome levam ao time; o resto do card abre a página do jogo
+    return `<div class="slot ${ok ? cls : "tbd"}">${ok ? `<a class="slot-team" href="#/time/${lg}/${esc(t.id)}">${name}</a>` : name}<span class="score">${showScore ? esc(t.score) : ""}</span></div>`;
   };
   const live = g.state === "in" ? '<span class="live">AO VIVO</span> ' : "";
   const when = g.state === "pre" ? new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : g.status;
@@ -401,8 +403,9 @@ function gameCard(lg, g) {
   const note = g.note
     ? lg === "cfb" ? `<a href="#/bowl/${esc(g.id)}" title="Ver detalhes">${esc(g.note)} ›</a>` : esc(g.note)
     : "";
-  return `<div class="match${isFav ? " fav" : ""}${g.state === "in" ? " is-live" : ""}"><div class="note">${tag}${note}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
-    <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Drives e box score" : "Ver jogo"} ›</a>` : ""}</div></div>`;
+  const canOpen = g.teams.every((t) => t.id && t.id !== "undefined");
+  return `<div class="match${isFav ? " fav" : ""}${g.state === "in" ? " is-live" : ""}${canOpen ? " clickable" : ""}" ${canOpen ? `data-href="${gameHref(lg, g.id)}" title="${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Ver estatísticas do jogo" : "Ver a prévia"}"` : ""}><div class="note">${tag}${note}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Estatísticas do jogo" : "Prévia"} ›</a>` : ""}</div></div>`;
 }
 function recentCfb() {
   const now = Date.now();
@@ -496,19 +499,28 @@ function teamColor(lg, t) {
 function winProbSVG(d, home, away, lg) {
   const wp = d.winprobability || [];
   if (wp.length < 2) return "";
-  const period = {};
-  (d.drives?.previous || []).concat(d.drives?.current ? [d.drives.current] : []).forEach((dr) => (dr.plays || []).forEach((p) => (period[p.id] = p.period?.number)));
-  const W = 1000, H = 220, n = wp.length - 1;
-  const X = (i) => (i / n) * W, Y = (p) => H - p * H;
-  const pts = wp.map((w, i) => `${X(i).toFixed(1)},${Y(w.homeWinPercentage).toFixed(1)}`);
+  // tempo de jogo de cada jogada: o eixo já tem o tamanho dos 4 quartos e a linha avança conforme o jogo passa
+  const when = {};
+  (d.drives?.previous || []).concat(d.drives?.current ? [d.drives.current] : []).forEach((dr) => (dr.plays || []).forEach((p) => {
+    const q = p.period?.number || 1;
+    let left = p.clock?.value;
+    if (left == null && p.clock?.displayValue) { const [m, s2] = p.clock.displayValue.split(":").map(Number); left = m * 60 + (s2 || 0); }
+    when[p.id] = (q - 1) * 900 + (900 - Math.min(900, left ?? 900));
+  }));
+  let lastT = 0;
+  const pts0 = wp.map((w) => { const t = when[w.playId]; if (t != null) lastT = Math.max(lastT, t); return { t: t ?? lastT, p: w.homeWinPercentage }; });
+  const nQ = Math.max(4, Math.ceil((lastT + 1) / 900));
+  const total = nQ * 900;
+  const W = 1000, H = 220;
+  const X = (t) => (t / total) * W, Y = (p) => H - p * H;
+  const pts = pts0.map((x) => `${X(x.t).toFixed(1)},${Y(x.p).toFixed(1)}`);
   const line = `M${pts.join("L")}`;
-  const area = `${line}L${W},${H / 2}L0,${H / 2}Z`;
-  const qMarks = [];
-  let last = 1;
-  wp.forEach((w, i) => { const q = period[w.playId]; if (q && q > last) { qMarks.push([i, q]); last = q; } });
+  const endX = X(pts0[pts0.length - 1].t).toFixed(1);
+  const area = `${line}L${endX},${H / 2}L0,${H / 2}Z`;
   const hc = teamColor(lg, home.team), ac = teamColor(lg, away.team);
   const lastWp = wp[wp.length - 1].homeWinPercentage;
   const lead = lastWp >= 0.5 ? [home, lastWp] : [away, 1 - lastWp];
+  const qs = Array.from({ length: nQ }, (_, i) => i);
   return `<details class="sec" open><summary><h2>Chance de vitória</h2></summary>
     <p class="muted small">Linha acima do meio = vantagem do ${esc(home.team.shortDisplayName || home.team.abbreviation)}; abaixo = ${esc(away.team.shortDisplayName || away.team.abbreviation)}. Agora: <b>${esc(lead[0].team.abbreviation)} ${Math.round(lead[1] * 100)}%</b>.</p>
     <div class="wp-wrap"><div class="wp-lab top">${esc(home.team.abbreviation)} 100%</div><div class="wp-lab bot">${esc(away.team.abbreviation)} 100%</div>
@@ -516,8 +528,9 @@ function winProbSVG(d, home, away, lg) {
       <defs><clipPath id="wp-top"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="wp-bot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
       <path d="${area}" fill="${hc}" opacity=".35" clip-path="url(#wp-top)"/><path d="${area}" fill="${ac}" opacity=".35" clip-path="url(#wp-bot)"/>
       <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/>
-      ${qMarks.map(([i, q]) => `<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${H}" class="q"/><text x="${X(i) + 4}" y="14" class="qt">${qLabel(q)}</text>`).join("")}
+      ${qs.map((i) => `${i ? `<line x1="${X(i * 900)}" x2="${X(i * 900)}" y1="0" y2="${H}" class="q"/>` : ""}<text x="${X(i * 900) + 6}" y="14" class="qt">${qLabel(i + 1)}</text>`).join("")}
       <path d="${line}" fill="none" class="ln" vector-effect="non-scaling-stroke"/>
+      ${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<circle cx="${endX}" cy="${Y(lastWp).toFixed(1)}" r="5" class="now"/>` : ""}
     </svg></div></details>`;
 }
 function driveField(dr, isAway, color) {
@@ -2298,6 +2311,13 @@ function teamOddsLine(lg, id) {
   if (!f.length) return "";
   return `<div class="odds-line"><a href="#/${lg}/playoffs">Chances (ESPN FPI)</a>: ${f.join(" · ")}</div>`;
 }
+
+// clique no card do jogo (fora do escudo/nome do time e de outros links) abre a página do jogo
+app.addEventListener("click", (e) => {
+  const card = e.target.closest(".match.clickable");
+  if (!card || e.target.closest("a, button, input, select")) return;
+  location.hash = card.dataset.href;
+});
 
 // ------------------------------------------------------------------ rotas
 function route(keepScroll = false) {
