@@ -1,0 +1,17 @@
+{
+  "name": "Sport Stats · NFL e College",
+  "short_name": "Sport Stats",
+  "description": "Jogos ao vivo, classificação, playoffs e estatísticas da NFL e do college football.",
+  "lang": "pt-BR",
+  "start_url": "./#/jogos",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d1d1b",
+  "theme_color": "#1d1d1b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

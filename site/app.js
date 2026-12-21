@@ -2798,6 +2798,9 @@ function route(keepScroll = false, force = false) {
   }
 }
 
+// app instalável no celular (PWA)
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
 (async function init() {
   try {
     [state.nfl, state.cfb] = await Promise.all([load("nfl"), load("cfb")]);
