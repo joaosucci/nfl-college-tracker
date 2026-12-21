@@ -291,6 +291,8 @@ function renderNFLPlayoffs() {
   const sb = matchHTML("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games, "Super Bowl");
   app.innerHTML = `<h1>Playoffs da NFL ${esc(d.season)}</h1>
     <p class="lede">${started ? "Chaveamento com os resultados dos jogos." : "Projeção: se a temporada acabasse hoje, este seria o chaveamento pelos seeds atuais."}</p>
+    ${started ? "" : nflPictureHTML()}
+    <h2>Chaveamento</h2>
     ${confs.map(confBracket).join("")}
     <h2>Super Bowl</h2><div style="max-width:320px">${sb}</div>
     <p class="legend">Na NFL o chaveamento é refeito a cada rodada: o seed 1 enfrenta sempre o pior seed que sobrar.</p>
@@ -1922,6 +1924,44 @@ function renderPower(lg) {
       <p class="legend">Nota = soma ponderada de quantos desvios-padrão o time está acima ou abaixo da média da liga em cada item. "Adversários já enfrentados" e "Tabela que falta" mostram a posição na força de calendário da ESPN (1º = a mais difícil). A última coluna compara com o ranking do ESPN FPI (▲ = o FPI coloca o time mais alto do que a nossa nota, ▼ = mais baixo).</p>`
     : '<p class="muted">As estatísticas dos times ainda não foram baixadas.</p>'}`;
   document.getElementById("pw-all")?.addEventListener("click", () => { state.pwAll = true; renderPower(lg); });
+}
+
+// ------------------------------------------------------------------ Playoff picture (NFL)
+const CLINCH = { "*": "Garantiu o seed 1 e a folga", z: "Garantiu a divisão", y: "Garantiu wild card", x: "Garantiu vaga", e: "Eliminado" };
+function nflPictureHTML() {
+  const d = state.nfl;
+  const odds = d.odds?.teams || {};
+  const pct = (id, k) => odds[id]?.[k];
+  const chip = (t) => (t.clincher && CLINCH[t.clincher] ? `<span class="clinch ${t.clincher === "e" ? "out" : ""}">${CLINCH[t.clincher]}</span>` : "");
+  const row = (lg, t, seed, note) => `<tr><td>${seed ?? ""}</td><td class="l">${teamLink("nfl", t)} ${chip(t)}</td><td>${esc(t.record)}</td><td class="muted small">${esc(note || "")}</td>${pctCell(pct(t.id, "playoffs"))}${pctCell(pct(t.id, "div"))}<td>${odds[t.id]?.sosLeft != null ? `${odds[t.id].sosLeft}º` : "—"}</td></tr>`;
+  const conf = (c) => {
+    const all = c.divisions.flatMap((dv) => dv.teams.map((t) => ({ ...t, dname: dv.name })));
+    const byId = Object.fromEntries(all.map((t) => [t.id, t]));
+    const seeds = (c.seeds || []).map((s) => byId[s.id] || s).filter(Boolean);
+    const seedIds = new Set(seeds.map((t) => t.id));
+    const rest = all.filter((t) => !seedIds.has(t.id));
+    const hunt = rest.filter((t) => t.clincher !== "e" && (pct(t.id, "playoffs") ?? 1) > 0).sort((a, b) => (pct(b.id, "playoffs") || 0) - (pct(a.id, "playoffs") || 0));
+    const out = rest.filter((t) => !hunt.includes(t));
+    const head = `<thead><tr><th>Seed</th><th class="l">Time</th><th>Campanha</th><th></th><th>Playoffs</th><th>Divisão</th><th>Tabela que falta</th></tr></thead>`;
+    return `<h3>${esc(c.name)}</h3><div class="scroll"><table class="odds-tbl picture">${head}<tbody>
+      <tr class="grp"><td colspan="7">Líderes de divisão (seeds 1 a 4)</td></tr>
+      ${seeds.slice(0, 4).map((t, i) => row("nfl", t, i + 1, t.dname)).join("")}
+      <tr class="grp"><td colspan="7">Wild cards (seeds 5 a 7)</td></tr>
+      ${seeds.slice(4, 7).map((t, i) => row("nfl", t, i + 5, "")).join("")}
+      ${hunt.length ? `<tr class="grp"><td colspan="7">Na briga</td></tr>${hunt.map((t) => row("nfl", t, "", "")).join("")}` : ""}
+      </tbody></table></div>
+      ${out.length ? `<p class="muted small">Fora: ${out.map((t) => esc(t.short || t.abbr)).join(", ")}.</p>` : ""}`;
+  };
+  // jogos da semana que mais mexem na briga: quanto mais incerta a vaga dos dois times, mais importante
+  const games = (d.games || []).filter((g) => !g.completed).map((g) => {
+    const stake = g.teams.reduce((a, t) => { const p = (pct(t.id, "playoffs") ?? 0) / 100; return a + p * (1 - p); }, 0);
+    return { g, stake };
+  }).filter((x) => x.stake > 0.05).sort((a, b) => b.stake - a.stake).slice(0, 6);
+  const tm = teamMap("nfl");
+  const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="grid three">${games.map(({ g }) => `<a class="card pic-game" href="${gameHref("nfl", g.id)}">${g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1)).map((t) => `<div>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.short || t.abbr)}</b> <span class="muted small">${esc(tm[t.id]?.record || "")} · playoffs ${pctTxt(pct(t.id, "playoffs"))}</span></div>`).join("")}<div class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</div></a>`).join("")}</div>` : "";
+  return `<details class="sec" open><summary><h2>Playoff picture</h2></summary>
+    <p class="muted small">Quem está dentro hoje, quem ainda briga e o que já foi garantido. Chances pela simulação do ESPN FPI; "Tabela que falta" é a posição na dificuldade dos jogos restantes (1º = a mais difícil).</p>
+    ${gamesHTML}${d.conferences.map(conf).join("")}</details>`;
 }
 
 // ------------------------------------------------------------------ Report da rodada

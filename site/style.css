@@ -484,3 +484,8 @@ table.duel th { font-size: 12px; color: var(--muted); padding: 4px; }
 .pw-bar { position: relative; width: 120px; height: 8px; background: var(--line); border-radius: 4px; display: inline-block; vertical-align: middle; margin-right: 6px; }
 .pw-bar span { position: absolute; top: 0; height: 100%; border-radius: 4px; }
 .pw-bar span.pos { background: #2e7d32; } .pw-bar span.neg { background: var(--accent); }
+table.picture tr.grp td { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; padding-top: 12px; background: none; }
+.clinch { font-size: 11px; font-weight: 700; color: #2e7d32; margin-left: 4px; }
+.clinch.out { color: var(--accent); }
+.pic-game { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; }
+.pic-game + h3, .grid + h3 { margin-top: 18px; }
