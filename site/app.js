@@ -648,8 +648,15 @@ async function renderGame(lg, id) {
     ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
     ${drivesHTML(d, lg, home, away)}
     ${status.state === "pre" ? "" : boxScoreHTML(d, lg)}
+    ${lineupsHTML(lg, away, home)}
     <p class="legend">Fonte: ESPN.</p></div>`;
   if (!first) window.scrollTo(0, y);
+  state.openLineups = state.openLineups || new Set();
+  app.querySelectorAll("details.lineup").forEach((x) => {
+    const load = () => { if (!x.dataset.loaded) { x.dataset.loaded = "1"; fillLineup(lg, x.dataset.tid, x.querySelector(".lineup-body"), here); } };
+    if (state.openLineups.has(x.dataset.tid)) { x.open = true; load(); }
+    x.addEventListener("toggle", () => { if (x.open) { state.openLineups.add(x.dataset.tid); load(); } else state.openLineups.delete(x.dataset.tid); });
+  });
   app.querySelectorAll("details.drive").forEach((x) => x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
   if (status.state === "pre") loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
   clearTimeout(state.gameTimer);
@@ -1239,6 +1246,40 @@ async function renderTeam(lg, id) {
     box.querySelector("#def-tpl").addEventListener("change", (e) => { state.defTpl = e.target.value; drawRoster(); });
   }
   drawRoster();
+}
+
+// ------------------------------------------------------------------ Formação dos dois times na página do jogo
+async function fillLineup(lg, tid, el, here) {
+  try {
+    const players = await loadPlayers(lg).catch(() => []);
+    const statsById = Object.fromEntries(players.filter((p) => p.t === tid).map((p) => [String(p.id), p]));
+    const [roster, depth] = await Promise.all([fetchRoster(lg, tid), lg === "nfl" ? fetchDepth(lg, tid) : Promise.resolve(null)]);
+    if (location.hash !== here || !el.isConnected) return;
+    const people = {};
+    (roster.athletes || []).forEach((g) => g.items.forEach((a) => (people[String(a.id)] = a)));
+    (depth?.depthchart || []).forEach((c) => Object.values(c.positions).forEach((p) => p.athletes.forEach((a) => {
+      if (!people[String(a.id)]) people[String(a.id)] = { id: a.id, displayName: a.displayName, jersey: a.jersey, position: p.position };
+    })));
+    const info = (aid) => {
+      const a = people[String(aid)] || {};
+      const st = statsById[String(aid)];
+      const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
+      return { name: a.displayName || st?.n || "", jersey: a.jersey, pos: a.position?.abbreviation || st?.p, age: a.age, height: a.displayHeight, weight: a.displayWeight, exp, stats: st };
+    };
+    const base = formationFromDepth(depth) || formationFromRoster(roster, statsById);
+    const f = applyTemplates(base, buildPools(depth, roster, statsById, base), "", "");
+    const t2 = formationText(f);
+    el.innerHTML = `<div class="formation-head"><div class="card"><h3>Ataque · ${esc(base.offName || "")}</h3>${t2.offTxt}</div><div class="card"><h3>Defesa · ${esc(base.defName || "")}</h3>${t2.defTxt}</div></div>${fieldHTML(lg, f, info)}`;
+    bindField(lg, el, info);
+  } catch (e) {
+    el.innerHTML = '<p class="muted">Não consegui carregar a formação deste time agora.</p>';
+  }
+}
+function lineupsHTML(lg, away, home) {
+  const blk = (c) => `<details class="bgroup lineup" data-tid="${esc(c.team.id)}"><summary><h3>${img(c.team.logo || c.team.logos?.[0]?.href, "", "dlogo")} ${esc(c.team.displayName || c.team.abbreviation)}</h3></summary><div class="lineup-body"><p class="muted small">Carregando…</p></div></details>`;
+  return `<details class="sec" open><summary><h2>Formações</h2></summary>
+    <p class="muted small">${lg === "nfl" ? "Formação base e titulares pelo depth chart de cada time (não é a escalação oficial do dia, que sai pouco antes do jogo)." : "No college a ESPN não publica depth chart: titulares estimados pela produção na temporada, numa formação padrão."} Clique no time para abrir o campo.</p>
+    ${blk(away)}${blk(home)}</details>`;
 }
 
 // ------------------------------------------------------------------ Injury report
