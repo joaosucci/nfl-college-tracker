@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sport Stats · NFL &amp; College</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="manifest" href="manifest.webmanifest">
@@ -57,5 +57,13 @@
   </footer>
   <script src="rules.js?v=__V__"></script>
   <script src="app.js?v=__V__"></script>
+
+  <nav class="bottom-bar" id="bottom-bar" aria-label="Menu principal">
+    <a href="#/nfl" data-b="nfl"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/></svg><span>NFL</span></a>
+    <a href="#/cfb" data-b="cfb"><svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg><span>College</span></a>
+    <a href="#/jogos" data-b="jogos" class="main"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 5v14M6 10h2M6 14h2M16 10h2M16 14h2"/></svg><span>Jogos</span></a>
+    <a href="#/estatisticas" data-b="estatisticas"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Estatísticas</span></a>
+    <button type="button" data-b="busca" id="search-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Buscar</span></button>
+  </nav>
 </body>
 </html>

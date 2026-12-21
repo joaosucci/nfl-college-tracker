@@ -78,6 +78,12 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("–", "-"))
 
 
+# correções manuais quando a ESPN/Wikipedia estão desatualizadas
+OVERRIDES = {
+    ("nfl", "2"): {"name": "Highmark Stadium", "city": "Orchard Park, NY", "grass": True, "indoor": False, "capacity": 62000},  # estádio novo de 2026
+}
+
+
 def main():
     force = "--force" in sys.argv
     old = {}
@@ -121,6 +127,7 @@ def main():
                         cap = c
                         break
             entry["capacity"] = cap
+            entry.update(OVERRIDES.get((lg, t["id"]), {}))
             result[lg][t["id"]] = entry
         found = sum(1 for e in result[lg].values() if e["capacity"])
         print(f"{lg}: {len(result[lg])} times, {found} com capacidade")

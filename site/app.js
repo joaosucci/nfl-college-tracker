@@ -350,7 +350,7 @@ function cfbGuideHTML() {
       <li><b>Group of 6</b> (American, Mountain West, Pac-12, Sun Belt, MAC e Conference USA): as demais. Às vezes chamadas de "mid-majors". A Pac-12 era Power, mas perdeu quase todos os times em 2024 e foi remontada com escolas menores.</li>
       <li><b>Independentes</b>: times sem conferência no futebol. O mais importante é <b>Notre Dame</b>, que tem regra especial no playoff.</li>
     </ul>
-    <table class="tbl guide-tbl"><thead><tr><th>Conferência</th><th>Grupo</th><th class="num">Times</th></tr></thead><tbody>${confRows}</tbody></table>`)}
+    <div class="scroll"><table class="tbl guide-tbl"><thead><tr><th>Conferência</th><th>Grupo</th><th class="num">Times</th></tr></thead><tbody>${confRows}</tbody></table></div>`)}
   ${sec("4. Como funciona a classificação", `
     <p>A classificação de cada conferência é feita pelo <b>recorde dentro da conferência</b>, e não pelo recorde geral. Um time 10-2 que perdeu 2 jogos da conferência pode ficar atrás de um 9-3 que só perdeu fora dela.</p>
     <p>No começo de dezembro tem o <b>jogo do título da conferência</b> (<i>conference championship game</i>). Na maioria das conferências ele junta os 2 melhores da tabela. A Sun Belt ainda é dividida em Leste e Oeste, e a final é entre os campeões de cada lado. Cada conferência tem os próprios critérios de desempate (confronto direto, recorde contra adversários em comum, ranking, etc.).</p>
@@ -368,13 +368,13 @@ function cfbGuideHTML() {
       <li>As outras vagas (7, ou 6 se Notre Dame entrar) vão para os mais bem colocados no ranking final, de qualquer conferência. Um time que perdeu a final da conferência ainda pode entrar.</li>
       <li>Os seeds seguem o ranking final do comitê. Os <b>seeds 1 a 4 folgam</b> na 1ª rodada, sejam campeões de conferência ou não. Um classificado automático que estiver fora do top 12 entra como seed mais baixo. A chave não é rearrumada depois.</li>
     </ul>
-    <table class="tbl guide-tbl"><thead><tr><th>Fase</th><th>Como é</th><th>Quando</th></tr></thead><tbody>
+    <div class="scroll"><table class="tbl guide-tbl"><thead><tr><th>Fase</th><th>Como é</th><th>Quando</th></tr></thead><tbody>
       <tr><td>Selection Day</td><td>Sai o ranking final e a chave</td><td>domingo depois das finais de conferência (6/12/2026)</td></tr>
       <tr><td>1ª rodada</td><td>5×12, 6×11, 7×10, 8×9 no estádio do seed mais alto</td><td>18 e 19/12/2026</td></tr>
       <tr><td>Quartas</td><td>Fiesta, Cotton, Peach e Rose Bowl; os seeds 1-4 entram aqui</td><td>30/12/2026 e 1/1/2027</td></tr>
       <tr><td>Semifinais</td><td>Orange Bowl e Sugar Bowl</td><td>14 e 15/1/2027</td></tr>
       <tr><td>Final</td><td>CFP National Championship, Allegiant Stadium (Las Vegas)</td><td>25/1/2027</td></tr>
-    </tbody></table>
+    </tbody></table></div>
     <p>Os 6 bowls mais tradicionais (Rose, Sugar, Orange, Cotton, Fiesta e Peach) fazem rodízio entre quartas e semifinais a cada ano. A partir de 2027-28 o playoff passa a ter <b>24 times</b>, com os 8 primeiros folgando na 1ª rodada.</p>
     <p><a href="#/cfb/playoffs">Ver a chave e as chances de cada time no Playoff College ›</a></p>`)}
   ${sec("6. Os bowls", `
@@ -2019,19 +2019,51 @@ function rulesIndex() {
     ...[...ROUTE_TREE.map((r) => r[1]), ...ROUTES_MORE.map((r) => r[0])].map((n) => ({ t: n, s: "Rota", h: "#/regras/rotas", k: "Regras" })),
   ];
 }
+// Busca tolerante a erro de digitação: ignora acento, apóstrofo, ponto e hífen (Ja'Marr = jamarr)
+// e aceita 1 letra errada/faltando/sobrando em palavras de 4+ letras (2 em palavras de 7+).
+const foldK = (x) => fold(x).replace(/['’`.\-]/g, "");
+function editDist(a, b) {
+  const m = a.length, n = b.length;
+  if (Math.abs(m - n) > 2) return 9;
+  let prev2 = null, prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1); // letras trocadas
+      cur.push(v);
+    }
+    prev2 = prev; prev = cur;
+  }
+  return prev[n];
+}
+function searchCost(words, txt) {
+  const full = foldK(txt), toks = full.split(/\s+/);
+  let total = 0;
+  for (const w of words) {
+    if (full.includes(w)) { total += toks.some((t) => t.startsWith(w)) ? 0 : 0.5; continue; }
+    const max = w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0;
+    if (!max) return Infinity;
+    let best = 9;
+    for (const t of toks) for (const L of [w.length - 1, w.length, w.length + 1]) if (L > 0 && t.length >= L - 1) best = Math.min(best, editDist(w, t.slice(0, L)));
+    if (best > max) return Infinity;
+    total += best;
+  }
+  return total;
+}
+// filtra pela busca e põe os acertos exatos na frente (sem perder a ordem original entre empates)
+const searchPick = (list, words, txt, n) => list.map((x, i) => ({ x, i, c: searchCost(words, txt(x)) })).filter((r) => r.c < Infinity).sort((a, b) => a.c - b.c || a.i - b.i).slice(0, n).map((r) => r.x);
 function runSearch() {
-  const q = fold(search.value.trim());
+  const q = foldK(search.value.trim());
   if (q.length < 2) { results.hidden = true; return; }
   const words = q.split(/\s+/);
-  const match = (txt) => { const f = fold(txt); return words.every((w) => f.includes(w)); };
-  const teams = [...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })), ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" }))]
-    .filter((t) => match(`${t.name} ${t.abbr} ${t.short}`)).slice(0, 6);
+  const teams = searchPick([...allTeams("nfl").map((t) => ({ ...t, lg: "nfl" })), ...allTeams("cfb").map((t) => ({ ...t, lg: "cfb" }))], words, (t) => `${t.name} ${t.abbr} ${t.short}`, 6);
   const tm = (lg, id) => allTeams(lg).find((t) => t.id === id);
-  const players = ["nfl", "cfb"].flatMap((lg) => (state.players[lg] || []).filter((p) => match(p.n)).map((p) => ({ ...p, lg })))
-    .sort((a, b) => (b.lg === "nfl") - (a.lg === "nfl") || offScore(b) + defScore(b) - offScore(a) - defScore(a)).slice(0, 8);
-  const stats = BOARD_GROUPS.flatMap((g) => g.items.map((b) => ({ ...b, g: g.g }))).filter((b) => match(`${b.label} ${b.g}`)).slice(0, 5);
-  const stad = ["nfl", "cfb"].flatMap((lg) => Object.entries(state.stadiums?.[lg] || {}).filter(([, v]) => v.name && match(`${v.name} ${v.city}`)).map(([id, v]) => ({ id, v, lg }))).slice(0, 5);
-  const rules = rulesIndex().filter((r) => match(`${r.t} ${r.s}`)).slice(0, 5);
+  const players = searchPick(["nfl", "cfb"].flatMap((lg) => (state.players[lg] || []).map((p) => ({ ...p, lg })))
+    .sort((a, b) => (b.lg === "nfl") - (a.lg === "nfl") || offScore(b) + defScore(b) - offScore(a) - defScore(a)), words, (p) => p.n, 8);
+  const stats = searchPick(BOARD_GROUPS.flatMap((g) => g.items.map((b) => ({ ...b, g: g.g }))), words, (b) => `${b.label} ${b.g}`, 5);
+  const stad = searchPick(["nfl", "cfb"].flatMap((lg) => Object.entries(state.stadiums?.[lg] || {}).filter(([, v]) => v.name).map(([id, v]) => ({ id, v, lg }))), words, (r) => `${r.v.name} ${r.v.city}`, 5);
+  const rules = searchPick(rulesIndex(), words, (r) => `${r.t} ${r.s}`, 5);
   const sec = (title, html) => (html ? `<div class="sr-sec">${title}</div>${html}` : "");
   const html =
     sec("Times", teams.map((t) => `<a href="#/time/${t.lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.name)}</span><span class="muted small sr-r">${LG_NAME[t.lg]}</span></a>`).join("")) +
@@ -2755,6 +2787,9 @@ function route(keepScroll = false, force = false) {
   if (a === "jogo") tab = "jogos";
   if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+  // barra de baixo (celular)
+  const btab = { nfl: "nfl", "nfl-playoffs": "nfl", cfb: "cfb", "cfb-playoffs": "cfb", jogos: "jogos", estatisticas: "estatisticas" }[tab] || "";
+  document.querySelectorAll(".bottom-bar [data-b]").forEach((x) => x.classList.toggle("active", x.dataset.b === btab));
   // bolinha vermelha na aba Jogos quando tem jogo acontecendo
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
   const jt = document.querySelector('.tabs a[data-tab="jogos"]');
@@ -2797,6 +2832,15 @@ function route(keepScroll = false, force = false) {
     app.innerHTML = `<p class="muted">Algo deu errado ao montar esta página.</p>`;
   }
 }
+
+// botão Buscar da barra de baixo: sobe para o topo e abre a busca
+document.getElementById("search-btn")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  window.scrollTo({ top: 0 });
+  const s = document.getElementById("search");
+  s.focus();
+  s.select();
+});
 
 // app instalável no celular (PWA)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
