@@ -301,7 +301,7 @@ const BASICS = [
     ["Onside kick", "Kickoff curto e de propósito, para o time que chutou tentar recuperar a bola. Usado quando está perdendo no fim do jogo. Hoje é raro e difícil de dar certo."],
     ["Challenge e replay", "O técnico pode desafiar uma marcação jogando uma bandeira vermelha (<b>challenge</b>). Os árbitros revisam no vídeo. Algumas jogadas (pontos e turnovers) são revisadas automaticamente."],
     ["Playoffs da NFL", "14 times vão aos playoffs: 7 de cada conferência (AFC e NFC). Os 4 campeões de divisão são os seeds 1 a 4 e os 3 melhores restantes são <b>wild cards</b> (seeds 5 a 7). Só o seed 1 folga na primeira rodada (bye). O campeão de cada conferência vai ao Super Bowl."],
-    ["College Football Playoff", "No college, 12 times vão aos playoffs (CFP), escolhidos por um comitê. Os campeões de conferência mais bem colocados têm vaga garantida e os 4 primeiros folgam na primeira rodada. Os outros times bons jogam os <b>bowls</b>, jogos de fim de temporada com patrocinadores."],
+    ["College Football Playoff", "No college, 12 times vão aos playoffs (CFP), escolhidos por um comitê. Os 5 campeões de conferência mais bem colocados têm vaga garantida e os 4 primeiros do ranking folgam na primeira rodada. Os outros times bons jogam os <b>bowls</b>, jogos de fim de temporada com patrocinadores."],
   ] },
 ];
 const basicsHTML = () => BASICS.map((g, gi) => `<h2>${g.lvl}</h2>${g.items.map(([t, d], i) => `<details class="card guide basic" ${gi === 0 ? "open" : ""}><summary><h3>${t}</h3></summary><p>${d}</p></details>`).join("")}`).join("");
