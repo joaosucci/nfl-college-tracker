@@ -404,12 +404,23 @@ function renderGames() {
   const liveCount = all.filter((x) => x.g.state === "in").length;
   const order = { in: 0, pre: 1, post: 2 };
   const days = {};
+  const dayKey = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
+  const today = dayKey(Date.now());
   all.sort((a, b) => new Date(a.g.date) - new Date(b.g.date)).forEach((x) => {
-    const k = new Date(x.g.date).toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit" });
-    (days[k] = days[k] || []).push(x);
+    const k = dayKey(x.g.date);
+    (days[k] = days[k] || { label: new Date(x.g.date).toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit" }), xs: [] }).xs.push(x);
   });
+  // dias que já passaram ficam recolhidos (a não ser que tenha jogo ao vivo ou que você tenha aberto)
+  const openDays = (state.openDays = state.openDays || new Set());
+  const firstCurrent = Object.keys(days).find((k) => k >= today || days[k].xs.some((x) => x.g.state === "in"));
   const body = Object.entries(days)
-    .map(([d, xs]) => `<h3 class="day">${esc(d)}</h3><div class="grid three">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => gameCard(x.lg, x.g)).join("")}</div>`)
+    .map(([k, { label, xs }]) => {
+      const past = k < today && !xs.some((x) => x.g.state === "in");
+      const open = !past || openDays.has(k);
+      const tag = k === today ? ' <span class="today">hoje</span>' : "";
+      const summary = past ? `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""} encerrado${xs.length > 1 ? "s" : ""}</span>` : `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""}</span>`;
+      return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary><div class="grid three">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => gameCard(x.lg, x.g)).join("")}</div></details>`;
+    })
     .join("");
   app.innerHTML = `<h1>Jogos</h1>
     <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}NFL da semana${state.nfl.week ? ` ${esc(state.nfl.week)}` : ""} e college dos últimos 3 dias e próximos 10. Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Horários de Brasília.</p>
@@ -423,6 +434,17 @@ function renderGames() {
     localStorage.setItem("gamesFilter", JSON.stringify(state.gamesFilter));
     renderGames();
   }));
+  app.querySelectorAll("details.day-block").forEach((d) => d.addEventListener("toggle", () => {
+    if (d.open) openDays.add(d.dataset.day); else openDays.delete(d.dataset.day);
+  }));
+  // ao abrir a aba, vai direto para o dia de hoje (ou o próximo dia com jogo)
+  if (!state.gamesScrolled) {
+    state.gamesScrolled = true;
+    const now = document.getElementById("day-now");
+    if (now && now.previousElementSibling?.tagName === "DETAILS") {
+      requestAnimationFrame(() => window.scrollTo({ top: now.getBoundingClientRect().top + window.scrollY - 110 }));
+    }
+  }
 }
 
 // ------------------------------------------------------------------ Bowls
@@ -1360,7 +1382,7 @@ function route(keepScroll = false) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
   showUpdated();
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
-  window.addEventListener("hashchange", () => { state.editFavs = false; route(); });
+  window.addEventListener("hashchange", () => { state.editFavs = false; state.gamesScrolled = false; route(); });
   route();
   refreshLive().then(() => { showUpdated(); route(true); }).catch(() => {});
   // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos

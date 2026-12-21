@@ -315,3 +315,10 @@ details.board.flash { box-shadow: 0 0 0 3px var(--accent); }
 ol.tree-list { list-style: none; padding: 0; margin: 0; columns: 2; }
 ol.tree-list li { padding: 5px 0; break-inside: avoid; }
 .card.tree .dg { max-width: 420px; margin: 0 auto; }
+details.day-block > summary { list-style: none; cursor: pointer; }
+details.day-block > summary::-webkit-details-marker { display: none; }
+details.day-block > summary h3.day::before { content: "▾ "; color: var(--muted); }
+details.day-block:not([open]) > summary h3.day::before { content: "▸ "; }
+details.day-block:not([open]) > summary h3.day { color: var(--muted); border-bottom-color: var(--line-strong); }
+h3.day .small { text-transform: none; font-family: "Barlow", sans-serif; font-weight: 500; font-size: 13px; }
+h3.day .today { display: inline-block; background: var(--accent); color: #fff; font-size: 12px; padding: 1px 7px; border-radius: 3px; vertical-align: middle; text-transform: uppercase; }
