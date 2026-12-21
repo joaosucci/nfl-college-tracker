@@ -31,7 +31,21 @@ async function load(name) {
   return r.json();
 }
 async function loadPlayers(lg) {
-  if (!state.players[lg]) state.players[lg] = await load(`players-${lg}`);
+  if (!state.players[lg]) {
+    const ps = await load(`players-${lg}`);
+    // a ESPN não manda touchdowns totais nem pontos por jogador: calcula aqui
+    ps.forEach((p) => {
+      if (p.td == null) {
+        const td = (p.rtd || 0) + (p.rectd || 0) + (p.dinttd || 0) + (p.krtd || 0) + (p.prtd || 0);
+        if (td) p.td = td;
+      }
+      if (p.pts == null) {
+        const pts = (p.td || 0) * 6 + (p.fgm || 0) * 3 + (p.xpm || 0);
+        if (pts) p.pts = pts;
+      }
+    });
+    state.players[lg] = ps;
+  }
   return state.players[lg];
 }
 
@@ -779,6 +793,8 @@ async function renderTeam(lg, id) {
     </div>
     <h2>Destaques do elenco</h2>
     <div id="highlights"><p class="muted">Carregando jogadores…</p></div>
+    <h2>Injury report</h2>
+    <div id="injuries"><p class="muted">Carregando lesões…</p></div>
     <h2>Comissão técnica</h2>
     <div id="coaches"><p class="muted">Carregando…</p></div>
     <h2>Elenco</h2>
@@ -813,9 +829,14 @@ async function renderTeam(lg, id) {
     [roster, depth] = await Promise.all([fetchRoster(lg, id), lg === "nfl" ? fetchDepth(lg, id) : Promise.resolve(null)]);
   } catch (e) {
     document.getElementById("roster").innerHTML = '<p class="muted">Não consegui carregar o elenco agora. Tente o botão Atualizar.</p>';
+    document.getElementById("injuries").innerHTML = '<p class="muted">Não consegui carregar as lesões agora.</p>';
     return;
   }
   if (location.hash !== `#/time/${lg}/${id}`) return;
+  fetchLeagueInjuries(lg).then((league) => {
+    const el = document.getElementById("injuries");
+    if (el && location.hash === `#/time/${lg}/${id}`) el.innerHTML = injuryHTML(lg, id, roster, depth, statsById, league);
+  });
   const people = {};
   (roster.athletes || []).forEach((g) => g.items.forEach((a) => (people[String(a.id)] = a)));
   // depth chart pode citar jogadores fora do roster atual
@@ -845,6 +866,75 @@ async function renderTeam(lg, id) {
   drawRoster();
 }
 
+// ------------------------------------------------------------------ Injury report
+// Lesões: status vem do roster da ESPN (campo injuries) e as notas vêm do relatório da liga.
+// Ordem: titulares primeiro, e entre eles as posições que mais pesam (QB no topo).
+const POS_W = { QB: 100, DE: 72, EDGE: 72, OLB: 70, OT: 66, T: 66, LT: 66, WR: 64, CB: 62, RB: 56, DT: 54, NT: 50, TE: 52, S: 52, FS: 52, SS: 52, LB: 50, ILB: 50, MLB: 50, G: 42, OG: 42, C: 44, OL: 42, DL: 50, DB: 50, K: 34, PK: 34, P: 24, LS: 6 };
+const STARTER_SLOTS = { QB: 1, RB: 1, WR: 3, TE: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+const posGroup = (p) => ({ OLB: "LB", ILB: "LB", MLB: "LB", EDGE: "DE", NT: "DT", FS: "S", SS: "S", PK: "K" }[p] || p);
+const INJ_STATUS = {
+  "Injured Reserve": ["Lista de lesionados (IR)", "out", 5], "Out": ["Fora", "out", 4], "Doubtful": ["Duvidoso", "doubt", 3],
+  "Questionable": ["Questionável", "q", 2], "Physically Unable to Perform": ["PUP (fora)", "out", 4], "Suspension": ["Suspenso", "out", 4],
+  "Day-To-Day": ["Dia a dia", "q", 1], "Probable": ["Provável", "q", 1],
+};
+async function fetchLeagueInjuries(lg) {
+  const key = `inj:${lg}`;
+  if (!(key in state.rosters)) {
+    try {
+      const d = await espn(`${ESPN_SITE}/${lg === "nfl" ? "nfl" : "college-football"}/injuries`);
+      const map = {};
+      (d.injuries || []).forEach((t) => (t.injuries || []).forEach((i) => {
+        const aid = (i.athlete?.links?.[0]?.href || "").match(/\/id\/(\d+)/)?.[1];
+        if (aid && i.status !== "Active") map[aid] = { ...i, teamId: String(t.id) };
+      }));
+      state.rosters[key] = map;
+    } catch (e) { state.rosters[key] = {}; }
+  }
+  return state.rosters[key];
+}
+function injuryHTML(lg, id, roster, depth, statsById, league) {
+  const rows = {};
+  (roster.athletes || []).forEach((g) => g.items.forEach((a) => {
+    const inj = a.injuries?.[0];
+    if (inj && inj.status && inj.status !== "Active") rows[String(a.id)] = { id: String(a.id), name: a.displayName, pos: a.position?.abbreviation || "", status: inj.status, date: inj.date };
+  }));
+  Object.entries(league).forEach(([aid, i]) => {
+    if (i.teamId !== String(id)) return;
+    const r = rows[aid] || (rows[aid] = { id: aid, name: i.athlete.displayName, pos: i.athlete.position?.abbreviation || "", status: i.status, date: i.date });
+    r.note = i.shortComment;
+    if (!r.status) r.status = i.status;
+  });
+  const list = Object.values(rows);
+  if (!list.length) {
+    return lg === "cfb"
+      ? '<p class="muted">A ESPN quase não publica lesões de times de college, então normalmente não há o que mostrar aqui.</p>'
+      : '<p class="muted">Nenhum jogador listado como lesionado.</p>';
+  }
+  // titulares: os do depth chart (NFL) ou os mais produtivos de cada posição na temporada
+  const starters = new Set();
+  (depth?.depthchart || []).forEach((c) => Object.values(c.positions || {}).forEach((p) => p.athletes?.[0] && starters.add(String(p.athletes[0].id))));
+  const prod = (p) => (p ? offScore(p) + defScore(p) + (p.fgm || 0) * 3 + (p.punts || 0) * 0.5 : 0);
+  const byGroup = {};
+  Object.values(statsById).forEach((p) => (byGroup[posGroup(p.p)] = byGroup[posGroup(p.p)] || []).push(p));
+  Object.entries(byGroup).forEach(([g, ps]) => ps.sort((a, b) => prod(b) - prod(a)).slice(0, STARTER_SLOTS[g] || 0).forEach((p) => prod(p) > 0 && starters.add(String(p.id))));
+  list.forEach((r) => {
+    r.starter = starters.has(r.id);
+    r.w = POS_W[r.pos] ?? POS_W[posGroup(r.pos)] ?? 30;
+    r.prod = prod(statsById[r.id]);
+  });
+  list.sort((a, b) => b.starter - a.starter || (a.starter ? b.w - a.w : 0) || b.prod - a.prod || b.w - a.w);
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "");
+  return `<div class="card scroll"><table class="inj"><thead><tr><th class="l">Jogador</th><th class="l">Pos.</th><th class="l">Situação</th><th class="l hide-sm">Atualizado</th><th class="l">Nota da ESPN</th></tr></thead><tbody>${list
+    .map((r) => {
+      const [label, cls] = INJ_STATUS[r.status] || [r.status, "q"];
+      return `<tr><td class="l"><a href="${playerHref(lg, r.id)}"><b>${esc(r.name)}</b></a>${r.starter ? ' <span class="starter">titular</span>' : ""}</td>
+        <td class="l">${esc(r.pos)}</td><td class="l"><span class="inj-st ${cls}">${esc(label)}</span></td><td class="l hide-sm muted">${esc(fmt(r.date))}</td>
+        <td class="l small muted note-cell">${esc(r.note || "")}</td></tr>`;
+    })
+    .join("")}</tbody></table></div>
+    <p class="legend">Titulares primeiro (pelo depth chart${lg === "cfb" ? ", ou pela produção na temporada" : " e pela produção na temporada"}), e entre eles as posições que mais pesam no jogo, com o quarterback no topo. As notas vêm da ESPN, em inglês.</p>`;
+}
+
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
 const BOARD_GROUPS = [
   { g: "Passe", items: [
@@ -866,7 +956,7 @@ const BOARD_GROUPS = [
   ] },
   { g: "Pontuação", items: [
     { k: "td", label: "Touchdowns totais" },
-    { k: "pts", label: "Pontos marcados" },
+    { k: "pts", label: "Pontos marcados (sem conversões de 2)" },
   ] },
   { g: "Fumbles", items: [
     { k: "fum", label: "Fumbles (ataque)" },
@@ -959,6 +1049,12 @@ async function renderStats() {
     const html = g.items.map(board).join("");
     return html ? `<h2 class="board-group">${esc(g.g)}</h2><div class="grid boards-grid">${html}</div>` : "";
   }).join("");
+  // itens do menu sem quadro (a ESPN não tem esse número para esta liga) ficam apagados
+  app.querySelectorAll(".side-menu a").forEach((a) => {
+    const has = !!document.getElementById(`board-${a.dataset.k}`);
+    a.classList.toggle("off", !has);
+    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "nfl" ? "a NFL" : "o college"}`;
+  });
   app.querySelectorAll("details.board").forEach((d) => d.addEventListener("toggle", () => {
     const s = new Set(state.closedBoards || []);
     const k = d.id.replace("board-", "");
