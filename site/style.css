@@ -588,3 +588,13 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
 .usmap .area.on .fill { opacity: .32; }
 .usmap .area.on .edge { opacity: 1; }
 .usmap.no-areas .area:not(.on) { display: none; }
+
+.map-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.map-list li > .map-grp { flex: 1; width: auto; }
+.map-list li > .map-teams { flex-basis: 100%; }
+.map-vis { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--text); flex: none; }
+.map-list li.off .map-grp { opacity: .45; }
+.usmap .mt.off, .usmap .area.off { display: none; }
+.map-all { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.linkbtn:hover { color: var(--text); }

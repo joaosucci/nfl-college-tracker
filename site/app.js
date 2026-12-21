@@ -72,7 +72,12 @@ function sortTeams(teams) {
     return pctOf(b) - pctOf(a);
   });
 }
+// Conferências do college sempre na ordem de importância: Power 4, independentes, depois o Group of 5
+const CONF_ORDER = ["sec", "big10", "big12", "acc", "ind", "american", "mwest", "pac12", "belte", "beltw", "midam", "usa"];
+const confRank = (c) => { const i = CONF_ORDER.indexOf(String(c.abbr || "").toLowerCase()); return i < 0 ? 99 : i; };
+const sortConfs = (list) => [...list].sort((a, b) => confRank(a) - confRank(b));
 function normalize() {
+  state.cfb.conferences = sortConfs(state.cfb.conferences);
   state.nfl.conferences.forEach((c) => c.divisions.forEach((d) => (d.teams = sortTeams(d.teams))));
   state.cfb.conferences.forEach((c) => (c.teams = sortTeams(c.teams)));
 }
@@ -1818,7 +1823,7 @@ async function refreshLive() {
     (node.children || []).forEach(collect);
   };
   (cfbSt.children || []).forEach(collect);
-  if (confs.length) state.cfb.conferences = confs;
+  if (confs.length) state.cfb.conferences = sortConfs(confs);
   const rankings = {};
   for (const r of rk.rankings || []) {
     rankings[r.type] = {
@@ -2514,7 +2519,8 @@ async function renderMap(lg) {
       ${moved ? `<line class="mt-lead" x1="0" y1="0" x2="${(p.x0 - p.x).toFixed(1)}" y2="${(p.y0 - p.y).toFixed(1)}"/>` : ""}
       <g class="mt-in"><circle class="mt-ring" r="${size / 2 + 2}"/><image href="${esc(p.t.logo || "")}" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g></g>`;
   }).join("");
-  const list = groups.map((g, gi) => `<li><button class="map-grp" data-g="${gi}" style="--c:${g.color}"><span class="sw"></span><span class="nm">${esc(g.label)}</span><span class="ct">${g.teams.length}</span></button>
+  const hidden = (state.mapHidden ||= { nfl: [], cfb: [] })[lg];
+  const list = groups.map((g, gi) => `<li class="${hidden.includes(g.key) ? "off" : ""}" data-g="${gi}"><input type="checkbox" class="map-vis" data-g="${gi}" aria-label="Mostrar ${esc(g.label)} no mapa" ${hidden.includes(g.key) ? "" : "checked"}><button class="map-grp" data-g="${gi}" style="--c:${g.color}"><span class="sw"></span><span class="nm">${esc(g.label)}</span><span class="ct">${g.teams.length}</span></button>
     <div class="map-teams" data-g="${gi}">${g.teams.map((t) => `<a href="#/time/${lg}/${esc(t.id)}" data-id="${esc(t.id)}"><img src="${esc(t.logo || "")}" alt="" loading="lazy">${esc(t.short || t.name)}<span class="muted">${esc(t.record || "")}</span></a>`).join("")}</div></li>`).join("");
   app.innerHTML = `
     <h2>Mapa das ${lg === "nfl" ? "divisões da NFL" : "conferências do college"}</h2>
@@ -2530,7 +2536,8 @@ async function renderMap(lg) {
         </svg>
         <div class="map-tip" id="map-tip" hidden></div>
       </div>
-      <ul class="map-list" id="map-list">${list}</ul>
+      <div><div class="map-all"><button class="linkbtn" id="map-all-on">Mostrar todas</button> · <button class="linkbtn" id="map-all-off">Esconder todas</button></div>
+      <ul class="map-list" id="map-list">${list}</ul></div>
     </div>`;
   bindMap(lg, groups);
 }
@@ -2539,6 +2546,29 @@ function bindMap(lg, groups) {
   const layer = document.getElementById("map-teams"), listEl = document.getElementById("map-list");
   if (!svg) return;
   let pinned = null, current = null;
+  const hidden = state.mapHidden[lg];
+  const applyHidden = () => {
+    groups.forEach((g, gi) => {
+      const off = hidden.includes(g.key);
+      svg.querySelectorAll(`.mt[data-g="${gi}"], .area[data-g="${gi}"]`).forEach((el) => el.classList.toggle("off", off));
+      listEl.querySelector(`li[data-g="${gi}"]`)?.classList.toggle("off", off);
+    });
+  };
+  applyHidden();
+  const setAll = (on) => {
+    hidden.length = 0;
+    if (!on) groups.forEach((g) => hidden.push(g.key));
+    listEl.querySelectorAll(".map-vis").forEach((cb) => (cb.checked = on));
+    applyHidden();
+  };
+  document.getElementById("map-all-on")?.addEventListener("click", () => setAll(true));
+  document.getElementById("map-all-off")?.addEventListener("click", () => setAll(false));
+  listEl.querySelectorAll(".map-vis").forEach((cb) => cb.addEventListener("change", () => {
+    const key = groups[+cb.dataset.g].key, i = hidden.indexOf(key);
+    if (cb.checked && i >= 0) hidden.splice(i, 1);
+    if (!cb.checked && i < 0) hidden.push(key);
+    applyHidden();
+  }));
   document.getElementById("map-areas-on")?.addEventListener("change", (e) => {
     state.mapAreas = { ...(state.mapAreas || {}), [lg]: e.target.checked };
     svg.classList.toggle("no-areas", !e.target.checked);
