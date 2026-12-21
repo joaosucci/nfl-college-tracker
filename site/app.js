@@ -501,6 +501,38 @@ function recentCfb() {
     return g.state === "in" || (t > now - 3 * 864e5 && t < now + 10 * 864e5);
   });
 }
+
+// Atualiza a página sem recriar tudo: só troca o que mudou (placar, relógio, jogadas).
+// Assim nada pisca, as imagens não recarregam e o que você abriu ou fechou continua igual.
+const KEEP_ATTR = new Set(["open", "data-loaded", "data-bound"]);
+function morphNode(from, to) {
+  if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to.cloneNode(true)); return; }
+  if (from.nodeType === 3 || from.nodeType === 8) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
+  if (from.nodeType !== 1) return;
+  if (from.hasAttribute("data-loaded")) return; // conteúdo carregado depois (ex.: formação): não mexe
+  for (const a of [...from.attributes]) if (!KEEP_ATTR.has(a.name) && !to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of [...to.attributes]) if (!KEEP_ATTR.has(a.name) && from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+  if (from.tagName === "INPUT" || from.tagName === "SELECT" || from.tagName === "TEXTAREA") return;
+  morphChildren(from, to);
+}
+function morphChildren(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  b.forEach((n, i) => { if (a[i]) morphNode(a[i], n); else from.appendChild(n.cloneNode(true)); });
+  for (let i = b.length; i < a.length; i++) a[i].remove();
+}
+// desenha a página; se for a mesma página que já está na tela, só atualiza o que mudou
+function paint(html) {
+  if (app.dataset.view === location.hash && app.firstElementChild) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    morphChildren(app, t.content);
+    return false;
+  }
+  app.innerHTML = html;
+  app.dataset.view = location.hash;
+  return true;
+}
+
 function renderGames() {
   const f = state.gamesFilter;
   const all = [
@@ -528,19 +560,20 @@ function renderGames() {
       return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary><div class="grid three">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => gameCard(x.lg, x.g)).join("")}</div></details>`;
     })
     .join("");
-  app.innerHTML = `<h1>Jogos</h1>
+  paint(`<h1>Jogos</h1>
     <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}NFL da semana${state.nfl.week ? ` ${esc(state.nfl.week)}` : ""} e college dos últimos 3 dias e próximos 10. Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Horários de Brasília.</p>
     <div class="filters">
       <label><input type="checkbox" data-f="nfl" ${f.nfl ? "checked" : ""}> NFL</label>
       <label><input type="checkbox" data-f="cfb" ${f.cfb ? "checked" : ""}> College</label>
     </div>
-    ${body || '<p class="muted">Nenhum jogo com esse filtro.</p>'}`;
-  app.querySelectorAll(".filters input").forEach((c) => c.addEventListener("change", () => {
+    ${body || '<p class="muted">Nenhum jogo com esse filtro.</p>'}`);
+  const once = (el) => (el.dataset.bound ? false : (el.dataset.bound = "1"));
+  app.querySelectorAll(".filters input").forEach((c) => once(c) && c.addEventListener("change", () => {
     state.gamesFilter[c.dataset.f] = c.checked;
     localStorage.setItem("gamesFilter", JSON.stringify(state.gamesFilter));
     renderGames();
   }));
-  app.querySelectorAll("details.day-block").forEach((d) => d.addEventListener("toggle", () => {
+  app.querySelectorAll("details.day-block").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     if (d.open) openDays.add(d.dataset.day); else openDays.delete(d.dataset.day);
   }));
   // ao abrir a aba, vai direto para o dia de hoje (ou o próximo dia com jogo)
@@ -721,8 +754,7 @@ async function renderGame(lg, id) {
   const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${esc(sit.lastPlay.text)}</div>` : ""}</div>` : "";
   const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span> ${img(p.team?.logo, "", "dlogo")} <span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
-  const y = window.scrollY;
-  app.innerHTML = `<div class="game-page">
+  paint(`<div class="game-page">
     <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
@@ -734,15 +766,16 @@ async function renderGame(lg, id) {
     ${drivesHTML(d, lg, home, away)}
     ${status.state === "pre" ? "" : boxScoreHTML(d, lg)}
     ${lineupsHTML(lg, away, home)}
-    <p class="legend">Fonte: ESPN.</p></div>`;
-  if (!first) window.scrollTo(0, y);
+    <p class="legend">Fonte: ESPN.</p></div>`);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
+    if (x.dataset.bound) return;
+    x.dataset.bound = "1";
     const load = () => { if (!x.dataset.loaded) { x.dataset.loaded = "1"; fillLineup(lg, x.dataset.tid, x.querySelector(".lineup-body"), here); } };
     if (state.openLineups.has(x.dataset.tid)) { x.open = true; load(); }
     x.addEventListener("toggle", () => { if (x.open) { state.openLineups.add(x.dataset.tid); load(); } else state.openLineups.delete(x.dataset.tid); });
   });
-  app.querySelectorAll("details.drive").forEach((x) => x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
+  app.querySelectorAll("details.drive").forEach((x) => !x.dataset.bound && (x.dataset.bound = "1") && x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
   if (status.state === "pre") loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
   clearTimeout(state.gameTimer);
   if (live) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
@@ -1958,7 +1991,7 @@ async function onRefreshClick() {
     state.coaches = null;
     state.report = null;
     showUpdated();
-    route(true);
+    route(true, true);
     btn.textContent = "Atualizado ✓";
   } catch (e) {
     console.error(e);
@@ -2711,7 +2744,7 @@ function bindMap(lg, groups) {
   });
 }
 
-function route(keepScroll = false) {
+function route(keepScroll = false, force = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [a = "jogos", b, c] = parts;
   let tab = a;
@@ -2726,8 +2759,11 @@ function route(keepScroll = false) {
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
   const jt = document.querySelector('.tabs a[data-tab="jogos"]');
   if (jt) jt.innerHTML = nLive ? `Jogos <span class="tab-live">${nLive} ao vivo</span>` : "Jogos";
-  if (!keepScroll) window.scrollTo(0, 0);
+  if (!keepScroll) { window.scrollTo(0, 0); delete app.dataset.view; }
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
+  // atualização automática: só a lista de jogos é redesenhada (e só o que mudou). A página do jogo tem o próprio relógio;
+  // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
+  if (keepScroll && !force && !(a === "jogos" || !parts.length)) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
     if (a === "time") renderTeam(b, c);
