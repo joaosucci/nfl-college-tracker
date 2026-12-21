@@ -634,7 +634,7 @@ async function renderGame(lg, id) {
     ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
   const sit = d.situation || comp.situation;
   const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${esc(sit.lastPlay.text)}</div>` : ""}</div>` : "";
-  const scoring = (d.scoringPlays || []).map((p) => `<li><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span> ${img(p.team?.logo, "", "dlogo")} <span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</li>`).join("");
+  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span> ${img(p.team?.logo, "", "dlogo")} <span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const y = window.scrollY;
   app.innerHTML = `<div class="game-page">
@@ -645,7 +645,7 @@ async function renderGame(lg, id) {
     ${status.state !== "post" ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
     ${status.state === "pre" ? previewHTML(d, lg, home, away) : ""}
     ${winProbSVG(d, home, away, lg)}
-    ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
+    ${scoring ? `<details class="sec" open><summary><h2>Pontuações <span class="muted small">· a mais recente em cima</span></h2></summary><ul class="news">${scoring}</ul></details>` : ""}
     ${drivesHTML(d, lg, home, away)}
     ${status.state === "pre" ? "" : boxScoreHTML(d, lg)}
     ${lineupsHTML(lg, away, home)}
