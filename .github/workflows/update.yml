@@ -37,6 +37,8 @@ jobs:
           python-version: "3.12"
       - name: Baixar dados da ESPN
         if: github.event_name != 'push'
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
             python scripts/update_data.py --force

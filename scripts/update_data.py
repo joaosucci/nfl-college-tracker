@@ -21,6 +21,9 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cfbd  # noqa: E402  (complemento do college via CollegeFootballData)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "site", "data")
 
@@ -515,7 +518,10 @@ def main() -> int:
 
     cfb = build_cfb()
     cfb_ids = sorted({t["id"] for c in cfb["conferences"] for t in c["teams"]})
-    write("players-cfb.json", enrich_cfb_offense(fetch_players("cfb", cfb["season"]), cfb["season"], cfb_ids))
+    cfb_players = enrich_cfb_offense(fetch_players("cfb", cfb["season"]), cfb["season"], cfb_ids)
+    cfb_teams = [t for c in cfb["conferences"] for t in c["teams"]]
+    cfb_players = cfbd.enrich(cfb_players, cfb["season"], cfb_teams, os.path.join(DATA_DIR, "cfbd-cfb.json"))
+    write("players-cfb.json", cfb_players)
     cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
     cfb["updated"] = now
     write("cfb.json", cfb)
