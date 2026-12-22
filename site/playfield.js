@@ -597,8 +597,7 @@ class PlayField {
       <div class="pf-top"><span class="pf-sit"></span><span class="pf-when muted small"></span></div>
       <div class="pf-stage"><svg class="pf-svg" role="img" aria-label="Campo com a animação da jogada"></svg></div>
       <div class="pf-cap" aria-live="polite"><b class="pf-tag"></b><span class="pf-text"></span><span class="pf-sub muted"></span></div>
-      <div class="pf-ctl"><button class="btn small" data-a="prev" aria-label="Jogada anterior">‹</button><button class="btn small" data-a="play"></button><button class="btn small" data-a="next" aria-label="Próxima jogada">›</button><button class="btn small primary" data-a="live" hidden>Última jogada</button></div>
-      <p class="pf-leg muted small"><span><i class="los"></i>linha da bola</span><span><i class="fd"></i>first down</span><span>Jogadores, jardas e resultado são da ESPN; a curva do caminho é aproximada.</span></p></div>`;
+      <div class="pf-ctl"><button class="btn small" data-a="prev" aria-label="Jogada anterior">‹</button><button class="btn small" data-a="play"></button><button class="btn small" data-a="next" aria-label="Próxima jogada">›</button><button class="btn small primary" data-a="live" hidden>Última jogada</button></div></div>`;
     this.$ = (q) => host.querySelector(q);
     this.svg = this.$(".pf-svg");
     host.querySelector(".pf-ctl").addEventListener("click", (e) => {
@@ -1015,7 +1014,7 @@ async function renderSim(lg = SIM_GAME.lg, id = SIM_GAME.id) {
       });
     }
   };
-  const panel = () => `<div class="card sim-panel" id="sim-panel"><b>Simulação</b> <span class="muted small">É um jogo que já acabou, passando como se fosse ao vivo. Escolha um tipo de jogada para ver em repetição ou deixe o jogo correr.</span>
+  const panel = () => `<div class="card sim-panel" id="sim-panel"><b>Simulação</b>
     <div class="sim-btns"><button class="btn small ${S.auto ? "primary" : ""}" data-auto="1" aria-pressed="${!!S.auto}">${S.auto ? "❚❚ Parar o jogo corrido" : "▶ Jogo corrido"}</button>${SIM_KINDS.map(([n, k]) => `<button class="btn small ${S.kind === k ? "primary" : ""}" data-sim="${k}" aria-pressed="${S.kind === k}">${esc(n)}</button>`).join("")}</div></div>`;
   S.kind = null; S.shown = false;
   await go(lg, id, null, true);
