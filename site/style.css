@@ -1096,6 +1096,7 @@ body.no-scroll { overflow: hidden; }
   .game-page details.drive > summary svg.dfield { grid-column: 1 / -1; height: 10px; }
   .game-page table.cmp th, .game-page table.cmp td { padding-top: 3px; padding-bottom: 3px; font-size: 12.5px; }
   .game-page table.box th, .game-page table.box td { padding: 2px 5px; font-size: 12px; }
+}
 
 /* ---------- Menu: ícones em cima no computador, barra de baixo no celular ---------- */
 .ic { width: 20px; height: 20px; flex: none; }
