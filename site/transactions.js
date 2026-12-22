@@ -263,9 +263,22 @@ async function txNext(src) {
 }
 
 // ------------------------------------------------------------------ tela
+// Foto do jogador. Quem ainda não tem foto na NFL aparece com a da faculdade; sem nenhuma das duas, com as iniciais.
+function shot(lg, id, name) {
+  const words = String(name || "").replace(/\s(Jr\.?|Sr\.?|I{2,3}|IV|V)$/, "").split(/\s+/).filter(Boolean);
+  const ini = words.length ? words[0][0] + (words.length > 1 ? words.at(-1)[0] : "") : "";
+  const src = id ? safeUrl(headshot(lg, id)) : "";
+  const next = lg === "nfl" && id ? safeUrl(headshot("cfb", id)) : "";
+  return `<span class="tx-shot"><i>${esc(ini.toUpperCase())}</i>${src ? `<img src="${src}" data-next="${next}" alt="" loading="lazy" onload="this.classList.add('ok')" onerror="shotNext(this)">` : ""}</span>`;
+}
+function shotNext(im) {
+  const next = im.dataset.next;
+  im.dataset.next = "";
+  if (next) im.src = next; else im.remove();
+}
 const txShot = (p) => {
   const id = txAthleteId(p.name, p.pos);
-  return { id, html: `<span class="tx-shot">${id ? img(headshot("nfl", id)) : ""}</span>` };
+  return { id, html: shot("nfl", id, p.name) };
 };
 const txName = (id, name) => (id ? `<a href="${playerHref("nfl", id)}">${esc(name)}</a>` : esc(name));
 const txLogo = (t) => `<a class="tx-logo" href="#/time/nfl/${esc(t.id)}" title="${esc(t.name)}">${img(t.logo, t.name)}</a>`;
@@ -387,9 +400,12 @@ async function renderPortal(team) {
   const list = document.getElementById("tx-list"), more = document.getElementById("tx-more");
   const STEP = 60;
   let want = STEP;
-  const side = (x) => (tm[x] ? txLogo(tm[x]) : `<span class="tx-logo tx-nologo" title="${esc(x || "")}"></span>`);
+  const side = (x) => {
+    const logo = tm[x] ? "" : st.logos?.[x];
+    return tm[x] ? txLogo(tm[x]) : `<span class="tx-logo ${logo ? "" : "tx-nologo"}" title="${esc(x || "")}">${logo ? img(`https://a.espncdn.com/i/teamlogos/ncaa/500/${logo}.png`, x) : ""}</span>`;
+  };
   const nameOf = (x) => (tm[x] ? tm[x].short : x);
-  const row = ([, name, pos, from, to, stars, id]) => `<div class="tx-row">${side(from)}<span class="tx-shot">${id ? img(headshot("cfb", id)) : ""}</span>
+  const row = ([, name, pos, from, to, stars, id]) => `<div class="tx-row">${side(from)}${shot("cfb", id, name)}
     <span class="tx-who"><b>${id ? `<a href="${playerHref("cfb", id)}">${esc(name)}</a>` : esc(name)}</b><span class="muted small">${esc([pos, nameOf(from)].filter(Boolean).join(" · "))}${stars ? ` <span class="tx-stars" title="${stars} estrelas">${"★".repeat(stars)}</span>` : ""}</span></span>
     ${to ? `<span class="tx-to"><span>${esc(nameOf(to))}</span>${side(to)}</span>` : '<span class="tx-label">No portal</span>'}</div>`;
   function draw() {
@@ -410,7 +426,7 @@ async function renderPortal(team) {
   });
   more.addEventListener("click", () => { want += STEP; draw(); });
   try {
-    st.rows = st.rows || (await load("portal-cfb")).rows;
+    if (!st.rows) ({ rows: st.rows, logos: st.logos } = await load("portal-cfb"));
   } catch (e) {
     if (list.isConnected) list.innerHTML = '<p class="muted">Não consegui carregar o transfer portal agora.</p>';
     return;

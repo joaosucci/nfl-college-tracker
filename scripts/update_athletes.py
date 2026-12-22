@@ -4,29 +4,22 @@ O /transactions da ESPN só manda texto, sem id. Grava site/data/athletes-nfl.js
 Só roda se os dados tiverem mais de 12 horas, a não ser com --force.
 """
 import datetime as dt
+import difflib
 import json
 import os
 import re
 import sys
 import time
-import unicodedata
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
+from espn_search import key, players
 from update_depth import DATA, get
 
 OUT = os.path.join(DATA, "athletes-nfl.json")
 TX = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions?limit=1000&season={}&page={}"
 ATHLETES = "https://sports.core.api.espn.com/v3/sports/football/nfl/athletes?limit=1000&page={}"
 ATHLETE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/athletes/{}"
-
-
-def key(name):
-    """Igual ao txKey do site/transactions.js: sem acento, pontuação nem sufixo (Jr., III)."""
-    s = unicodedata.normalize("NFD", name or "")
-    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
-    s = re.sub(r"[^a-z0-9 ]", "", s.replace("-", " ")).strip()
-    return re.sub(r"\s+", " ", re.sub(r"\s(jr|sr|ii|iii|iv|v)$", "", s))
 
 
 def pages(url, *args):
@@ -36,6 +29,32 @@ def pages(url, *args):
     with ThreadPoolExecutor(6) as ex:
         rest = ex.map(lambda p: get(url.format(*args, p)), range(2, (first.get("pageCount") or 1) + 1))
         return [first, *[r for r in rest if r]]
+
+
+POS = "QB|RB|FB|WR|TE|OL|OT|OG|LT|RT|T|G|C|DL|DE|DT|NT|LB|OLB|ILB|MLB|EDGE|DB|CB|S|FS|SS|SAF|K|PK|P|LS"
+WORD = rf"(?!(?:{POS})s?\b)[A-Z][\w.'’-]*"
+NAME = rf"{WORD}(?: (?:{WORD}|[IV]+\b)){{1,3}}"
+LIST = re.compile(rf"\b(?:{POS})s? ({NAME}(?:(?:, and |, | and ){NAME})*)")
+
+
+def misspelled(texts, names):
+    """A ESPN escreve alguns nomes com erro ou com o apelido trocado (Skoronksi, Kenneth Gainwell): procura o mais parecido."""
+    miss = {n for t in texts for m in LIST.finditer(t) for n in re.split(r", and |, | and ", m[1]) if key(n) not in names and " " in key(n)}
+
+    def one(n):
+        k = key(n)
+        xs = [x for x in players(n) or [] if x[1] == "nfl"]
+        for i, _, full, team in xs[:3]:
+            f = key(full)
+            close = difflib.SequenceMatcher(None, k, f).ratio() >= 0.85
+            nick = len(xs) == 1 and team and f.split()[-1] == k.split()[-1] and f[0] == k[0]
+            # id curto é de gente antiga: só vale se ainda joga
+            if (close or nick) and (int(i) > 2000000 or (get(ATHLETE.format(i)) or {}).get("active")):
+                return k, i
+        return k, None
+
+    with ThreadPoolExecutor(6) as ex:
+        return {k: i for k, i in ex.map(one, sorted(miss)) if i}
 
 
 def main():
@@ -49,7 +68,8 @@ def main():
         print("athletes-nfl.json tem menos de 12 horas, nada a fazer")
         return
     year = dt.date.today().year
-    text = " ".join(t.get("description", "") for y in (year, year - 1) for d in pages(TX, y) for t in d.get("transactions", []))
+    texts = [t.get("description", "") for y in (year, year - 1) for d in pages(TX, y) for t in d.get("transactions", [])]
+    text = " ".join(texts)
     text = f" {key(text)} "
     by_name = defaultdict(list)
     for d in pages(ATHLETES):
@@ -71,6 +91,9 @@ def main():
         pos = dict(zip(ids, ex.map(lambda i: ((get(ATHLETE.format(i)) or {}).get("position") or {}).get("abbreviation"), ids)))
     for k, v in doubt.items():
         names[k] = [[i, pos[i]] for i in v if pos.get(i)]
+    fixed = misspelled(texts, names)
+    names.update(fixed)
+    print(f"grafias corrigidas: {len(fixed)}")
     print(f"nomes: {len(names)}, repetidos: {len(doubt)}")
     if len(names) < len(old.get("names", {})) // 2 or not names:
         print("poucos nomes, mantém o arquivo anterior")

@@ -56,7 +56,7 @@ function capHTML(id) {
       ${d.cap ? `<div class="fact"><b>${m(d.cap)}</b><span>Teto da NFL</span></div><div class="fact"><b>${Math.round(pct)}%</b><span>Do teto</span></div>` : ""}</div>
     ${pct != null ? `<div class="cap-bar"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i></div>` : ""}
     <h3>Maiores cap hits</h3>
-    <ol class="cap-list">${t.top.map(([v, pid, name]) => `<li><span class="tx-shot">${pid ? img(headshot("nfl", pid)) : ""}</span><span class="who"><b>${pid ? `<a href="${playerHref("nfl", pid)}">${esc(name)}</a>` : esc(name)}</b><i class="cap-line"><i style="width:${((v / max) * 100).toFixed(1)}%"></i></i></span><span class="val">${m(v)}</span></li>`).join("")}</ol>
+    <ol class="cap-list">${t.top.map(([v, pid, name]) => `<li>${shot("nfl", pid, name)}<span class="who"><b>${pid ? `<a href="${playerHref("nfl", pid)}">${esc(name)}</a>` : esc(name)}</b><i class="cap-line"><i style="width:${((v / max) * 100).toFixed(1)}%"></i></i></span><span class="val">${m(v)}</span></li>`).join("")}</ol>
   </div><p class="legend">Contratos: Over The Cap, via nflverse. Sem o dinheiro ainda contado de quem já saiu (dead money).</p>`;
 }
 async function fillCap(id, here) {
