@@ -278,6 +278,7 @@ function searchPages() {
   both("Recordes", (lg) => `#/recordes/${lg}`, "record records recorde historico historicos historia history all-time alltime de todos os tempos maiores marcas");
   both("Mapa dos times", (lg) => `#/mapa/${lg}`, "map maps estadios estadio stadiums stadium arenas localizacao location cidades cidade cities city onde fica where estados states team teams");
   // estas páginas só entram na busca quando existem no site
+  if (typeof conta === "object" && (conta.on || conta.user)) add("Conta", "#/preferencias", "login entrar sair logout google account perfil profile sincronizar sync");
   if (typeof renderPrefs === "function") add("Preferências", "#/preferencias", "configuracoes configuracao ajustes opcoes settings preferences options tema theme claro escuro light dark mode pagina inicial home medidas unidades units altura peso height weight metros quilos pes libras");
   if (typeof renderTransactions === "function") add("Transferências NFL", "#/transferencias", "transferencia transacoes transacao transactions transaction transfers trocas troca trades trade contratacoes contratacao contratados signings signing signed dispensas dispensa dispensados cortes cortados cuts released waivers waiver practice squad ps free agency agent agents fa mercado movimentacoes roster moves ir pup elenco profissional");
   if (typeof renderDraft === "function") add("Draft da NFL", "#/draft", "draft drafts pick picks escolha escolhas rodada round primeira prospects prospect calouros rookies rookie mock recrutamento");

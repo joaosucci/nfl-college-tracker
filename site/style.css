@@ -96,6 +96,16 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .pref + .pref { border-top: 1px solid var(--line); }
 .pref > :first-child { font-weight: 600; }
 .pref .seg { margin: 0; }
+#conta { border-bottom: 1px solid var(--line); }
+#conta:empty { display: none; }
+.google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; border-color: #747775; color: #1f1f1f; }
+.google svg { width: 18px; height: 18px; }
+.conta-who small { display: block; font-weight: 400; overflow-wrap: anywhere; }
+.conta-acts { display: flex; gap: 8px; }
+.conta-acts input { width: 130px; font-size: 16px; cursor: text; }
+.btn.danger { border-color: var(--accent); color: var(--accent); }
+.conta-code { max-width: 640px; }
+.conta-code b { display: block; font-size: 40px; letter-spacing: .15em; user-select: all; -webkit-user-select: all; }
 #notices { border-top: 1px solid var(--line); }
 #notices:empty { display: none; }
 .pref-h { font-weight: 600; padding: 12px 0 4px; }
@@ -819,7 +829,7 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
 .guide-tbl .num { text-align: right !important; }
 .brand { align-items: center; }
 .brand b { color: #e0574d; font-weight: 800; margin-left: -4px; }
-.brand .brand-logo { width: 42px; height: 42px; margin: -6px -2px -6px -6px; display: inline-block; opacity: 1; flex: none; }
+.brand .brand-logo { width: 36px; height: 36px; margin: -3px 0; display: inline-block; opacity: 1; flex: none; }
 .brand .brand-logo svg { width: 100%; height: 100%; display: block; }
 
 /* ---------- Celular: letras menores e cabeçalho do time compacto ---------- */
@@ -830,7 +840,7 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
   h3 { font-size: 13px; }
   .lede { font-size: 14px; }
   .brand { font-size: 22px; gap: 8px; }
-  .brand .brand-logo { width: 34px; height: 34px; }
+  .brand .brand-logo { width: 30px; height: 30px; }
   .brand > span:last-child { font-size: 10px; letter-spacing: .08em; }
   .tabs { gap: 16px; -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
   .tabs a { font-size: 14px; }
