@@ -63,9 +63,11 @@ const notices = {
     return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
   },
   // manda as escolhas ao serviço; se o iPhone descartou a inscrição, cria outra
+  // conta do Google (site/conta.js): o limite por dia e o "sem limite" do dono valem para ela, em qualquer aparelho
+  session() { try { return JSON.parse(localStorage.getItem("conta"))?.token || ""; } catch { return ""; } },
   async sync() {
     if (!this.url || !this.on) return;
-    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, code: localStorage.getItem("avisosCodigo") || "" });
+    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
     localStorage.setItem("avisosCodigo", this.me.code); // se o iPhone trocar a inscrição, o serviço reconhece o aparelho
   },
   syncSoon() {
