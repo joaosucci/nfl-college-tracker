@@ -268,6 +268,7 @@ const favs = {
     const i = l.indexOf(key);
     if (i >= 0) l.splice(i, 1); else l.push(key);
     localStorage.setItem("favs", JSON.stringify(l));
+    notices.syncSoon(); // os avisos seguem os favoritos
   },
 };
 
@@ -320,7 +321,9 @@ function renderPrefs() {
     ${seg("theme", "Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]])}
     ${seg("units", "Altura e peso", [["us", "Pés e libras"], ["metric", "Metros e quilos"]])}
     ${Object.entries(LEAGUES).filter(([, l]) => l.money).map(([lg, l]) => seg(`cur-${lg}`, `Moeda · ${l.name}`, Object.entries(CURRENCIES).map(([k, [, name]]) => [k, name]))).join("")}
+    <div id="notices"></div>
   </div>`;
+  paintNotices();
   document.getElementById("pref-home").addEventListener("change", (e) => localStorage.setItem("home", e.target.value));
   app.querySelectorAll("[data-pref]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.pref === "theme") setTheme(b.dataset.v); else localStorage.setItem(b.dataset.pref, b.dataset.v);

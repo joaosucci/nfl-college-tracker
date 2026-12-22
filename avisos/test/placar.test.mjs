@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { diff, isBackwards } from "../src/games.js";
+import { detail } from "../src/football.js";
+import { pushHost } from "../src/push.js";
+import { game } from "./fake.mjs";
+
+const titles = (a, b) => diff(a, b).map((n) => n.title);
+
+test("início, pontos e final", () => {
+  assert.deepEqual(titles(game("pre", 0, 0), game("in", 0, 0)), ["Começou o jogo"]);
+  assert.deepEqual(titles(game("in", 0, 0), game("in", 3, 0)), ["Field goal: Seahawks"]);
+  assert.deepEqual(titles(game("in", 0, 0), game("in", 0, 7)), ["Touchdown: Eagles"]);
+  assert.deepEqual(titles(game("in", 20, 17), game("post", 20, 17)), ["Final: vitória de Seahawks"]);
+  assert.deepEqual(titles(game("in", 20, 20), game("post", 20, 20)), ["Final: empate"]);
+  assert.deepEqual(titles(game("in", 3, 0), game("in", 3, 0)), []);
+});
+
+test("ponto extra não avisa; conversão de 2 avisa", () => {
+  const td = game("in", 6, 0);
+  diff(game("in", 0, 0), td);
+  assert.deepEqual(titles(td, game("in", 7, 0)), []);
+  assert.deepEqual(titles(td, game("in", 8, 0)), ["Conversão de 2 pontos: Seahawks"]);
+  const later = game("in", 7, 0);
+  diff(td, later);
+  assert.deepEqual(titles(later, game("in", 9, 0)), ["Safety: Seahawks"]);
+});
+
+test("placar menor é suspeito e, confirmado, vira correção", () => {
+  assert.ok(isBackwards(game("in", 6, 0), game("in", 0, 0)));
+  assert.ok(isBackwards(game("post", 6, 0), game("in", 6, 0)));
+  assert.ok(!isBackwards(game("in", 6, 0), game("in", 6, 3)));
+  assert.deepEqual(titles(game("in", 6, 0), game("in", 0, 0)), ["Placar corrigido"]);
+});
+
+test("jogo adiado", () => assert.deepEqual(titles(game("pre", 0, 0), game("post", 0, 0, { name: "STATUS_POSTPONED" })), ["Jogo adiado"]));
+
+test("quem pontuou, em frases reais da ESPN", () => {
+  const cases = [
+    ["td", "(Shotgun) J.Milton pass short middle to D.Smith for 73 yards, TOUCHDOWN. J.Elliott extra point is GOOD, Center-R.Underwood, Holder-B.Mann.", "passe de J. Milton para D. Smith, 73 jardas"],
+    ["td", "(Shotgun) S.Darnold pass short right to J.Smith-Njigba for 15 yards, TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT.", "passe de S. Darnold para J. Smith-Njigba, 15 jardas"],
+    ["td", "(Shotgun) J.Milton scrambles left end for 16 yards, TOUCHDOWN.", "corrida de J. Milton, 16 jardas"],
+    ["td", "(07:26) No Huddle-Shotgun #4 T.Burgess Jr. rush left for 19 yards gain to the WMU00 TOUCHDOWN, clock 07:21", "corrida de T. Burgess Jr., 19 jardas"],
+    ["td", "(02:00) Shotgun #8 B.Jackson pass complete short right to #9 A.Battle Jr caught at WMU02, for 2 yards to the WMU00 TOUCHDOWN, clock 01:56", "passe de B. Jackson para A. Battle Jr, 2 jardas"],
+    ["td", "(05:19) #25 R.Millmore punt 53 yards to the TXS23 #3 Z.Sample return 77 yards to the WMU00 TOUCHDOWN, clock 05:01", ""],
+    ["td", "J.Cook left tackle for 1 yard, TOUCHDOWN.", "corrida de J. Cook, 1 jarda"],
+    ["fg", "J.Elliott 29 yard field goal is GOOD, Center-R.Underwood, Holder-B.Mann.", "J. Elliott, 29 jardas"],
+    ["fg", "(13:32) #32 D.Kelly field goal attempt from 39 yards GOOD (H: #25 R.Millmore, LS: #46 D.Doyle), clock 13:34", "D. Kelly, 39 jardas"],
+  ];
+  for (const [kind, text, want] of cases) assert.equal(detail(text, kind), want, text);
+});
+
+test("só fala com os serviços de aviso dos navegadores", () => {
+  assert.equal(pushHost("https://web.push.apple.com/abc"), "https://web.push.apple.com");
+  for (const bad of ["http://web.push.apple.com/a", "https://push.apple.com.evil.com/a", "https://evilpush.apple.com.br/", "https://localhost/", "x"]) assert.equal(pushHost(bad), null);
+});

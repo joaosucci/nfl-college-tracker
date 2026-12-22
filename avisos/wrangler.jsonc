@@ -1,0 +1,11 @@
+{
+  "name": "sport-stats-avisos",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // plano grátis: só aceita Durable Object com SQLite
+  "durable_objects": { "bindings": [{ "name": "VIGIA", "class_name": "Vigia" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vigia"] }],
+  "vars": { "SITE": "https://joaosucci.github.io/nfl-college-tracker/" }
+}
