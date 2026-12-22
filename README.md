@@ -33,6 +33,11 @@ Em **Actions → Atualizar dados e publicar → Run workflow**.
 `site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa
 jogador, posição e tipo. `scripts/update_athletes.py` liga os nomes aos ids da ESPN (foto e página do jogador).
 
+## Preferências
+
+`#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
+altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/app.js`).
+
 ## Observação
 
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
