@@ -114,10 +114,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .nt-team > summary { padding: 7px 0; }
 .nt-team > summary span { flex: 1; }
 .nt-team .sw-row { padding-left: 36px; }
-.nt-team i svg, [data-bell] svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.nt-team i { visibility: hidden; color: var(--gold); }
-.nt-team i.on { visibility: visible; }
-.nt-team i.on svg, [data-bell].on svg { fill: currentColor; }
+.nt i svg, [data-bell] svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nt i { visibility: hidden; color: var(--gold); }
+.nt i.on { visibility: visible; }
+.nt i.on svg, [data-bell].on svg { fill: currentColor; }
 /* interruptor, como nos Ajustes do iPhone */
 .sw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; cursor: pointer; }
 .sw { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--line-strong); cursor: pointer; transition: background .15s; }
@@ -128,10 +128,21 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 /* estrela e sino da liga ou do time */
 .follow { display: inline-flex; gap: 6px; }
 .follow .btn { white-space: nowrap; }
-.follow [data-bell] { display: grid; place-items: center; padding: 0 9px; }
-.follow [data-bell][hidden] { display: none; }
+[data-bell] { display: inline-grid; place-items: center; padding: 0 9px; }
+[data-bell][hidden] { display: none; }
+.bowls [data-bell] { border: 0; background: none; padding: 4px 8px 4px 0; vertical-align: middle; color: var(--muted); }
+.bowls .np .notice-panel { position: sticky; left: 0; width: min(420px, calc(100vw - 60px)); }
+.bowls .np td { padding: 0; border: 0; white-space: normal; }
+.nt-group { border-top: 1px solid var(--line); }
+.nt-group > summary { display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; list-style: none; }
+.nt-group > summary b { flex: 1; }
+.nt-group[open] > summary::after { transform: rotate(45deg); }
+.nt-group .nt-team { margin-left: 14px; }
+.nt-group .nt-team .sw-row { padding-left: 12px; }
+.pref[data-claim] input { flex: 1; min-width: 0; text-align: left; font-size: 16px; cursor: text; }
+.pref[hidden] { display: none; }
 .follow [data-star].on { background: var(--gold); border-color: var(--gold); color: #fff; }
-.follow [data-bell].on { color: var(--gold); border-color: var(--gold); }
+[data-bell].on, .bowls [data-bell].on { color: var(--gold); border-color: var(--gold); }
 .lg-head, .fav-lg { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .lg-head h1 { margin: 0; }
 .fav-lg a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }

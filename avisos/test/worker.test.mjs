@@ -18,7 +18,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   const phone = (name) => { const ec = crypto.createECDH("prime256v1"); const pub = ec.generateKeys(); const auth = crypto.randomBytes(16); return { ec, auth, sub: { endpoint: `https://web.push.apple.com/${name}`, keys: { p256dh: pub.toString("base64url"), auth: auth.toString("base64url") } } }; };
   const phones = { fan: phone("fan"), other: phone("other"), league: phone("league") };
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { FEED_MS: 1000, SITE: "https://joaosucci.github.io/nfl-college-tracker/" },
+    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { FEED_MS: 1000, OWNER_CODE: "SEGREDO123", DAILY_LIMIT: "5", SITE: "https://joaosucci.github.io/nfl-college-tracker/" },
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true } },
     async outboundService(req) {
       const u = new URL(req.url);
@@ -48,6 +48,9 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   const article = (id, teamId, headline) => ({ id, type: "HeadlineNews", published: new Date().toISOString(), headline, links: { web: { href: `https://www.espn.com/nfl/story/_/id/${id}` } }, categories: [{ type: "team", teamId, team: { shortDisplayName: "Time" } }] });
   const [st, { code }] = await post("/sync", { sub: phones.fan.sub, rules: { "nfl:26": all, "nfl": ["lixo"], "xyz": all } });
   assert.equal(st, 200);
+  assert.equal((await post("/simular", { code, lg: "nfl", prev: event("in", 0, 0), event: event("in", 3, 0) }))[0], 403); // só o dono simula
+  assert.equal((await post("/dono", { sub: phones.fan.sub, code: "CHUTE" }))[0], 403);
+  assert.equal((await post("/dono", { sub: phones.fan.sub, code: "segredo123" }))[1].owner, true);
   await post("/sync", { sub: phones.other.sub, favs: ["nfl:1"], types: all });
 
   // formato antigo, de um site ainda aberto na versão anterior, e a liga inteira só com o placar final
@@ -92,6 +95,19 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   assert.equal(sim.notices[0].status, 201);
   assert.equal(inbox.at(-1).title, "Simulação · Field goal: Seahawks");
   assert.equal((await post("/teste", { sub: phones.fan.sub }))[1].status, 201);
+
+  // limite por dia: "league" já gastou 3 dos 5; no quinto chega o aviso do limite, e depois nada. O dono segue recebendo
+  inbox.length = 0;
+  await post("/sync", { sub: phones.fan.sub, rules: { "nfl:c9": ["news"], "nfl:26": ["news"] } });
+  for (let i = 10; i < 13; i++) { articles = [article(i, 26, `N${i}`), ...articles]; await until(() => inbox.some((n) => n.to === "fan" && n.body === `N${i}`)); }
+  await wait(1000);
+  assert.deepEqual(inbox.filter((n) => n.to === "league").map((n) => n.title), ["Notícia · Time", "Notícia · Time", "Limite de avisos de hoje"]);
+  // o iPhone trocou o endereço: com o código, continua o mesmo aparelho, com o mesmo uso
+  const me = (await post("/sync", { sub: phones.league.sub, rules: {} }))[1];
+  assert.equal(me.used, 5);
+  assert.ok(!me.ownerCode);
+  phones.new = phone("new");
+  assert.deepEqual((await post("/sync", { sub: phones.new.sub, rules: {}, code: me.code }))[1], me);
 
   gone = true; // desinstalou: a inscrição some
   await post("/teste", { sub: phones.fan.sub });

@@ -78,6 +78,9 @@ só com o site aberto pelo ícone na tela de início.
 
 - `src/games.js` compara dois placares e decide o aviso; `src/football.js` dá nome à pontuação; `src/feeds.js` tem notícias e
   transferências; liga nova entra em `src/leagues.js`. Tipo novo de aviso: `NOTICE_TYPES` no site e `TYPES` no `worker.js`.
+- Além de liga e time, dá para seguir uma conferência, um bowl, o playoff ou as finais de conferência do college (`tagsOf`, em `games.js`).
+- Cada aparelho recebe até `DAILY_LIMIT` avisos por dia (`wrangler.jsonc`); o do dono não tem limite e é o único que usa o simulador.
+  Para liberar outro aparelho do dono: buscar "Código do dono" no site e digitar o código que aparece nas Preferências do primeiro.
 - `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
   sem esse arquivo, a opção não aparece no site.
 - A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.

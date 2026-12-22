@@ -12,10 +12,26 @@ const favLeagues = {
   has(lg) { return this.list().includes(lg); },
   toggle(lg) { const l = this.list(); localStorage.setItem("favLigas", JSON.stringify(l.includes(lg) ? l.filter((x) => x !== lg) : [...l, lg])); },
 };
-const isFollowed = (key) => { const [lg, id] = key.split(":"); return id ? favs.has(lg, id) : favLeagues.has(lg); };
+// Além de liga e time, a chave pode ser um grupo da liga: conferência ("cfb:c8"), um bowl ("cfb:g4018..."), o playoff
+// ("cfb:cfp") ou as finais de conferência ("cfb:ccg"). Grupo favoritado fica em favLeagues, junto das ligas.
+const isTeamKey = (key) => /:\d+$/.test(key);
+const isFollowed = (key) => (isTeamKey(key) ? favs.has(...key.split(":")) : favLeagues.has(key));
+const CONF_ID = { sec: 8, acc: 1, big12: 4, big10: 5, pac12: 9, usa: 12, midam: 15, mwest: 17, ind: 18, belte: 37, beltw: 37, american: 151 }; // igual a avisos/src/leagues.js
+const confKey = (c) => `cfb:c${CONF_ID[String(c.abbr || "").toLowerCase()] || 0}`;
+const confName = (c) => (/^belt/i.test(c.abbr || "") ? "Sun Belt" : confLabel(c));
+const bowlName = (g) => (g.note || "Jogo").replace(/ Presented by .*/, "");
+const CFB_GROUPS = [["cfb:cfp", "Playoff do college"], ["cfb:ccg", "Finais de conferência"]];
+// nome e página de uma liga ou conferência favoritada; null se não existe mais
+function followInfo(key) {
+  const [lg, tag] = key.split(":");
+  if (!LEAGUES[lg]) return null;
+  if (!tag) return { name: LG_NAME[lg], href: `#/${lg}`, logo: LEAGUES[lg].logo };
+  const c = lg === "cfb" && state.cfb.conferences.find((x) => confKey(x) === key);
+  return c ? { name: confName(c), href: "#/cfb", logo: LEAGUES.cfb.logo } : null;
+}
 
 const notices = {
-  url: null, code: "", busy: false, msg: "", open: "",
+  url: null, me: {}, busy: false, msg: "", open: "",
   supported: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window,
   // { "nfl": ["final"], "nfl:26": ["start", "score"] }; null = nunca ligou neste aparelho
   get rules() {
@@ -44,8 +60,8 @@ const notices = {
   // manda as escolhas ao serviço; se o iPhone descartou a inscrição, cria outra
   async sync() {
     if (!this.url || !this.on) return;
-    const { code } = await this.post("/sync", { sub: await this.sub(true), rules: this.rules });
-    this.code = code;
+    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, code: localStorage.getItem("avisosCodigo") || "" });
+    localStorage.setItem("avisosCodigo", this.me.code); // se o iPhone trocar a inscrição, o serviço reconhece o aparelho
   },
   syncSoon() {
     clearTimeout(this.timer);
@@ -73,6 +89,12 @@ const notices = {
     this.rules = r;
     this.syncSoon();
   },
+  // aparelho do dono do site: sem limite por dia e com o código do simulador
+  async claim(code) {
+    await this.allow();
+    await this.sync();
+    try { this.me = await this.post("/dono", { sub: await this.sub(false), code }); } catch (e) { throw new Error(/403/.test(e.message) ? "Código errado." : "Não deu para conferir agora. Tente mais tarde."); }
+  },
   async test() {
     await this.allow();
     const r = await this.sync().then(async () => this.post("/teste", { sub: await this.sub(false) })).catch(() => ({}));
@@ -84,11 +106,13 @@ const noticesShown = () => !!notices.url && (notices.supported || IOS);
 
 // ------------------------------------------------------------------ desenho
 const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21.5h4"/></svg>';
-const followHTML = (key) => `<span class="follow"><button type="button" class="btn" data-star="${esc(key)}"></button><button type="button" class="btn icon" data-bell="${esc(key)}" aria-label="Avisos" title="Avisos" hidden>${BELL}</button></span>`;
+const bellHTML = (key) => `<button type="button" class="btn icon" data-bell="${esc(key)}" aria-label="Avisos" title="Avisos" hidden>${BELL}</button>`;
+const followHTML = (key) => `<span class="follow"><button type="button" class="btn" data-star="${esc(key)}"></button>${bellHTML(key)}</span>`;
 const panelHTML = (key) => `<div class="card notice-panel" data-panel="${esc(key)}" hidden>${switchesHTML(key)}<p class="pref-msg" data-nmsg role="status" hidden></p></div>`;
 function switchesHTML(key) {
   if (!notices.supported) return '<p class="muted">Para receber avisos, abra o site pelo ícone na tela de início.</p>';
-  return NOTICE_TYPES.map(([t, name]) => `<label class="sw-row"><span>${name}<small class="muted" hidden></small></span><button type="button" class="sw" role="switch" data-sw="${esc(key)}" data-type="${t}" aria-label="${name}"></button></label>`).join("");
+  const gameOnly = /:(g\d+|cfp|ccg)$/.test(key); // bowl e playoff só têm aviso de jogo
+  return NOTICE_TYPES.filter(([t]) => !gameOnly || (t !== "moves" && t !== "news")).map(([t, name]) => `<label class="sw-row"><span>${name}<small class="muted" hidden></small></span><button type="button" class="sw" role="switch" data-sw="${esc(key)}" data-type="${t}" aria-label="${name}"></button></label>`).join("");
 }
 
 function noticesHTML() {
@@ -97,7 +121,10 @@ function noticesHTML() {
   return `<div class="pref-h">Avisos</div><p class="pref-msg" data-nmsg role="status" hidden></p>
     ${Object.entries(LEAGUES).map(([lg, l]) => `<details class="nt" data-nt="${lg}"><summary>${img(l.logo)}<b>${esc(l.name)}</b><span class="muted small" data-count="${lg}"></span></summary><div class="nt-body"></div></details>`).join("")}
     <div class="pref"><span>Aviso de teste</span><button type="button" class="btn" data-ntest>Enviar</button></div>
-    <div class="pref" data-ncode hidden><span>Código do simulador</span><code class="pref-code"></code></div>`;
+    <div class="pref" data-me="used" hidden><span>Avisos de hoje</span><b></b></div>
+    <div class="pref" data-me="code" hidden><span>Código do simulador</span><code class="pref-code"></code></div>
+    <div class="pref" data-me="ownerCode" hidden><span>Código do dono</span><code class="pref-code"></code></div>
+    ${location.hash.endsWith("/dono") ? '<form class="pref" data-claim><input class="btn" name="code" placeholder="Código do dono" aria-label="Código do dono" autocomplete="off" autocapitalize="characters"><button class="btn primary">Liberar</button></form>' : ""}`;
 }
 // os times só entram na página quando a liga é aberta: são mais de 130 no college
 function openLeague(box) {
@@ -107,13 +134,22 @@ function openLeague(box) {
   // quem tem aviso ligado ou é favorito vem primeiro
   const rank = (t) => (notices.rules?.[`${lg}:${t.id}`] ? 0 : favs.has(lg, t.id) ? 1 : 2);
   teams.sort((a, b) => rank(a) - rank(b));
-  body.innerHTML = `<div class="nt-all"><b>Toda a liga</b>${switchesHTML(lg)}</div>
+  const row = (key, name, logo = "") => `<details class="nt-team"><summary>${logo ? img(logo) : ""}<span>${esc(name)}</span><i data-lit="${esc(key)}">${BELL}</i></summary>${switchesHTML(key)}</details>`;
+  const group = (name, keys, rows) => `<details class="nt-group" data-keys="${esc(keys.join(" "))}"><summary><b>${name}</b><i data-litany>${BELL}</i></summary>${rows}</details>`;
+  let groups = "";
+  if (lg === "cfb") {
+    const confs = [...new Map([...state.cfb.conferences].sort((a, b) => confRank(a) - confRank(b)).map((c) => [confKey(c), confName(c)]))];
+    const bowls = (state.cfb.postGames || []).filter((g) => !g.completed && !/College Football Playoff/i.test(g.note || "")).sort((a, b) => new Date(a.date) - new Date(b.date)).map((g) => [`cfb:g${g.id}`, bowlName(g)]);
+    const cups = [...CFB_GROUPS, ...bowls];
+    groups = group("Conferências", confs.map(([k]) => k), confs.map(([k, n]) => row(k, n)).join("")) + group("Bowls e playoff", cups.map(([k]) => k), cups.map(([k, n]) => row(k, n)).join(""));
+  }
+  body.innerHTML = `<div class="nt-all"><b>Toda a liga</b>${switchesHTML(lg)}</div>${groups}
     <input type="search" class="btn nt-find" placeholder="Procurar time" aria-label="Procurar time">
-    ${teams.map((t) => `<details class="nt-team" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary>${switchesHTML(`${lg}:${t.id}`)}</details>`).join("")}`;
+    ${teams.map((t) => `<details class="nt-team by-name" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary>${switchesHTML(`${lg}:${t.id}`)}</details>`).join("")}`;
   const find = body.querySelector(".nt-find");
   find.addEventListener("input", () => {
     const q = fold(find.value.trim());
-    body.querySelectorAll(".nt-team").forEach((d) => { d.hidden = !fold(d.dataset.name).includes(q); });
+    body.querySelectorAll(".by-name").forEach((d) => { d.hidden = !fold(d.dataset.name).includes(q); });
   });
   paintNotices();
 }
@@ -140,6 +176,7 @@ function paintNotices() {
   });
   each("[data-panel]", (p) => { p.hidden = !noticesShown() || notices.open !== p.dataset.panel; });
   each("[data-lit]", (i) => i.classList.toggle("on", lit(i.dataset.lit)));
+  each("[data-keys]", (d) => d.querySelector("[data-litany]").classList.toggle("on", d.dataset.keys.split(" ").some(lit)));
   each("[data-sw]", (b) => {
     const { sw: key, type } = b.dataset, lg = key.split(":")[0];
     // a liga inteira já avisa este tipo: o do time não muda nada
@@ -152,11 +189,18 @@ function paintNotices() {
     note.textContent = byLeague ? ` já vem de ${LG_NAME[lg]}` : "";
   });
   each("[data-count]", (s) => {
-    const lg = s.dataset.count, n = notices.on ? Object.keys(notices.rules).filter((k) => k.startsWith(`${lg}:`)).length : 0;
-    s.textContent = [lit(lg) ? "Toda a liga" : "", n ? `${n} ${n === 1 ? "time" : "times"}` : ""].filter(Boolean).join(" · ");
+    const lg = s.dataset.count, mine = notices.on ? Object.keys(notices.rules).filter((k) => k.startsWith(`${lg}:`)) : [];
+    const count = (re, one, many) => { const n = mine.filter((k) => re.test(k)).length; return n ? `${n} ${n === 1 ? one : many}` : ""; };
+    s.textContent = [lit(lg) ? "Toda a liga" : "", count(/:c\d+$/, "conferência", "conferências"), count(/:(g\d+|cfp|ccg)$/, "bowl", "bowls"), count(/:\d+$/, "time", "times")].filter(Boolean).join(" · ");
   });
   each("[data-nmsg]", (p) => { p.hidden = !notices.msg; p.textContent = notices.msg; });
-  each("[data-ncode]", (d) => { d.hidden = !notices.code; d.querySelector("code").textContent = notices.code; });
+  each("[data-me]", (d) => {
+    const { me } = notices, k = d.dataset.me;
+    const v = k === "used" ? (!me.code ? "" : me.owner ? "Sem limite" : `${me.used} de ${me.limit}`) : me.owner ? me[k] : "";
+    d.hidden = !v;
+    d.lastElementChild.textContent = v || "";
+  });
+  each("[data-claim]", (f) => { f.hidden = !!notices.me.owner; });
   each("[data-ntest]", (b) => { b.disabled = notices.busy; });
 }
 
@@ -166,8 +210,7 @@ document.addEventListener("click", (e) => {
   const { star, bell, sw, type } = b.dataset;
   notices.msg = "";
   if (star) {
-    const [lg, id] = star.split(":");
-    if (id) favs.toggle(lg, id); else { favLeagues.toggle(lg); if (!favLeagues.has(lg)) notices.clear(lg); }
+    if (isTeamKey(star)) favs.toggle(...star.split(":")); else { favLeagues.toggle(star); if (!favLeagues.has(star)) notices.clear(star); }
     notices.open = isFollowed(star) ? star : ""; // favoritou: já abre os interruptores
   } else if (bell) notices.open = notices.open === bell ? "" : bell;
   else {
@@ -176,6 +219,12 @@ document.addEventListener("click", (e) => {
     (sw ? notices.toggle(sw, type) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
   }
   paintNotices();
+});
+document.addEventListener("submit", (e) => {
+  if (!e.target.matches("[data-claim]")) return;
+  e.preventDefault();
+  notices.msg = "";
+  notices.claim(e.target.elements.code.value).catch((err) => { notices.msg = err.message; }).then(paintNotices);
 });
 window.addEventListener("hashchange", () => { notices.open = ""; notices.msg = ""; });
 

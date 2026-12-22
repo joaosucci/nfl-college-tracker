@@ -49,6 +49,12 @@ test("lembrete antes do jogo", () => {
   assert.deepEqual(titles(at(60), at(40)), []);
 });
 
+test("grupos: conferência, bowl, playoff e final de conferência", () => {
+  assert.deepEqual(game("pre", 0, 0).tags.sort(), ["c1", "c8", "g1"]);
+  assert.ok(game("pre", 0, 0, { note: "College Football Playoff Semifinal at the Orange Bowl" }).tags.includes("cfp"));
+  assert.ok(game("pre", 0, 0, { note: "SEC Championship" }).tags.includes("ccg"));
+});
+
 test("jogo adiado", () => assert.deepEqual(titles(game("pre", 0, 0), game("post", 0, 0, { name: "STATUS_POSTPONED" })), ["Jogo adiado"]));
 
 test("quem pontuou, em frases reais da ESPN", () => {
