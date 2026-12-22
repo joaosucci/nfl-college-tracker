@@ -28,6 +28,11 @@ cd site && python3 -m http.server 8000
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
 
+## Preferências
+
+`#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
+altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/app.js`).
+
 ## Observação
 
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
