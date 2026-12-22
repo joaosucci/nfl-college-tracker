@@ -536,7 +536,7 @@ const PF_NS = "http://www.w3.org/2000/svg";
 const pfLum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 const pfEase = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const pfMix = (a, b, k) => a + (b - a) * k;
-const PF_INTRO = 1.5, PF_HOLD = 3;
+const PF_INTRO = 1.5, PF_HOLD = 4.5, PF_LOOPS = 3; // passa 3 vezes e congela até sair a próxima jogada
 
 function pfPos(keys, t) {
   if (t <= keys[0].t) return keys[0];
@@ -568,7 +568,7 @@ function pfFieldSVG(ctx) {
     const fs = Math.min(7.4, 47 / (nm.length * 0.56));
     const cx = x + 5, rot = side === "home" ? -90 : 90;
     return `<rect x="${x}" y="0" width="10" height="53.33" fill="${bg}"/><rect class="pf-ez" data-ez="${side}" x="${x}" y="0" width="10" height="53.33" fill="#fff" opacity="0"/>
-      <text data-cx="${cx}" data-rot="${rot}" data-len="${(nm.length * 0.6 * fs).toFixed(1)}" transform="translate(${cx} ${PF_CY}) rotate(${rot})" text-anchor="middle" dominant-baseline="central" font-size="${fs.toFixed(2)}" fill="${fg}" class="pf-ezt">${esc(nm)}</text>`;
+      <text data-cx="${cx}" data-rot="${rot}" data-len="${(nm.length * 0.7 * fs).toFixed(1)}" transform="translate(${cx} ${PF_CY}) rotate(${rot})" text-anchor="middle" dominant-baseline="central" font-size="${fs.toFixed(2)}" fill="${fg}" class="pf-ezt">${esc(nm)}</text>`;
   };
   let g = '<rect x="-30" y="-60" width="180" height="180" class="pf-out"/>';
   for (let i = 0; i < 10; i++) g += `<rect x="${10 + i * 10}" y="0" width="10" height="53.33" class="pf-g${i % 2}"/>`;
@@ -614,9 +614,10 @@ class PlayField {
     this.paintBtn();
   }
   destroy() { cancelAnimationFrame(this.raf); this.raf = 0; this.ro.disconnect(); this.io.disconnect(); this.dead = true; }
-  paintBtn() { this.$('[data-a="play"]').textContent = this.playing && !this.reduced ? "❚❚ Pausar" : "▶ Ver jogada"; }
+  paintBtn() { this.$('[data-a="play"]').textContent = this.frozen ? "▶ Ver de novo" : this.playing && !this.reduced ? "❚❚ Pausar" : "▶ Ver jogada"; }
   toggle() {
     if (this.reduced) { this.once = true; this.clock = -PF_INTRO; this.start(); return; }
+    if (this.frozen) { this.frozen = false; this.playing = true; this.loops = 0; this.clock = -PF_INTRO; this.paintBtn(); this.start(); return; }
     this.playing = !this.playing; this.paintBtn(); if (this.playing) this.start();
   }
   // dados novos do jogo: se saiu jogada nova, mostra em ordem; se nada mudou, a animação continua como está
@@ -653,7 +654,7 @@ class PlayField {
     const p = this.plays[i];
     if (!p) return;
     if (!keepQueue) this.queue = [];
-    this.idx = i; this.cur = p; this.loops = 0;
+    this.idx = i; this.cur = p; this.loops = 0; this.frozen = false; this.paintBtn();
     this.paintNav();
     const tok = (this.tok = (this.tok || 0) + 1);
     const ctx = this.ctx;
@@ -756,7 +757,7 @@ class PlayField {
       this.raf = 0;
       if (this.dead) return;
       if (!this.host.isConnected) { this.destroy(); return; }
-      const run = this.script && this.visible && (this.reduced ? this.once : this.playing);
+      const run = this.script && this.visible && !this.frozen && (this.reduced ? this.once : this.playing);
       if (!run) return;
       const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
       this.last = now;
@@ -768,12 +769,15 @@ class PlayField {
   }
   advance(dt) {
     this.clock += dt;
-    if (this.clock < this.script.end + this.hold()) return;
+    // na última repetição para um pouco antes, para congelar sem o campo começar a se afastar
+    const last = this.loops >= PF_LOOPS - 1 && !this.queue.length;
+    if (this.clock < this.script.end + this.hold() - (last ? 0.5 : 0)) return;
     this.loops++;
     if (this.reduced) { this.once = false; this.clock = this.script.end + 1; return; }
-    this.clock = -PF_INTRO;
-    if (this.queue.length) this.nextQueued();
-    else this.onLoop?.(this.loops);
+    if (this.queue.length) { this.clock = -PF_INTRO; this.nextQueued(); return; }
+    // congela no fim da jogada, ainda com o campo aproximado e os jogadores à vista
+    if (this.loops >= PF_LOOPS) { this.frozen = true; this.clock = this.script.end + this.hold() - 0.5; this.paintBtn(); } else this.clock = -PF_INTRO;
+    this.onLoop?.(this.loops);
   }
   ballAt(t) {
     const B = this.script.ball;
