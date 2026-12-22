@@ -114,7 +114,41 @@ tbody tr:hover td { background: var(--panel-2); }
 .rank-num { width: 26px; text-align: right; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 18px; color: var(--muted); }
 .move { font-size: 12px; margin-left: auto; font-weight: 600; }
 
-/* Chaveamento e jogos */
+/* Chave dos playoffs (bracket.js) */
+.bk { position: relative; margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); overflow: hidden; }
+.bk-view { position: relative; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.bk-view.zoomed { touch-action: none; cursor: grab; }
+.bk-view.drag { cursor: grabbing; }
+.bk-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.bk-canvas svg { position: absolute; inset: 0; }
+.bk-canvas path { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+.bk-canvas path.on { stroke: var(--muted); }
+.bk-head { position: absolute; top: 8px; text-align: center; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 19px; line-height: 1; white-space: nowrap; }
+.bk-head small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.bk-box { position: absolute; width: 138px; background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong); overflow: hidden; -webkit-touch-callout: none; }
+a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
+.bk-box.final { box-shadow: 0 0 0 2px var(--gold); }
+.bk-cap { height: 22px; line-height: 22px; padding: 0 8px; font-size: 12px; color: var(--muted); background: var(--panel-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-cap.live { color: var(--accent); font-weight: 700; }
+.bk-row { display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 8px 0 5px; border-top: 1px solid var(--line); font-family: "Barlow Condensed", sans-serif; font-size: 23px; font-weight: 600; }
+.bk-seed { flex: 0 0 15px; text-align: right; font-size: 14px; color: var(--muted); }
+.bk-logo { width: 28px; height: 28px; object-fit: contain; }
+.bk-score { margin-left: auto; font-variant-numeric: tabular-nums; }
+.bk-row.win { font-weight: 800; }
+.bk-row.lose { color: var(--muted); font-weight: 500; }
+.bk-row.lose .bk-logo { opacity: .55; }
+.bk-tbd { font: italic 13px/1.1 "Barlow", sans-serif; color: var(--muted); padding-left: 4px; }
+.bk-champ { position: absolute; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; color: var(--gold); font-family: "Barlow Condensed", sans-serif; font-size: 19px; line-height: 1; }
+.bk-champ img { width: 74px; height: 74px; object-fit: contain; }
+.bk-tools { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: var(--panel); }
+.bk-tools button { min-width: 42px; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--panel); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
+.bk-tools button[data-z="in"], .bk-tools button[data-z="out"] { font-size: 20px; line-height: 1; }
+.bk-tools button:disabled { opacity: .4; cursor: default; }
+.bk-tools .bk-full-btn { margin-left: auto; }
+.bk.full { position: fixed; inset: 0; z-index: 200; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.bk.full .bk-view { flex: 1; min-height: 0; }
+
+/* Jogos */
 .match { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
 .match .note { font-size: 12px; color: var(--muted); padding: 4px 10px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
 .match .slot { display: flex; align-items: center; gap: 8px; padding: 7px 10px; }
@@ -177,7 +211,7 @@ tbody tr:hover td { background: var(--panel-2); }
 @media (max-width: 720px) {
   .grid.two, .grid.side { grid-template-columns: 1fr; }
   .actions { width: 100%; margin-left: 0; }
-  #search { flex: 1; width: auto; }
+  #search { flex: 1; width: auto; min-width: 0; }
   .search-results { left: 12px; right: 12px; width: auto; top: 96px; }
   .hide-sm { display: none; }
   h1 { font-size: 28px; }
@@ -366,6 +400,8 @@ details.sec:not([open]) > summary h2 { color: var(--muted); }
 .sr-sec { padding: 6px 12px 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .search-results .sr-r { margin-left: auto; white-space: nowrap; padding-left: 8px; }
 #search { width: 260px; }
+/* celular: letra de 16px (abaixo disso o iPhone dá zoom ao focar) e resultados dentro da tela */
+@media (max-width: 720px) { #search { width: auto; font-size: 16px; } .search-results { width: auto; } }
 details.pos-sec { margin-bottom: 10px; }
 details.pos-sec > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
 details.pos-sec > summary h3 { margin: 0; }
@@ -757,36 +793,12 @@ body.no-scroll { overflow: hidden; }
   .sim-btns .btn { flex: none; }
 }
 
-/* Chave dos playoffs (bracket.js) */
-.bk { position: relative; margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); overflow: hidden; }
-.bk-view { position: relative; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
-.bk-view.zoomed { touch-action: none; cursor: grab; }
-.bk-view.drag { cursor: grabbing; }
-.bk-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.bk-canvas svg { position: absolute; inset: 0; }
-.bk-canvas path { fill: none; stroke: var(--line-strong); stroke-width: 2; }
-.bk-canvas path.on { stroke: var(--muted); }
-.bk-head { position: absolute; top: 8px; text-align: center; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 19px; line-height: 1; white-space: nowrap; }
-.bk-head small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
-.bk-box { position: absolute; width: 138px; background: var(--panel); border-radius: 6px; box-shadow: 0 0 0 1px var(--line-strong); overflow: hidden; -webkit-touch-callout: none; }
-a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
-.bk-box.final { box-shadow: 0 0 0 2px var(--gold); }
-.bk-cap { height: 22px; line-height: 22px; padding: 0 8px; font-size: 12px; color: var(--muted); background: var(--panel-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bk-cap.live { color: var(--accent); font-weight: 700; }
-.bk-row { display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 8px 0 5px; border-top: 1px solid var(--line); font-family: "Barlow Condensed", sans-serif; font-size: 23px; font-weight: 600; }
-.bk-seed { flex: 0 0 15px; text-align: right; font-size: 14px; color: var(--muted); }
-.bk-logo { width: 28px; height: 28px; object-fit: contain; }
-.bk-score { margin-left: auto; font-variant-numeric: tabular-nums; }
-.bk-row.win { font-weight: 800; }
-.bk-row.lose { color: var(--muted); font-weight: 500; }
-.bk-row.lose .bk-logo { opacity: .55; }
-.bk-tbd { font: italic 13px/1.1 "Barlow", sans-serif; color: var(--muted); padding-left: 4px; }
-.bk-champ { position: absolute; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; color: var(--gold); font-family: "Barlow Condensed", sans-serif; font-size: 19px; line-height: 1; }
-.bk-champ img { width: 74px; height: 74px; object-fit: contain; }
-.bk-tools { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: var(--panel); }
-.bk-tools button { min-width: 42px; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--panel); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
-.bk-tools button[data-z="in"], .bk-tools button[data-z="out"] { font-size: 20px; line-height: 1; }
-.bk-tools button:disabled { opacity: .4; cursor: default; }
-.bk-tools .bk-full-btn { margin-left: auto; }
-.bk.full { position: fixed; inset: 0; z-index: 200; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.bk.full .bk-view { flex: 1; min-height: 0; }
+/* ---------- Topo sem esfumaçado no iPhone (site na tela de início) ----------
+   Desde o iOS 26 o sistema borra o topo do app, a não ser que exista ali um elemento fixo, de largura
+   total e com cor sólida: aí a barra do relógio fica lisa nessa cor. Esta faixa só declara a cor
+   (background-clip: text não pinta nada). Precisa ter mais de 10px de altura.
+   Regras do WebKit: https://github.com/rexdotsh/ios-pwa-top-blur */
+.status-strip { display: none; }
+@media (display-mode: standalone) {
+  .status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647; pointer-events: none; background-color: var(--head-bg); -webkit-background-clip: text; background-clip: text; }
+}
