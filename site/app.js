@@ -714,13 +714,13 @@ function boxScoreHTML(d, lg) {
   }
   return html;
 }
-async function renderGame(lg, id) {
+async function renderGame(lg, id, sim = null) {
   const here = location.hash;
   const first = !app.querySelector(".game-page");
   if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
   let d;
   try {
-    d = await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(id)}`);
+    d = sim ? sim.d : await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(id)}`);
   } catch (e) {
     if (first) app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
     return;
@@ -758,15 +758,17 @@ async function renderGame(lg, id) {
     <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
-      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· atualiza sozinho a cada 30 s</span>' : ""}</div>${sitHTML}${lineScore}</div>
-    ${status.state !== "post" ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
+      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· ' + (sim ? "simulação" : "atualiza sozinho a cada 30 s") + "</span>" : ""}</div>${sitHTML}${lineScore}${status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : ""}</div>
+    ${sim ? sim.panel : ""}<div id="pf-host"></div>
+    ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
     ${status.state === "pre" ? previewHTML(d, lg, home, away) : ""}
     ${winProbSVG(d, home, away, lg)}
     ${scoring ? `<details class="sec" open><summary><h2>Pontuações <span class="muted small">· a mais recente em cima</span></h2></summary><ul class="news">${scoring}</ul></details>` : ""}
     ${drivesHTML(d, lg, home, away)}
-    ${status.state === "pre" ? "" : boxScoreHTML(d, lg)}
-    ${lineupsHTML(lg, away, home)}
+    ${status.state === "pre" || sim ? "" : boxScoreHTML(d, lg)}
+    ${sim ? "" : lineupsHTML(lg, away, home)}
     <p class="legend">Fonte: ESPN.</p></div>`);
+  if (live) mountPlayField(d, lg, sim?.jump);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
     if (x.dataset.bound) return;
@@ -778,7 +780,7 @@ async function renderGame(lg, id) {
   app.querySelectorAll("details.drive").forEach((x) => !x.dataset.bound && (x.dataset.bound = "1") && x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
   if (status.state === "pre") loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
   clearTimeout(state.gameTimer);
-  if (live) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
+  if (live && !sim) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
 }
 
 // ------------------------------------------------------------------ Prévia do jogo (antes de começar)
@@ -2895,7 +2897,7 @@ function route(keepScroll = false, force = false) {
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
   if (a === "bowl") tab = "cfb";
-  if (a === "jogo") tab = "jogos";
+  if (a === "jogo" || a === "simular") tab = "jogos";
   if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   // barra de baixo (celular)
@@ -2911,12 +2913,13 @@ function route(keepScroll = false, force = false) {
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
   if (keepScroll && a === "time") drawTeamSchedule(); // placar ao vivo no calendário do time
   if (keepScroll && !force && !(a === "jogos" || !parts.length)) return;
-  if (keepScroll && (["time", "jogador", "bowl", "jogo", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
+  if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
     if (a === "time") renderTeam(b, c);
     else if (a === "jogador") renderPlayer(b, c);
     else if (a === "bowl") renderGame("cfb", b);
     else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
+    else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches();
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);

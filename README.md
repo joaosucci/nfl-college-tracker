@@ -31,3 +31,10 @@ Em **Actions → Atualizar dados e publicar → Run workflow**.
 
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
 [CollegeFootballData.com](https://collegefootballdata.com) é a alternativa para o college.
+
+## Campo animado e simulação
+
+`site/playfield.js` desenha o campo da página do jogo ao vivo e anima a última jogada em repetição.
+Para ver sem ter jogo ao vivo, abra `#/simular` (ou `#/simular/nfl/ID_DO_JOGO`, também pelo botão
+na página de um jogo encerrado): é um jogo real que já acabou, passando como se fosse ao vivo.
+Jogadores, jardas e resultado vêm da ESPN; a curva do caminho e a posição na largura do campo são estimadas.

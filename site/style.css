@@ -720,3 +720,48 @@ body.no-scroll { overflow: hidden; }
   .sched-row .sr { font-size: 13px; }
   .sched-row .sr .small { display: none; }
 }
+
+/* Campo animado do jogo ao vivo (playfield.js) */
+.pf { padding: 12px; margin: 12px 0; }
+.pf-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 22px; margin-bottom: 8px; }
+.pf-sit { font-weight: 700; }
+.pf-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pf-stage { overflow: hidden; border-radius: 6px; }
+.pf-svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; }
+.pf-out { fill: #35593a; } .pf-g0 { fill: #4a7a4f; } .pf-g1 { fill: #437248; }
+[data-theme="dark"] .pf-out { fill: #1c3122; } [data-theme="dark"] .pf-g0 { fill: #2f5236; } [data-theme="dark"] .pf-g1 { fill: #2a4a30; }
+.pf-yl { stroke: #fff; opacity: .55; fill: none; }
+.pf-bd { fill: none; stroke: #fff; stroke-width: .45; }
+.pf-num { fill: #fff; opacity: .6; font-size: 4.2px; font-weight: 700; text-anchor: middle; letter-spacing: .5px; }
+.pf-ezt { font-weight: 800; letter-spacing: .04em; }
+.pf-post line { stroke: #f3c623; stroke-width: .7; } .pf-post circle { fill: #f3c623; }
+.pf-los line { stroke: #2f7cf6; stroke-width: .5; } .pf-fd line { stroke: #ffd60a; stroke-width: .5; }
+.pf-tr { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pf-tr.pass, .pf-tr.kick { stroke-dasharray: 1 7; }
+.pf-tr.run { stroke: #ffd60a; } .pf-tr.run.d { stroke: #ff7a59; }
+.pf-tr.loss, .pf-tr.loose { stroke: #ff7a59; stroke-dasharray: 5 6; } .pf-tr.pen { stroke: #ffd60a; stroke-dasharray: 5 6; }
+.pf-tok .bg { fill: #eceae5; } .pf-tok .ini { fill: #3a3a37; font-weight: 700; }
+.pf-tok .nm { fill: #fff; font-size: 11.5px; font-weight: 700; paint-order: stroke; stroke: rgba(0,0,0,.72); stroke-width: 2.6px; stroke-linejoin: round; }
+.pf-ball path { fill: #8a4a22; stroke: #fff; stroke-width: 1.1; } .pf-ball .lace { fill: none; stroke-width: 1; }
+.pf-sh { fill: #000; } .pf-flag path { fill: #ffd60a; stroke: rgba(0,0,0,.45); stroke-width: .8; }
+.pf-big text { font-weight: 800; letter-spacing: .02em; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 7px; stroke-linejoin: round; }
+.pf-big.bad text { fill: #ffb09c; } .pf-big.good text, .pf-big.flag text { fill: #ffd60a; } .pf-big.td text { stroke-width: 12px; }
+.pf-cap { min-height: 46px; margin: 10px 0; line-height: 1.4; }
+.pf-tag { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; }
+.pf-tag.good { background: var(--win); border-color: var(--win); color: #fff; } .pf-tag.turn { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pf-tag.flag { background: #ffd60a; border-color: #ffd60a; color: #1d1d1b; } .pf-tag.fail { color: var(--accent); }
+.pf-sub { margin-left: 6px; }
+.pf-ctl { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-ctl [data-a="prev"], .pf-ctl [data-a="next"] { min-width: 44px; font-size: 18px; line-height: 1; }
+.pf-ctl .btn:disabled { opacity: .4; cursor: default; }
+.pf-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; }
+.pf-leg i { display: inline-block; width: 4px; height: 12px; border-radius: 1px; margin-right: 5px; vertical-align: -2px; } .pf-leg .los { background: #2f7cf6; } .pf-leg .fd { background: #ffd60a; }
+.sim-panel { padding: 12px; margin: 12px 0; } .sim-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sim-link { margin: 12px 0 0; }
+@media (max-width: 720px) {
+  .pf { padding: 10px; }
+  .pf-cap { min-height: 68px; }
+  .pf-ctl .btn, .sim-btns .btn { min-height: 38px; }
+  .sim-btns { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .sim-btns .btn { flex: none; }
+}
