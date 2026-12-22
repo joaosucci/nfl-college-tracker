@@ -727,8 +727,8 @@ function gameCard(lg, g) {
     ? lg === "cfb" ? `<a href="#/bowl/${esc(g.id)}" title="Ver detalhes">${esc(g.note)} ›</a>` : esc(g.note)
     : "";
   const canOpen = g.teams.every((t) => t.id && t.id !== "undefined");
-  return `<div class="match${isFav ? " fav" : ""}${isXmas(g) ? " xmas" : ""}${g.state === "in" ? " is-live" : ""}${canOpen ? " clickable" : ""}" ${canOpen ? `data-href="${gameHref(lg, g.id)}" title="${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Ver estatísticas do jogo" : "Ver a prévia"}"` : ""}>${xmasDeco(g)}<div class="note">${tag}${note}${worthTag(g)}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
-    <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Estatísticas do jogo" : "Prévia"} ›</a>` : ""}</div></div>`;
+  return `<div class="match${isFav ? " fav" : ""}${isXmas(g) ? " xmas" : ""}${g.state === "in" ? " is-live" : ""}${canOpen ? " clickable" : ""}" ${canOpen ? `data-href="${gameHref(lg, g.id)}" title="${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Ver estatísticas do jogo" : "Ver a prévia"}"` : ""}>${xmasDeco(g)}<div class="note">${tag}${note}${worthTag(g)}</div>${row(away)}${row(home)}<div class="match-foot">${g.state !== "post" ? brTVHTML(lg, g) : ""}
+    <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? `<span class="go"> · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Estatísticas do jogo" : "Prévia"} ›</a></span>` : ""}</div></div></div>`;
 }
 // nome curto do bowl ou da fase dos playoffs, para o rodapé do card pequeno.
 // Devolve [essencial, complemento]: o complemento some inteiro quando não cabe na linha.
