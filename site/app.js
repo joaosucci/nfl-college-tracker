@@ -2461,7 +2461,7 @@ function renderPower(lg) {
       <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     </div>
-    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Tabela que falta</th><th>Rank ESPN FPI</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Adversários que faltam</th><th>Rank ESPN FPI</th></tr></thead><tbody>
       ${shown.map((r, i) => {
         const left = r.o.sosLeft, past = r.o.sos;
         const diffRank = r.o.fpiRank != null ? r.o.fpiRank - (i + 1) : null;
@@ -2477,13 +2477,23 @@ function renderPower(lg) {
 }
 
 // ------------------------------------------------------------------ Playoff picture (NFL)
-const CLINCH = { "*": "Garantiu o seed 1 e a folga", z: "Garantiu a divisão", y: "Garantiu wild card", x: "Garantiu vaga", e: "Eliminado" };
+// Símbolos no lugar de textos: P = playoff, D = divisão; verde = já garantiu
+const PIC_CUP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1h8v1.5h3V5a3 3 0 0 1-3.2 3A4 4 0 0 1 9 9.9V12h2.5v2.5h-7V12H7V9.9A4 4 0 0 1 4.2 8 3 3 0 0 1 1 5V2.5h3zm0 3H2.5v1A1.5 1.5 0 0 0 4 6.5zm8 0v2.5A1.5 1.5 0 0 0 13.5 5V4z"/></svg>';
+const PIC_SYM = {
+  bye: '<span class="pic-sym ok" role="img" aria-label="Garantiu o seed 1 e a folga">★</span>',
+  div: `<span class="pic-sym ok" role="img" aria-label="Garantiu a divisão">${PIC_CUP}D</span>`,
+  po: '<span class="pic-sym ok" role="img" aria-label="Garantiu os playoffs">100% P</span>',
+};
+// só o clincher da ESPN vale como garantido; 100% na projeção ainda não é vaga matemática
+const picPct = (v) => (v >= 99.5 ? "&gt;99%" : pctTxt(v));
 function nflPictureHTML() {
   const d = state.nfl;
   const odds = d.odds?.teams || {};
   const pct = (id, k) => odds[id]?.[k];
-  const chip = (t) => (t.clincher && CLINCH[t.clincher] ? `<span class="clinch ${t.clincher === "e" ? "out" : ""}">${CLINCH[t.clincher]}</span>` : "");
-  const row = (lg, t, seed, note) => `<tr><td>${seed ?? ""}</td><td class="l">${teamLink("nfl", t)} ${chip(t)}</td><td>${esc(t.record)}</td><td class="muted small">${esc(note || "")}</td>${pctCell(pct(t.id, "playoffs"))}${pctCell(pct(t.id, "div"))}<td>${odds[t.id]?.sosLeft != null ? `${odds[t.id].sosLeft}º` : "—"}</td></tr>`;
+  const inPo = (t) => ["*", "z", "y", "x"].includes(t.clincher);
+  const inDiv = (t) => ["*", "z"].includes(t.clincher);
+  const chance = (v, k) => { const x = picPct(v); return x === "—" ? '<span class="muted">—</span>' : `${x} <span class="pic-k">${k}</span>`; };
+  const row = (t, seed, note) => `<tr><td>${seed}</td><td class="l">${teamLink("nfl", t, t.clincher === "*" ? PIC_SYM.bye : "")}${note ? `<span class="pic-div">${esc(note)}</span>` : ""}</td><td>${esc(t.record)}</td><td>${inPo(t) ? PIC_SYM.po : chance(pct(t.id, "playoffs"), "P")}</td><td>${inDiv(t) ? PIC_SYM.div : chance(pct(t.id, "div"), "D")}</td></tr>`;
   const conf = (c) => {
     const all = c.divisions.flatMap((dv) => dv.teams.map((t) => ({ ...t, dname: dv.name })));
     const byId = Object.fromEntries(all.map((t) => [t.id, t]));
@@ -2492,13 +2502,13 @@ function nflPictureHTML() {
     const rest = all.filter((t) => !seedIds.has(t.id));
     const hunt = rest.filter((t) => t.clincher !== "e" && (pct(t.id, "playoffs") ?? 1) > 0).sort((a, b) => (pct(b.id, "playoffs") || 0) - (pct(a.id, "playoffs") || 0));
     const out = rest.filter((t) => !hunt.includes(t));
-    const head = `<thead><tr><th>Seed</th><th class="l">Time</th><th>Campanha</th><th></th><th>Playoffs</th><th>Divisão</th><th>Tabela que falta</th></tr></thead>`;
+    const head = `<thead><tr><th>Seed</th><th class="l">Time</th><th>Camp.</th><th>Playoff</th><th>Divisão</th></tr></thead>`;
     return `<h3>${esc(c.name)}</h3><div class="scroll"><table class="odds-tbl picture">${head}<tbody>
-      <tr class="grp"><td colspan="7">Líderes de divisão (seeds 1 a 4)</td></tr>
-      ${seeds.slice(0, 4).map((t, i) => row("nfl", t, i + 1, t.dname)).join("")}
-      <tr class="grp"><td colspan="7">Wild cards (seeds 5 a 7)</td></tr>
-      ${seeds.slice(4, 7).map((t, i) => row("nfl", t, i + 5, "")).join("")}
-      ${hunt.length ? `<tr class="grp"><td colspan="7">Na briga</td></tr>${hunt.map((t) => row("nfl", t, "", "")).join("")}` : ""}
+      <tr class="grp"><td colspan="5">Líderes de divisão (seeds 1 a 4)</td></tr>
+      ${seeds.slice(0, 4).map((t, i) => row(t, i + 1, String(t.dname || "").replace(/^[AN]FC /, ""))).join("")}
+      <tr class="grp"><td colspan="5">Wild cards (seeds 5 a 7)</td></tr>
+      ${seeds.slice(4, 7).map((t, i) => row(t, i + 5, "")).join("")}
+      ${hunt.length ? `<tr class="grp"><td colspan="5">Na briga</td></tr>${hunt.map((t) => row(t, "", "")).join("")}` : ""}
       </tbody></table></div>
       ${out.length ? `<p class="muted small">Fora: ${out.map((t) => esc(t.short || t.abbr)).join(", ")}.</p>` : ""}`;
   };
@@ -2508,8 +2518,10 @@ function nflPictureHTML() {
     return { g, stake };
   }).filter((x) => x.stake > 0.05).sort((a, b) => b.stake - a.stake).slice(0, 6);
   const tm = teamMap("nfl");
-  const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="grid three">${games.map(({ g }) => `<a class="card pic-game" href="${gameHref("nfl", g.id)}">${g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1)).map((t) => `<div>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.short || t.abbr)}</b> <span class="muted small">${esc(tm[t.id]?.record || "")} · playoffs ${pctTxt(pct(t.id, "playoffs"))}</span></div>`).join("")}<div class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</div></a>`).join("")}</div>` : "";
-  return `<details class="sec" open><summary><h2>Playoff picture</h2></summary>
+  const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="grid three">${games.map(({ g }) => `<a class="card pic-game" href="${gameHref("nfl", g.id)}">${g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1)).map((t) => `<div>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.short || t.abbr)}</b> <span class="muted small">${esc(tm[t.id]?.record || "")} · ${inPo(tm[t.id] || t) ? "100%" : picPct(pct(t.id, "playoffs"))} P</span></div>`).join("")}<div class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</div></a>`).join("")}</div>` : "";
+  const bye = allTeams("nfl").some((t) => t.clincher === "*");
+  const legend = `<span class="pic-legend">${bye ? `<span>${PIC_SYM.bye} seed 1 e folga</span>` : ""}<span>${PIC_SYM.div} garantiu a divisão</span><span>${PIC_SYM.po} garantiu os playoffs</span><span><b class="pic-k">% P</b> chance de playoff</span><span><b class="pic-k">% D</b> chance de divisão</span></span>`;
+  return `<details class="sec" open><summary class="pic-top"><h2>Playoff picture</h2>${legend}</summary>
     ${gamesHTML}${d.conferences.map(conf).join("")}</details>`;
 }
 
