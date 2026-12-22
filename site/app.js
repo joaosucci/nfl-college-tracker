@@ -279,6 +279,10 @@ const prefs = {
   get theme() { return localStorage.getItem("theme") || "auto"; }, // auto = segue o aparelho
   get units() { return localStorage.getItem("units") || "us"; },
 };
+// Moeda por liga ("cur-nfl"): vale para toda liga do LEAGUES com "money" (a moeda em que ela paga), que é também o padrão.
+for (const [lg, l] of Object.entries(LEAGUES)) {
+  if (l.money) Object.defineProperty(prefs, `cur-${lg}`, { get() { const c = localStorage.getItem(`cur-${lg}`); return CURRENCIES[c] ? c : l.money; } });
+}
 // Altura e peso chegam da ESPN em pés e libras (6' 4", 225 lbs). As jardas do jogo não mudam.
 function fmtHeight(h) {
   const m = prefs.units === "metric" && /^(\d+)'\s*(?:([\d.]+)")?/.exec(h || "");

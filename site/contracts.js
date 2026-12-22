@@ -3,11 +3,6 @@
 "use strict";
 
 const CURRENCIES = { USD: ["US$", "Dólar"], BRL: ["R$", "Real"], EUR: ["€", "Euro"], GBP: ["£", "Libra"] };
-// Moeda por liga: vale para toda liga do LEAGUES com "money" (a moeda em que ela paga), que é também o padrão.
-for (const [lg, l] of Object.entries(LEAGUES)) {
-  if (!l.money) continue;
-  Object.defineProperty(prefs, `cur-${lg}`, { get() { const c = localStorage.getItem(`cur-${lg}`); return CURRENCIES[c] ? c : l.money; } });
-}
 let moneyLoading = null;
 function loadMoney() {
   moneyLoading = moneyLoading || Promise.all([load("contracts-nfl"), load("rates").catch(() => null)])
