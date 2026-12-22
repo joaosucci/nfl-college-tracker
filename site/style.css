@@ -1118,3 +1118,16 @@ body.no-scroll { overflow: hidden; }
   .field .dot .plabel { padding: 0 3px; font-size: 9px; letter-spacing: 0; white-space: nowrap; }
   .field .dot .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
 }
+
+/* ---------- O que assistir hoje ---------- */
+.picks { margin: 0 0 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 6px; background: var(--panel); }
+.picks h4 { margin: 0; padding: 9px 12px 3px; font: 700 16px/1.1 "Barlow Condensed", sans-serif; text-transform: uppercase; }
+.pick { display: grid; grid-template-columns: 62px 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 12px; }
+.pick + .pick { border-top: 1px solid var(--line); }
+.pick-t { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pick-t .live { font-size: 11px; white-space: nowrap; }
+.pick-g { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.pick-g img { width: 20px; height: 20px; object-fit: contain; }
+.pick-f { color: var(--gold); }
+.pick .br-tv { padding: 0; }
+@media (max-width: 720px) { .pick { grid-template-columns: 54px 1fr; } .pick .br-tv { grid-column: 2; } }
