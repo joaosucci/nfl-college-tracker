@@ -813,7 +813,11 @@ body.no-scroll { overflow: hidden; }
 .mini-row.win { font-weight: 700; }
 .mini-row.lose { color: var(--muted); }
 .mini-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; font-size: 11px; color: var(--muted); }
-.mini-foot .lg-tag { font-size: 9px; }
+.mini-foot .lg-tag { font-size: 9px; flex: none; margin-right: 5px; }
+/* bowl ou fase: uma linha só; o complemento ("Bowl", "CFP") cai para a linha escondida quando não cabe */
+.mini-round { flex: 1; font-size: 10.5px; line-height: 1.25; min-width: 0; height: 1.25em; overflow: hidden; }
+.mini-round > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+.mini-status { flex: none; margin-left: 4px; }
 @media (max-width: 720px) {
   .mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .mini { font-size: 13px; }
