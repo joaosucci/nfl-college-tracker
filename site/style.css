@@ -217,6 +217,13 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .tx-get { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .tx-asset { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 14px; line-height: 1.25; }
 .tx-asset .tx-shot { width: 32px; height: 32px; }
+.dr-rounds { display: flex; }
+.dr-rounds button { flex: 1; }
+.dr-n { flex: none; width: 28px; text-align: right; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dr-sub img { display: inline-block; width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; margin-right: 4px; }
+.dr-sub a { color: inherit; }
+.dr-to { flex: none; display: flex; align-items: center; gap: 5px; }
+.dr-to i { font-style: normal; color: var(--muted); }
 .tx-more { display: block; margin: 14px auto 0; }
 .tx-more[hidden] { display: none; }
 .tx-link { margin-top: 8px; display: inline-block; justify-self: start; grid-column: 1 / -1; }

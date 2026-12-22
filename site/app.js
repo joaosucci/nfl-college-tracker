@@ -1608,6 +1608,7 @@ async function renderTeam(lg, id) {
         ${teamOddsLine(lg, id)}
         <div class="stadium" id="stadium"></div>
         <a class="btn small tx-link" href="#/transferencias/${lg === "cfb" ? "cfb/" : ""}${esc(id)}">${lg === "cfb" ? "Transfer portal" : "Transferências"}</a>
+        ${lg === "nfl" ? `<a class="btn small tx-link" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
@@ -3251,6 +3252,7 @@ function route(keepScroll = false, force = false) {
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
   if (a === "bowl") tab = "cfb";
+  if (a === "draft") tab = "nfl";
   if (a === "jogo" || a === "simular") tab = "jogos";
   if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
@@ -3276,6 +3278,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches();
     else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else renderTransactions(b); }
+    else if (a === "draft") renderDraft(b, c);
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);
