@@ -497,7 +497,7 @@ function miniCard(lg, g) {
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
   const isFav = g.teams.some((t) => favs.has(lg, t.id));
-  const row = (t) => `<span class="mini-row ${g.completed ? (t.winner ? "win" : "lose") : ""}">${img(t.logo)}<span class="mini-name">${esc(shortName(lg, t))}</span><span class="score">${g.state === "pre" ? "" : esc(t.score)}</span></span>`;
+  const row = (t) => `<span class="mini-row ${t.winner ? "win" : g.teams.some((x) => x.winner) ? "lose" : ""}">${img(t.logo)}<span class="mini-name">${esc(shortName(lg, t))}</span><span class="score">${g.state === "pre" ? "" : esc(t.score)}</span></span>`;
   const status = isStaleLive(g) ? "atualizando…" : g.status;
   return `<a class="mini${isFav ? " fav" : ""}" href="${gameHref(lg, g.id)}" title="${esc(g.note || "Ver estatísticas do jogo")}">${row(away)}${row(home)}<span class="mini-foot"><span class="lg-tag ${lg}">${LG_NAME[lg]}</span><span>${esc(status)}</span></span></a>`;
 }
