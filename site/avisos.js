@@ -109,7 +109,14 @@ function openLeague(box) {
   teams.sort((a, b) => rank(a) - rank(b));
   body.innerHTML = `<div class="nt-all"><b>Toda a liga</b>${switchesHTML(lg)}</div>
     <input type="search" class="btn nt-find" placeholder="Procurar time" aria-label="Procurar time">
-    ${teams.map((t) => `<details class="nt-team" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary>${switchesHTML(`${lg}:${t.id}`)}</details>`).join("")}`;
+    ${teams.map((t) => `<details class="nt-team" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary></details>`).join("")}`;
+  // e os interruptores de cada time, só quando ele é aberto: com todos na página, o iPhone travava
+  body.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.open || !d.matches(".nt-team") || d.querySelector("[data-sw]")) return;
+    d.insertAdjacentHTML("beforeend", switchesHTML(d.querySelector("[data-lit]").dataset.lit));
+    paintNotices();
+  }, true);
   const find = body.querySelector(".nt-find");
   find.addEventListener("input", () => {
     const q = fold(find.value.trim());
@@ -126,17 +133,23 @@ function paintNotices() {
     box.innerHTML = noticesHTML();
     box.querySelectorAll("[data-nt]").forEach((d) => d.addEventListener("toggle", () => { if (d.open) openLeague(d); }));
   }
-  const lit = (key) => notices.on && !!notices.rules[key];
+  // lidos uma vez só: a permissão e o localStorage são lentos no iPhone, e aqui passam centenas de botões
+  const rules = (notices.on && notices.rules) || {};
+  const has = (key, type) => !!rules[key]?.includes(type);
+  const lit = (key) => !!rules[key];
+  // só mexe no que mudou
+  const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+  const attr = (el, k, v) => { if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v); };
   each("[data-star]", (b) => {
     const on = isFollowed(b.dataset.star);
-    b.textContent = on ? "★ Favorito" : "☆ Favoritar";
+    text(b, on ? "★ Favorito" : "☆ Favoritar");
     b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", on);
+    attr(b, "aria-pressed", on);
   });
   each("[data-bell]", (b) => {
     b.hidden = !noticesShown();
     b.classList.toggle("on", lit(b.dataset.bell));
-    b.setAttribute("aria-expanded", notices.open === b.dataset.bell);
+    attr(b, "aria-expanded", notices.open === b.dataset.bell);
   });
   each("[data-panel]", (p) => { p.hidden = !noticesShown() || notices.open !== p.dataset.panel; });
   each("[data-lit]", (i) => i.classList.toggle("on", lit(i.dataset.lit)));
@@ -144,18 +157,18 @@ function paintNotices() {
     const { sw: key, type } = b.dataset, lg = key.split(":")[0];
     // a liga inteira já avisa este tipo: o do time não muda nada
     // (menos no portal do college: a liga só avisa quem tem 4 estrelas ou mais; o time, todos)
-    const byLeague = key !== lg && notices.has(lg, type) && !(lg === "cfb" && type === "moves");
-    b.setAttribute("aria-checked", byLeague || notices.has(key, type));
+    const byLeague = key !== lg && has(lg, type) && !(lg === "cfb" && type === "moves");
+    attr(b, "aria-checked", byLeague || has(key, type));
     b.disabled = byLeague;
     const note = b.closest(".sw-row").querySelector("small");
     note.hidden = !byLeague;
-    note.textContent = byLeague ? ` já vem de ${LG_NAME[lg]}` : "";
+    text(note, byLeague ? ` já vem de ${LG_NAME[lg]}` : "");
   });
   each("[data-count]", (s) => {
-    const lg = s.dataset.count, n = notices.on ? Object.keys(notices.rules).filter((k) => k.startsWith(`${lg}:`)).length : 0;
-    s.textContent = [lit(lg) ? "Toda a liga" : "", n ? `${n} ${n === 1 ? "time" : "times"}` : ""].filter(Boolean).join(" · ");
+    const lg = s.dataset.count, n = Object.keys(rules).filter((k) => k.startsWith(`${lg}:`)).length;
+    text(s, [lit(lg) ? "Toda a liga" : "", n ? `${n} ${n === 1 ? "time" : "times"}` : ""].filter(Boolean).join(" · "));
   });
-  each("[data-nmsg]", (p) => { p.hidden = !notices.msg; p.textContent = notices.msg; });
+  each("[data-nmsg]", (p) => { p.hidden = !notices.msg; text(p, notices.msg); });
   each("[data-ncode]", (d) => { d.hidden = !notices.code; d.querySelector("code").textContent = notices.code; });
   each("[data-ntest]", (b) => { b.disabled = notices.busy; });
 }
