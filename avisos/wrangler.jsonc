@@ -7,6 +7,11 @@
   // plano grátis: só aceita Durable Object com SQLite
   "durable_objects": { "bindings": [{ "name": "VIGIA", "class_name": "Vigia" }, { "name": "CONTAS", "class_name": "Contas" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vigia"] }, { "tag": "v2", "new_sqlite_classes": ["Contas"] }],
-  // GOOGLE_CLIENT_ID é público (aparece no endereço do login). Vazio, o site não mostra o login
-  "vars": { "GOOGLE_CLIENT_ID": "665896808705-us28pabk78ikk6vrhrggik70vkp5iuku.apps.googleusercontent.com", "SITE": "https://joaosucci.github.io/nfl-college-tracker/" }
+  "vars": {
+    // avisos por dia em cada aparelho que não é do dono. O domingo mais cheio de 2026 (27/09) dá 212 com tudo ligado
+    "DAILY_LIMIT": "300",
+    // é público (aparece no endereço do login). Vazio, o site não mostra o login
+    "GOOGLE_CLIENT_ID": "665896808705-us28pabk78ikk6vrhrggik70vkp5iuku.apps.googleusercontent.com",
+    "SITE": "https://joaosucci.github.io/nfl-college-tracker/"
+  }
 }
