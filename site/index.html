@@ -55,10 +55,6 @@
     <span id="updated"></span>
     <span>Dados: API pública da ESPN</span>
   </footer>
-  <script src="rules.js?v=__V__"></script>
-  <script src="playfield.js?v=__V__"></script>
-  <script src="app.js?v=__V__"></script>
-
   <nav class="bottom-bar" id="bottom-bar" aria-label="Menu principal">
     <a href="#/nfl" data-b="nfl"><img class="lg-logo" src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt=""><span>NFL</span></a>
     <a href="#/cfb" data-b="cfb"><img class="lg-logo" src="https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png" alt=""><span>College</span></a>
@@ -66,5 +62,10 @@
     <a href="#/estatisticas" data-b="estatisticas"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Estatísticas</span></a>
     <button type="button" data-b="busca" id="search-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Buscar</span></button>
   </nav>
+
+  <!-- os scripts ficam por último: o app.js liga o toque do botão Buscar da barra acima -->
+  <script src="rules.js?v=__V__"></script>
+  <script src="playfield.js?v=__V__"></script>
+  <script src="app.js?v=__V__"></script>
 </body>
 </html>
