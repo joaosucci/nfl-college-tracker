@@ -71,11 +71,13 @@ Jogadores, jardas e resultado vêm da ESPN; a curva do caminho e a posição na 
 
 ## Avisos no celular
 
-`avisos/` é um Worker do Cloudflare (plano grátis) que confere o placar da ESPN a cada 5 segundos enquanto joga um time favorito
-de alguém inscrito, e manda a notificação. Sem jogo, acorda uma vez por hora. Cada aparelho liga os avisos em Preferências
-(`site/avisos.js`); no iPhone, só com o site aberto pelo ícone na tela de início.
+`avisos/` é um Worker do Cloudflare (plano grátis) que confere o placar da ESPN a cada 5 segundos enquanto há jogo que alguém pediu,
+e manda a notificação. Notícias são conferidas a cada 5 minutos e transferências a cada 10 (o portal do college muda uma vez por dia).
+Cada liga e cada time tem estrela e sino (`followHTML` e `panelHTML`, em `site/avisos.js`), e as Preferências juntam tudo; no iPhone,
+só com o site aberto pelo ícone na tela de início.
 
-- `src/games.js` compara dois placares e decide o aviso; `src/football.js` dá nome à pontuação; liga nova entra em `src/leagues.js`.
+- `src/games.js` compara dois placares e decide o aviso; `src/football.js` dá nome à pontuação; `src/feeds.js` tem notícias e
+  transferências; liga nova entra em `src/leagues.js`. Tipo novo de aviso: `NOTICE_TYPES` no site e `TYPES` no `worker.js`.
 - `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
   sem esse arquivo, a opção não aparece no site.
 - A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.

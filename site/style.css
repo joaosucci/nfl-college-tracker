@@ -98,6 +98,50 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .pref .seg { margin: 0; }
 #notices { border-top: 1px solid var(--line); }
 #notices:empty { display: none; }
+.pref-h { font-weight: 600; padding: 12px 0 4px; }
+.nt { border-top: 1px solid var(--line); }
+.nt > summary, .nt-team > summary { display: flex; align-items: center; gap: 10px; padding: 10px 0; cursor: pointer; list-style: none; }
+.nt summary::-webkit-details-marker { display: none; }
+.nt summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.nt[open] > summary::after, .nt-team[open] > summary::after { transform: rotate(45deg); }
+.nt img { width: 26px; height: 26px; object-fit: contain; }
+.nt [data-count] { margin-left: auto; }
+.nt-body { padding: 0 0 12px; }
+.nt-all { background: var(--panel-2); border-radius: 6px; padding: 8px 12px 4px; }
+.nt-find { width: 100%; margin: 10px 0 4px; font-size: 16px; font-weight: 400; text-align: left; cursor: text; }
+.nt-team { border-top: 1px solid var(--line); }
+.nt-team[hidden] { display: none; }
+.nt-team > summary { padding: 7px 0; }
+.nt-team > summary span { flex: 1; }
+.nt-team .sw-row { padding-left: 36px; }
+.nt-team i svg, [data-bell] svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nt-team i { visibility: hidden; color: var(--gold); }
+.nt-team i.on { visibility: visible; }
+.nt-team i.on svg, [data-bell].on svg { fill: currentColor; }
+/* interruptor, como nos Ajustes do iPhone */
+.sw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; cursor: pointer; }
+.sw { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--line-strong); cursor: pointer; transition: background .15s; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+.sw[aria-checked="true"] { background: #2f9e54; }
+.sw[aria-checked="true"]::after { transform: translateX(18px); }
+.sw:disabled { opacity: .5; cursor: default; }
+/* estrela e sino da liga ou do time */
+.follow { display: inline-flex; gap: 6px; }
+.follow .btn { white-space: nowrap; }
+.follow [data-bell] { display: grid; place-items: center; padding: 0 9px; }
+.follow [data-bell][hidden] { display: none; }
+.follow [data-star].on { background: var(--gold); border-color: var(--gold); color: #fff; }
+.follow [data-bell].on { color: var(--gold); border-color: var(--gold); }
+.lg-head, .fav-lg { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.lg-head h1 { margin: 0; }
+.fav-lg a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.fav-lg img { width: 32px; height: 32px; object-fit: contain; }
+.notice-panel { max-width: 420px; margin: 0 0 12px; padding: 6px 14px; }
+.team-head + .notice-panel { margin-top: 12px; }
+.lg-head + .notice-panel, .team-head + .notice-panel { margin-left: auto; }
+.team-head .follow { margin-left: auto; align-self: flex-start; }
+.fav-alerts { margin: -2px 0 8px; }
+.fav-card .notice-panel { background: var(--panel-2); max-width: none; }
 .pref-msg { margin: 0; padding: 0 0 12px; color: var(--accent); }
 .pref-code { font-size: 16px; letter-spacing: .08em; user-select: all; -webkit-user-select: all; }
 @media (max-width: 720px) {
@@ -256,8 +300,6 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .team-head .facts { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 8px; }
 .fact b { display: block; font-family: "Barlow Condensed", sans-serif; font-size: 24px; font-weight: 700; line-height: 1.1; }
 .fact span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-.fav-btn { margin-left: auto; align-self: flex-start; }
-.fav-btn.on { background: var(--gold); border-color: var(--gold); color: #fff; }
 
 .player { display: flex; gap: 12px; align-items: center; }
 .player .shot { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--panel-2); border: 1px solid var(--line); flex: none; }

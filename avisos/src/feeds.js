@@ -1,0 +1,59 @@
+// Avisos que não dependem de jogo: notícias e transferências. Cada fonte devolve itens { id, teams, title, body, url, minor }.
+// "teams" são os ids dos times envolvidos; "minor" só interessa a quem segue o time, não a quem segue a liga toda.
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
+const MIN = 60e3;
+
+export const FEEDS = [
+  { name: "news:nfl", lg: "nfl", type: "news", label: "Notícias da NFL", every: 5 * MIN, url: () => `${ESPN}/football/nfl/news?limit=50`, read: (d) => news(d, "nfl", "NFL"), all: "#/report/nfl" },
+  { name: "news:cfb", lg: "cfb", type: "news", label: "Notícias do College", every: 5 * MIN, url: () => `${ESPN}/football/college-football/news?limit=50`, read: (d) => news(d, "cfb", "College"), all: "#/report/cfb" },
+  { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: transactions, all: "#/transferencias" },
+  // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
+  { name: "moves:cfb", lg: "cfb", type: "moves", label: "Transfer portal", every: 60 * MIN, url: (site) => `${site}data/portal-cfb.json`, extra: (site) => `${site}data/cfb.json`, read: portal, all: "#/transferencias/cfb" },
+];
+
+// só notícia de fato (HeadlineNews): colunas, rankings, fantasy e vídeos ficam de fora
+function news(d, lg, league) {
+  return d.articles.filter((a) => a.type === "HeadlineNews" && a.headline && Date.now() - Date.parse(a.published) < 12 * 60 * MIN).map((a) => {
+    const teams = new Map((a.categories || []).filter((c) => c.type === "team" && c.teamId).map((c) => [String(c.teamId), c.team?.shortDisplayName || c.description || ""]));
+    const url = a.links?.web?.href || "";
+    return {
+      id: String(a.id), teams: teams.size <= 3 ? [...teams.keys()] : [], body: a.headline,
+      title: `Notícia · ${teams.size === 1 ? [...teams.values()][0] || league : league}`, url: /^https:\/\/www\.espn\.com\//.test(url) ? url : `#/report/${lg}`,
+    };
+  });
+}
+
+const VERBS = "Signed|Re-signed|Placed|Activated|Reinstated|Designated|Waived|Released|Claimed|Elevated|Acquired|Traded|Hired|Fired|Named|Promoted|Agreed|Reverted|Announced|Terminated|Suspended|Assigned";
+const SAY = [
+  [/^Signed (.+?) to an? (.+?) contract extension$/, "Renovou: $1"], [/^Re-signed (.+)$/, "Renovou: $1"],
+  [/^Signed (.+?)(?: to (?:the active roster|a contract|an? .*contract))?$/, "Contratou: $1"],
+  [/^Claimed (.+?) off waivers(?: from (?:the )?(.+))?$/, (m, a, b) => `Contratou: ${a} (waivers${b ? `, ex-${b}` : ""})`],
+  [/^(?:Waived|Released) (.+)$/, "Dispensou: $1"], [/^Acquired (.+)$/, "Troca, recebeu: $1"], [/^Traded (.+)$/, "Troca, enviou: $1"],
+  [/^(?:Hired|Named) (.+)$/, "Comissão técnica, contratou: $1"], [/^Fired (.+)$/, "Comissão técnica, demitiu: $1"], [/^Promoted (.+)$/, "Promoveu: $1"],
+];
+// Uma frase da ESPN traz vários movimentos e cresce ao longo do dia; cada movimento é um item.
+// Ficam fora practice squad e lista de lesionados: são o vaivém de toda semana.
+function transactions(d) {
+  const out = [];
+  for (const t of d.transactions) {
+    if (!t.team?.id || Date.now() - Date.parse(t.date) > 4 * 86400e3) continue;
+    for (const s of String(t.description || "").trim().replace(/\.$/, "").split(new RegExp(`\\.\\s+(?=(?:${VERBS})\\b)`))) {
+      if (/practice squad|injur|reserve|\bIR\b|\bPUP\b/i.test(s)) continue;
+      const rule = SAY.find(([re]) => re.test(s));
+      if (!rule) continue;
+      out.push({ id: `${t.team.id}|${s}`, teams: [String(t.team.id)], title: `Transferência · ${t.team.shortDisplayName || t.team.name || t.team.displayName}`, body: s.replace(rule[0], rule[1]), url: `#/transferencias/${t.team.id}` });
+    }
+  }
+  return out;
+}
+
+function portal(d, cfb) {
+  const names = Object.fromEntries(cfb.conferences.flatMap((c) => c.teams).map((t) => [String(t.id), t.short || t.name]));
+  const say = (x) => names[x] || x;
+  return d.rows.filter(([date]) => Date.now() - Date.parse(date) < 60 * 86400e3).map(([, name, pos, from, to, stars]) => ({
+    id: `${name}|${from}|${to || ""}`, teams: [from, to].filter((x) => names[x]).map(String), minor: !(stars >= 4),
+    title: to ? `Transferência · ${say(to)}` : `Transfer portal · ${say(from)}`,
+    body: `${pos || ""} ${name}${stars ? ` (${stars}★)` : ""}${to ? `: ${say(from)} → ${say(to)}` : ` saiu de ${say(from)} e está no portal`}`.trim(),
+    url: `#/transferencias/cfb/${names[to] ? to : names[from] ? from : ""}`,
+  }));
+}

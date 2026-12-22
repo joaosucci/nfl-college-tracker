@@ -268,7 +268,7 @@ const favs = {
     const i = l.indexOf(key);
     if (i >= 0) l.splice(i, 1); else l.push(key);
     localStorage.setItem("favs", JSON.stringify(l));
-    notices.syncSoon(); // os avisos seguem os favoritos
+    if (i >= 0) notices.clear(key);
   },
 };
 
@@ -429,6 +429,8 @@ function standingsTable(lg, teams, { showSeed = false, conf = false } = {}) {
     <tbody>${rows}</tbody></table></div>`;
 }
 
+// título da área da liga, com a estrela e os avisos dela
+const leagueHead = (lg, title) => `<div class="lg-head"><h1>${esc(title)}</h1>${followHTML(lg)}</div>${panelHTML(lg)}`;
 function renderNFL() {
   const d = state.nfl;
   const seg = `<div class="seg">
@@ -448,9 +450,10 @@ function renderNFL() {
       })
       .join("")}</div>`;
   }
-  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1>${nflTabs("tabela")}${seg}${body}
+  app.innerHTML = `${leagueHead("nfl", `NFL ${d.season}`)}${nflTabs("tabela")}${seg}${body}
     <p class="legend">z: 1º da conferência · y: campeão da divisão · x: vaga nos playoffs · e: eliminado</p>`;
   app.querySelectorAll(".seg button[data-v]").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
+  paintNotices();
 }
 
 // ------------------------------------------------------------------ chaveamento
@@ -607,11 +610,13 @@ function renderCFB(sub) {
   const d = state.cfb;
   const tabs = `<div class="seg"><a class="segl ${sub === "bowls" || sub === "como-funciona" ? "" : "on"}" href="#/cfb">Rankings e conferências</a><a class="segl ${sub === "bowls" ? "on" : ""}" href="#/cfb/bowls">Bowls</a><a class="segl" href="#/transferencias/cfb">Portal</a><a class="segl ${sub === "como-funciona" ? "on" : ""}" href="#/cfb/como-funciona">Como funciona</a></div>`;
   if (sub === "como-funciona") {
-    app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>${tabs}${cfbGuideHTML()}`;
+    app.innerHTML = `${leagueHead("cfb", `College Football ${d.season}`)}${tabs}${cfbGuideHTML()}`;
+    paintNotices();
     return;
   }
   if (sub === "bowls") {
-    app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>${tabs}<div class="card">${bowlList()}</div>`;
+    app.innerHTML = `${leagueHead("cfb", `College Football ${d.season}`)}${tabs}<div class="card">${bowlList()}</div>`;
+    paintNotices();
     return;
   }
   if (!state.cfbConf) {
@@ -623,7 +628,7 @@ function renderCFB(sub) {
   const ranks = {};
   (d.rankings.cfp || d.rankings.ap || { teams: [] }).teams.forEach((t) => (ranks[t.id] = t.rank));
   const confTeams = conf.teams.map((t) => ({ ...t, short: ranks[t.id] ? `${ranks[t.id]} ${t.short}` : t.short }));
-  app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>
+  app.innerHTML = `${leagueHead("cfb", `College Football ${d.season}`)}
     ${tabs}
     <div class="grid side">
       <div class="card">
@@ -642,6 +647,7 @@ function renderCFB(sub) {
     </div>`;
   app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.cfbRank = b.dataset.r; renderCFB(); }));
   document.getElementById("conf-sel").addEventListener("change", (e) => { state.cfbConf = e.target.value; renderCFB(); });
+  paintNotices();
 }
 
 function renderCFBPlayoffs() {
@@ -1599,7 +1605,6 @@ async function renderTeam(lg, id) {
   ];
   if (lg === "nfl" && t.seed && +t.seed <= 7) facts.unshift(["Seed", t.seed]);
   if (rankTxt) facts.unshift(["Ranking", rankTxt]);
-  const isFav = favs.has(lg, id);
   app.innerHTML = `
     <div class="team-head" style="--team:${/^[0-9a-f]{6}$/i.test(t.color || "") ? "#" + t.color : "var(--text)"}">
       ${img(t.logo)}
@@ -1613,8 +1618,9 @@ async function renderTeam(lg, id) {
         <a class="btn small tx-link" href="#/transferencias/${lg === "cfb" ? "cfb/" : ""}${esc(id)}">${lg === "cfb" ? "Transfer portal" : "Transferências"}</a>
         ${lg === "nfl" ? `<a class="btn small tx-link" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}
       </div>
-      <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
+      ${followHTML(`${lg}:${id}`)}
     </div>
+    ${panelHTML(`${lg}:${id}`)}
     ${secOpen("schedule", "Jogos da temporada")}<div id="schedule"><p class="muted">Carregando jogos…</p></div></details>
     ${secOpen("coaches", "Comissão técnica")}<div id="coaches"><p class="muted">Carregando…</p></div></details>
     ${lg === "nfl" ? `${secOpen("cap", "Salary cap")}<div id="cap"><p class="muted">Carregando…</p></div></details>` : ""}
@@ -1648,7 +1654,7 @@ async function renderTeam(lg, id) {
     app.querySelectorAll("#roster-view button").forEach((x) => x.classList.toggle("on", x === b));
     drawRoster();
   }));
-  document.getElementById("fav-toggle").addEventListener("click", () => { favs.toggle(lg, id); renderTeam(lg, id); });
+  paintNotices();
 
   loadCoaches().then((co) => {
     const el = document.getElementById("coaches");
@@ -2250,13 +2256,15 @@ function gameText(g, id) {
 }
 
 async function renderFavorites() {
+  const leagues = favLeagues.list().filter((lg) => LEAGUES[lg]).map((lg) => `<div class="fav-lg"><a href="#/${lg}">${img(LEAGUES[lg].logo)}<b>${esc(LG_NAME[lg])}</b></a>${followHTML(lg)}</div>${panelHTML(lg)}`).join("");
   const list = favs.list().map((k) => k.split(":"));
   if (!list.length || state.editFavs) {
-    app.innerHTML = `<h1>Meus times</h1>
+    app.innerHTML = `<h1>Meus times</h1>${leagues}
       ${list.length ? "" : '<p class="lede">Escolha os times que você quer acompanhar.</p>'}
       ${list.length ? '<p><button class="btn primary" id="done">Pronto</button></p>' : ""}
       ${pickerHTML()}
       <p class="legend">Os favoritos ficam salvos neste navegador.</p>`;
+    paintNotices();
     app.querySelectorAll(".picker input").forEach((c) => c.addEventListener("change", () => {
       favs.toggle(c.dataset.lg, c.dataset.id);
       if (!state.editFavs) { state.editFavs = true; renderFavorites(); }
@@ -2283,6 +2291,7 @@ async function renderFavorites() {
     const pos = lg === "nfl" ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
       <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record)}</span></span></a>
+      <div class="fav-alerts">${followHTML(`${lg}:${id}`)}</div>${panelHTML(`${lg}:${id}`)}
       <dl>
         <dt>Posição</dt><dd>${pos}</dd>
         ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id)}</dd>` : ""}
@@ -2293,9 +2302,10 @@ async function renderFavorites() {
       </dl></div>`);
   }
   if (location.hash !== "#/favoritos") return;
-  app.innerHTML = `<h1>Meus times</h1>
+  app.innerHTML = `<h1>Meus times</h1>${leagues}
     <p class="lede">Seus times favoritos. <a href="#/favoritos" id="edit" style="color:var(--accent);font-weight:600">Editar lista</a></p>
     <div class="grid three">${cards.join("")}</div>`;
+  paintNotices();
   document.getElementById("edit").addEventListener("click", (e) => { e.preventDefault(); state.editFavs = true; renderFavorites(); });
 }
 

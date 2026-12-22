@@ -33,6 +33,22 @@ test("placar menor é suspeito e, confirmado, vira correção", () => {
   assert.deepEqual(titles(game("in", 6, 0), game("in", 0, 0)), ["Placar corrigido"]);
 });
 
+test("fim de quarto, intervalo e prorrogação", () => {
+  const q = (period, end, a = 7, b = 7) => game("in", a, b, { period, name: end });
+  const run = (...gs) => gs.slice(1).flatMap((g, i) => titles(gs[i], g));
+  // avisa uma vez só, com ou sem a ESPN marcar o fim do quarto
+  assert.deepEqual(run(q(1), q(1, "STATUS_END_PERIOD"), q(2), q(2, "STATUS_HALFTIME"), q(3), q(4)), ["Fim do 1º quarto", "Intervalo", "Fim do 3º quarto"]);
+  assert.deepEqual(run(q(4), q(4, "STATUS_END_PERIOD"), q(5)), ["Prorrogação"]);
+  assert.deepEqual(run(q(4, "", 10), q(4, "STATUS_END_PERIOD", 10)), []);
+});
+
+test("lembrete antes do jogo", () => {
+  const at = (min) => game("pre", 0, 0, { date: new Date(Date.now() + min * 60e3).toISOString() });
+  assert.deepEqual(titles(at(40), at(30)), ["Começa em 30 min"]);
+  assert.deepEqual(titles(at(29), at(28)), []);
+  assert.deepEqual(titles(at(60), at(40)), []);
+});
+
 test("jogo adiado", () => assert.deepEqual(titles(game("pre", 0, 0), game("post", 0, 0, { name: "STATUS_POSTPONED" })), ["Jogo adiado"]));
 
 test("quem pontuou, em frases reais da ESPN", () => {

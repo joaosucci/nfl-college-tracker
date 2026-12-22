@@ -2,7 +2,8 @@
 // a cada 5 s enquanto houver jogo de um time favorito de alguém, e manda o aviso. Sem jogo, acorda uma vez por hora.
 import { DurableObject } from "cloudflare:workers";
 import { LEAGUES } from "./leagues.js";
-import { readGame, diff, isBackwards } from "./games.js";
+import { readGame, diff, isBackwards, SOON } from "./games.js";
+import { FEEDS } from "./feeds.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -13,8 +14,9 @@ const GAP = 5 * 60e3; // sem consultar há mais que isso, pontos antigos não vi
 const CONFIRM = 20e3; // placar que diminui só vale se continuar assim
 const MAX_SUBS = 500;
 const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
-const TYPES = ["start", "score", "final"];
-const TTL = { start: 600, score: 900, final: 4 * 3600, test: 300 };
+const TYPES = ["soon", "start", "score", "quarter", "final", "moves", "news"];
+const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
+const TTL = { soon: 900, start: 600, quarter: 600, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, test: 300 };
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "86400" };
 const json = (o, status = 200) => Response.json(o, { status, headers: { ...CORS, "Cache-Control": "no-store" } });
 
@@ -47,12 +49,15 @@ export class Vigia extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, keys TEXT, favs TEXT, types TEXT, code TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS games (key TEXT PRIMARY KEY, json TEXT);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
-    this.subs = [...this.sql.exec("SELECT * FROM subs")].map((s) => ({ ...s, keys: JSON.parse(s.keys), favs: new Set(JSON.parse(s.favs)), types: JSON.parse(s.types) }));
+    this.subs = [...this.sql.exec("SELECT * FROM subs")].map((s) => ({ ...s, keys: JSON.parse(s.keys), rules: toRules(JSON.parse(s.favs), JSON.parse(s.types)) }));
     this.games = new Map([...this.sql.exec("SELECT * FROM games")].map((r) => [r.key, JSON.parse(r.json)]));
     this.polled = this.get("polled") || {}; // liga -> última consulta que deu certo
     this.savedPolled = Date.now();
     this.log = this.get("log") || [];
     this.info = {}; // liga -> última resposta da ESPN, para /status
+    this.tried = {};
+    this.feedAt = this.get("feedAt") || {}; // fonte -> última consulta que deu certo
+    this.feedTried = {};
     this.outbox = [];
     this.hits = new Map(); // limite de uso, só na memória
     this.back = new Map(); // jogo -> desde quando o placar está menor
@@ -105,10 +110,9 @@ export class Vigia extends DurableObject {
     const { p256dh, auth } = b.sub.keys || {};
     if (!/^[\w-]{87}=?$/.test(p256dh || "") || !/^[\w-]{22}=*$/.test(auth || "")) return [400, { error: "inscrição inválida" }];
     if (!old && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
-    const favs = (Array.isArray(b.favs) ? b.favs : []).filter((f) => typeof f === "string" && /^[a-z0-9]{2,8}:\d{1,9}$/.test(f)).slice(0, 300);
-    const types = TYPES.filter((t) => b.types?.includes?.(t));
-    const s = { endpoint, keys: { p256dh, auth }, favs: new Set(favs), types, at: Date.now(), code: old?.code || newCode() };
-    this.sql.exec("INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?)", endpoint, JSON.stringify(s.keys), JSON.stringify(favs), JSON.stringify(types), s.code, s.at);
+    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: old?.code || newCode() };
+    // a coluna "favs" guarda as escolhas; "types" sobrou da primeira versão
+    this.sql.exec("INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?)", endpoint, JSON.stringify(s.keys), JSON.stringify(s.rules), "[]", s.code, s.at);
     if (old) this.subs[this.subs.indexOf(old)] = s; else this.subs.push(s);
     // a escolha pode ter mudado a agenda: refaz a conta já
     await this.ctx.storage.setAlarm(Date.now());
@@ -144,7 +148,7 @@ export class Vigia extends DurableObject {
   // ---------------------------------------------------------------- envio
   // Formato "declarativo" da Apple: o iPhone mostra o aviso mesmo se o service worker falhar. O sw.js lê os mesmos campos.
   message(title, body, hash, tag) {
-    return { web_push: 8030, notification: { title: title.slice(0, 120), body: body.slice(0, 240), lang: "pt-BR", tag, navigate: this.env.SITE + hash, silent: false } };
+    return { web_push: 8030, notification: { title: title.slice(0, 120), body: body.slice(0, 240), lang: "pt-BR", tag, navigate: hash.startsWith("https://") ? hash : this.env.SITE + hash, silent: false } };
   }
 
   async token(origin) {
@@ -180,7 +184,11 @@ export class Vigia extends DurableObject {
   }
 
   // ---------------------------------------------------------------- vigia
-  watched(g) { return g.teams.some((t) => this.subs.some((s) => s.types.length && s.favs.has(`${g.lg}:${t.id}`))); }
+  // o aparelho quer este tipo de aviso deste jogo, pela liga ou por um dos times?
+  wants(s, g, type) { return [g.lg, ...g.teams.map((t) => `${g.lg}:${t.id}`)].some((k) => s.rules[k]?.includes(type)); }
+  watched(g) { return this.subs.some((s) => GAME_TYPES.some((t) => this.wants(s, g, t))); }
+  // hora de buscar o lembrete de antes do jogo
+  isDue(g, now) { const start = Date.parse(g.date); return g.state === "pre" && !g.off && g.soon === false && now >= start - SOON && now < start - EARLY; }
   isOn(g, now) {
     if (g.off || g.state === "post") return false;
     const start = Date.parse(g.date);
@@ -191,22 +199,65 @@ export class Vigia extends DurableObject {
     const now = Date.now();
     // marca a próxima antes de tudo: se algo falhar no meio, a vigia continua
     await this.ctx.storage.setAlarm(now + FAST);
-    const leagues = Object.keys(LEAGUES).filter((lg) => this.subs.some((s) => s.types.length && [...s.favs].some((f) => f.startsWith(`${lg}:`))));
-    const live = new Set([...this.games.values()].filter((g) => this.isOn(g, now) && this.watched(g)).map((g) => g.lg));
-    await Promise.all(leagues.filter((lg) => live.has(lg) || now - (this.polled[lg] || 0) >= SLOW).map((lg) => this.poll(lg)));
+    const leagues = Object.keys(LEAGUES).filter((lg) => this.asked(lg, GAME_TYPES));
+    const feeds = FEEDS.filter((f) => this.asked(f.lg, [f.type])).map((f) => ({ ...f, every: this.env.FEED_MS || f.every })); // FEED_MS: só nos testes
+    const live = new Set([...this.games.values()].filter((g) => (this.isOn(g, now) || this.isDue(g, now)) && this.watched(g)).map((g) => g.lg));
+    // alarme extra só para esvaziar a fila de envio não precisa consultar de novo
+    await Promise.all(leagues.filter((lg) => now - (this.tried[lg] || 0) > FAST - 1500 && (live.has(lg) || now - (this.polled[lg] || 0) >= SLOW)).map((lg) => this.poll(lg)));
+    await Promise.all(feeds.filter((f) => now - Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) >= f.every).map((f) => this.feed(f)));
     await this.flush();
-    if (!leagues.length) return this.ctx.storage.deleteAlarm();
+    if (!leagues.length && !feeds.length) return this.ctx.storage.deleteAlarm();
     // próxima: em 5 s com jogo; senão, pouco antes do próximo jogo ou em uma hora
     const mine = [...this.games.values()].filter((g) => leagues.includes(g.lg) && this.watched(g));
+    // sobrou aviso na fila (muitos aparelhos): cada execução pode mandar mais 40, então emenda outra já
+    if (this.outbox.some((j) => !j.tries)) return this.ctx.storage.setAlarm(Date.now());
     if (this.outbox.length || mine.some((g) => this.isOn(g, Date.now()))) return;
-    const starts = mine.filter((g) => g.state === "pre" && !g.off).map((g) => Date.parse(g.date) - EARLY + 1).filter((t) => t > now);
+    const starts = mine.filter((g) => g.state === "pre" && !g.off).flatMap((g) => [Date.parse(g.date) - SOON + 1, Date.parse(g.date) - EARLY + 1]).filter((t) => t > now);
+    if (mine.some((g) => this.isDue(g, Date.now()))) starts.push(now + 60e3); // a ESPN falhou: tenta em 1 minuto
     // liga que falhou tenta de novo em 1 minuto
     const checks = leagues.map((lg) => Math.max((this.polled[lg] || 0) + SLOW, now + 60e3));
+    checks.push(...feeds.map((f) => Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) + f.every));
     await this.ctx.storage.setAlarm(Math.max(Math.min(...starts, ...checks), Date.now() + FAST));
   }
 
+  // alguém escolheu um destes tipos, na liga ou num time dela?
+  asked(lg, types) { return this.subs.some((s) => Object.entries(s.rules).some(([k, l]) => k.split(":")[0] === lg && l.some((t) => types.includes(t)))); }
+
+  // notícias e transferências: avisa o que apareceu desde a última consulta
+  async feed(f) {
+    const now = this.feedTried[f.name] = Date.now();
+    const load = async (url) => {
+      const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10e3) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    };
+    let items;
+    try {
+      items = f.read(...await Promise.all([f.url, f.extra].filter(Boolean).map((u) => load(u(this.env.SITE)))));
+    } catch (e) {
+      this.info[f.name] = { ...this.info[f.name], erro: String(e.message || e), erroEm: new Date(now).toISOString() };
+      return;
+    }
+    const old = this.get(`seen:${f.name}`) || [];
+    const seen = new Set(old);
+    // primeira consulta, ou um dia parado: só anota, para não despejar o acumulado
+    const fresh = now - (this.feedAt[f.name] || 0) > 86400e3 ? [] : items.filter((i) => !seen.has(i.id));
+    const ids = [...new Set(items.map((i) => i.id))];
+    if (ids.some((i) => !seen.has(i))) { const cur = new Set(ids); this.put(`seen:${f.name}`, [...ids, ...old.filter((i) => !cur.has(i)).slice(0, 500)]); }
+    this.feedAt[f.name] = now;
+    this.put("feedAt", this.feedAt);
+    this.info[f.name] = { em: new Date(now).toISOString(), itens: items.length };
+    if (!fresh.length) return;
+    for (const s of this.subs) {
+      const mine = fresh.filter((i) => (!i.minor && s.rules[f.lg]?.includes(f.type)) || i.teams.some((t) => s.rules[`${f.lg}:${t}`]?.includes(f.type)));
+      // muita novidade de uma vez (portal abrindo, por exemplo) vira um aviso só
+      const list = mine.length > 3 ? [{ id: `${now}`, title: `${f.label}: ${mine.length} novidades`, body: mine.slice(0, 3).map((i) => i.body).join(" · "), url: f.all }] : mine;
+      for (const i of list) this.queue([s], f.type, this.message(i.title, i.body, i.url, `${f.name}-${i.id}`.slice(0, 100)), f.name, now);
+    }
+  }
+
   async poll(lg) {
-    const t0 = Date.now();
+    const t0 = this.tried[lg] = Date.now();
     let events;
     try {
       const r = await fetch(this.env[`URL_${lg}`] || LEAGUES[lg].url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
@@ -242,26 +293,42 @@ export class Vigia extends DurableObject {
     }
     this.back.delete(key);
     let news = prev ? diff(prev, g) : [];
-    if (gap) news = news.filter((n) => n.type === "final" ? prev.state === "in" : n.type === "start" && now - Date.parse(g.date) < 10 * 60e3);
+    if (gap) news = news.filter((n) => n.type === "final" ? prev.state === "in" : n.type === "soon" || (n.type === "start" && now - Date.parse(g.date) < 10 * 60e3));
     this.games.set(key, g);
-    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
+    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
     // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim
     if (!same) this.sql.exec("INSERT OR REPLACE INTO games VALUES (?, ?)", key, JSON.stringify(g));
     for (const n of news) this.notify(g, n, now);
   }
 
   notify(g, n, now) {
-    const to = this.subs.filter((s) => s.types.includes(n.type) && g.teams.some((t) => s.favs.has(`${g.lg}:${t.id}`)));
+    const to = this.subs.filter((s) => this.wants(s, g, n.type));
     if (!to.length) return;
-    const entry = { t: now, em: new Date(now).toISOString(), jogo: `${g.lg}:${g.id}`, aviso: `${n.title} | ${n.body}`, enviados: 0 };
+    this.queue(to, n.type, this.message(n.title, n.body, `#/jogo/${g.lg}/${g.id}`, `${g.lg}-${g.id}-${n.key}`), `${g.lg}:${g.id}`, now);
+  }
+
+  queue(to, type, message, from, now) {
+    const { title, body } = message.notification;
+    const entry = { t: now, em: new Date(now).toISOString(), de: from, aviso: `${title} | ${body}`, enviados: 0 };
     this.log = [entry, ...this.log].slice(0, 60);
-    const message = this.message(n.title, n.body, `#/jogo/${g.lg}/${g.id}`, `${g.lg}-${g.id}-${n.key}`);
-    for (const sub of to) this.outbox.push({ sub, message, ttl: TTL[n.type], until: now + TTL[n.type] * 1e3, tries: 0, entry });
+    for (const sub of to) this.outbox.push({ sub, message, ttl: TTL[type], until: now + TTL[type] * 1e3, tries: 0, entry });
   }
 
   clean(now) {
     for (const [key, g] of this.games) if (now - Date.parse(g.date) > 3 * 86400e3) { this.games.delete(key); this.sql.exec("DELETE FROM games WHERE key = ?", key); }
   }
+}
+
+// Escolhas do aparelho, só o que é válido: { "nfl": ["final"], "nfl:26": ["start", "score"] }.
+// A primeira versão mandava uma lista de times e uma de tipos.
+function toRules(v, types) {
+  const src = Array.isArray(v) ? Object.fromEntries(v.map((k) => [k, types])) : v && typeof v === "object" ? v : {};
+  const out = {};
+  for (const [k, l] of Object.entries(src).slice(0, 400)) {
+    const ok = Array.isArray(l) ? TYPES.filter((t) => l.includes(t)) : [];
+    if (ok.length && /^[a-z0-9]{2,8}(:\d{1,9})?$/.test(k) && Object.hasOwn(LEAGUES, k.split(":")[0])) out[k] = ok;
+  }
+  return out;
 }
 
 function newCode() {

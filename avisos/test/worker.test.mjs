@@ -13,16 +13,16 @@ const until = async (f, ms = 15e3) => { for (const t = Date.now(); Date.now() - 
 
 test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, async (t) => {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../src/worker.js", import.meta.url))], bundle: true, format: "esm", external: ["cloudflare:workers"], write: false });
-  let now = event("pre", 0, 0), gone = false;
+  let now = event("pre", 0, 0), gone = false, articles = [], moves = [];
   const inbox = [];
   const phone = (name) => { const ec = crypto.createECDH("prime256v1"); const pub = ec.generateKeys(); const auth = crypto.randomBytes(16); return { ec, auth, sub: { endpoint: `https://web.push.apple.com/${name}`, keys: { p256dh: pub.toString("base64url"), auth: auth.toString("base64url") } } }; };
-  const phones = { fan: phone("fan"), other: phone("other") };
+  const phones = { fan: phone("fan"), other: phone("other"), league: phone("league") };
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { SITE: "https://joaosucci.github.io/nfl-college-tracker/" },
+    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { FEED_MS: 1000, SITE: "https://joaosucci.github.io/nfl-college-tracker/" },
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true } },
     async outboundService(req) {
       const u = new URL(req.url);
-      if (u.hostname === "site.api.espn.com") return Response.json({ events: [now] });
+      if (u.hostname === "site.api.espn.com") return Response.json(u.pathname.endsWith("/news") ? { articles } : u.pathname.endsWith("/transactions") ? { transactions: moves } : { events: [now] });
       assert.equal(u.hostname, "web.push.apple.com");
       if (gone) return new Response("{}", { status: 410 });
       const p = phones[u.pathname.slice(1)];
@@ -44,11 +44,14 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
 
   assert.match((await (await mf.dispatchFetch("http://x/chave")).json()).key, /^B[\w-]{86}$/);
   assert.equal((await post("/sync", { sub: { ...phones.fan.sub, endpoint: "https://evil.com/x" } }))[0], 400);
-  const all = ["start", "score", "final"];
-  const [st, { code }] = await post("/sync", { sub: phones.fan.sub, favs: ["nfl:26"], types: all });
+  const all = ["soon", "start", "score", "quarter", "final"];
+  const article = (id, teamId, headline) => ({ id, type: "HeadlineNews", published: new Date().toISOString(), headline, links: { web: { href: `https://www.espn.com/nfl/story/_/id/${id}` } }, categories: [{ type: "team", teamId, team: { shortDisplayName: "Time" } }] });
+  const [st, { code }] = await post("/sync", { sub: phones.fan.sub, rules: { "nfl:26": all, "nfl": ["lixo"], "xyz": all } });
   assert.equal(st, 200);
   await post("/sync", { sub: phones.other.sub, favs: ["nfl:1"], types: all });
 
+  // formato antigo, de um site ainda aberto na versão anterior, e a liga inteira só com o placar final
+  await post("/sync", { sub: phones.league.sub, rules: { nfl: ["final"], "nfl:26": ["final"] } });
   await until(() => true); await wait(500); // primeira consulta: só anota
   now = event("in", 0, 0);
   await until(() => inbox.length === 1);
@@ -59,13 +62,29 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   now = event("in", 7, 0);
   await wait(5500);
   now = event("post", 7, 0);
-  await until(() => inbox.length === 3);
-  assert.deepEqual(inbox.map((n) => [n.to, n.title, n.body]), [
+  await until(() => inbox.length === 4);
+  assert.deepEqual(inbox.sort((x, y) => x.to.localeCompare(y.to)).map((n) => [n.to, n.title, n.body]), [
     ["fan", "Começou o jogo", "Seahawks x Eagles"],
     ["fan", "Touchdown: Seahawks", "SEA 6 x 0 PHI · 2º quarto · corrida de J. Cook, 1 jarda"],
     ["fan", "Final: vitória de Seahawks", "SEA 7 x 0 PHI"],
+    ["league", "Final: vitória de Seahawks", "SEA 7 x 0 PHI"],
   ]);
   assert.equal(inbox[1].navigate, "https://joaosucci.github.io/nfl-college-tracker/#/jogo/nfl/1");
+
+  // notícias e transferências: a primeira consulta só anota; depois, cada um recebe o que pediu
+  inbox.length = 0;
+  articles = [article(1, 26, "Antiga")];
+  const tx = (id, description) => ({ date: new Date().toISOString(), description, team: { id, shortDisplayName: "Seahawks" } });
+  moves = [tx("26", "Waived TE A.J. Um.")];
+  await post("/sync", { sub: phones.fan.sub, rules: { "nfl:26": ["moves", "news"] } });
+  await post("/sync", { sub: phones.league.sub, rules: { nfl: ["news"] } });
+  await wait(1500);
+  articles = [article(3, 1, "De outro time"), article(2, 26, "Do time"), ...articles];
+  moves = [tx("26", "Waived TE A.J. Um. Signed WR B.J. Dois to the practice squad. Claimed K Tres Silva off waivers from Baltimore.")]; // a frase cresceu
+  await until(() => inbox.length >= 4);
+  await wait(6000); // não repete
+  assert.deepEqual(inbox.map((n) => `${n.to}: ${n.body}`).sort(), ["fan: Contratou: K Tres Silva (waivers, ex-Baltimore)", "fan: Do time", "league: De outro time", "league: Do time"]);
+  assert.equal(inbox.find((n) => n.body === "Do time").navigate, "https://www.espn.com/nfl/story/_/id/2");
 
   assert.equal((await post("/simular", { code: "ERRADO", lg: "nfl", prev: event("in", 0, 0), event: event("in", 3, 0) }))[0], 403);
   assert.equal((await post("/simular", { code, lg: "nfl", prev: {}, event: {} }))[0], 400);
@@ -77,6 +96,6 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   gone = true; // desinstalou: a inscrição some
   await post("/teste", { sub: phones.fan.sub });
   const s = await (await mf.dispatchFetch("http://x/status")).json();
-  assert.equal(s.aparelhos, 1);
+  assert.equal(s.aparelhos, 2);
   assert.ok(!JSON.stringify(s).includes("push.apple.com") && !JSON.stringify(s).includes(code));
 });
