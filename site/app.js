@@ -235,26 +235,6 @@ function renderNFL() {
 }
 
 // ------------------------------------------------------------------ chaveamento
-function slotHTML(lg, team, seed, game, fallback) {
-  if (!team) return `<div class="slot tbd"><span class="seed">${seed ?? ""}</span>${esc(fallback || "A definir")}</div>`;
-  let cls = "";
-  let score = "";
-  if (game) {
-    const gt = game.teams.find((t) => t.id === team.id);
-    if (gt && game.state !== "pre") score = gt.score;
-    if (game.completed) cls = gt && gt.winner ? "win" : "lose";
-  }
-  return `<a class="slot ${cls}" href="#/time/${lg}/${esc(team.id)}"><span class="seed">${seed ?? ""}</span>${img(team.logo)}<span>${esc(team.short || team.abbr || team.name)}</span><span class="score">${esc(score)}</span></a>`;
-}
-function matchHTML(lg, a, b, games, note) {
-  const g = a?.team && b?.team ? findGame(games, a.team.id, b.team.id) : null;
-  const status = g ? (g.completed ? "Final" : g.state === "in" ? `<span class="live">AO VIVO</span> ${esc(g.status)}` : esc(fmtDate(g.date))) : "";
-  const label = note || (g && g.note) || "";
-  return `<div class="match">${label ? `<div class="note">${esc(label)}</div>` : ""}
-    ${slotHTML(lg, a?.team, a?.seed, g, a?.fallback)}
-    ${slotHTML(lg, b?.team, b?.seed, g, b?.fallback)}
-    ${status ? `<div class="status">${status}</div>` : ""}</div>`;
-}
 function advance(a, b, games) {
   if (!a?.team || !b?.team) return null;
   const w = winnerId(findGame(games, a.team.id, b.team.id));
@@ -278,29 +258,38 @@ function renderNFLPlayoffs() {
     }
     const divWinners = div.map(([x, y]) => advance(x, y, games));
     const confGame = [divWinners[0] || { fallback: "Vencedor" }, divWinners[1] || { fallback: "Vencedor" }];
-    if (confGame[0].seed && confGame[1].seed && confGame[0].seed > confGame[1].seed) confGame.reverse();
     const champ = advance(confGame[0], confGame[1], games);
     return { c, s, wc, div, confGame, champ };
   });
-  const col = (title, matches) => `<div class="round"><h3>${title}</h3>${matches.join("")}</div>`;
-  const confBracket = (x) => `
-    <h2>${esc(x.c.name)}</h2>
-    <div class="bracket">
-      ${col("Wild Card", [
-        `<div class="match"><div class="note">Folga na 1ª rodada</div>${slotHTML("nfl", x.s[1]?.team, 1, null)}</div>`,
-        ...x.wc.map(([a, b]) => matchHTML("nfl", a, b, games)),
-      ])}
-      ${col("Divisional", x.div.map(([a, b]) => matchHTML("nfl", a, b, games)))}
-      ${col("Final de conferência", [matchHTML("nfl", x.confGame[0], x.confGame[1], games)])}
-    </div>`;
-  const sb = matchHTML("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games, "Super Bowl");
+  // árvore de cada conferência: Wild Card → Divisional → final de conferência
+  const tree = (x) => {
+    const wcNodes = x.wc.map(([a, b]) => ({ match: brMatch("nfl", a, b, games) }));
+    const nodeOf = (t) => (t?.team ? (t.seed === 1 ? { bye: t } : wcNodes.find((_, i) => x.wc[i].some((w) => w?.team?.id === t.team.id))) : null);
+    const decided = x.div.every(([a, b]) => a?.team && b?.team);
+    const loose = [wcNodes[2], wcNodes[1], wcNodes[0]].map((n) => ({ ...n, loose: true }));
+    const divNodes = x.div.map(([a, b], i) => ({
+      match: brMatch("nfl", a, b, games),
+      kids: decided ? [nodeOf(a), nodeOf(b)] : i === 0 ? [{ bye: x.s[1] }, loose[0]] : [loose[1], loose[2]],
+    }));
+    return { match: brMatch("nfl", x.confGame[0], x.confGame[1], games), kids: divNodes };
+  };
+  const bracket = bracketHTML({
+    key: `nfl-${d.season}`,
+    left: tree(confs[0]),
+    right: tree(confs[1]),
+    final: { match: brMatch("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games) },
+    heads: ["Wild Card", "Divisional", "Final"],
+    leftTitle: confs[0].c.abbr,
+    rightTitle: confs[1].c.abbr,
+    finalTitle: "Super Bowl",
+  });
   app.innerHTML = `<h1>Playoffs da NFL ${esc(d.season)}</h1>
     ${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
     ${started ? "" : nflPictureHTML()}
     <h2>Chaveamento</h2>
-    ${confs.map(confBracket).join("")}
-    <h2>Super Bowl</h2><div style="max-width:320px">${sb}</div>
+    ${bracket}
     ${nflOddsHTML()}`;
+  bindBrackets(app);
 }
 
 // ------------------------------------------------------------------ College
@@ -450,19 +439,25 @@ function renderCFBPlayoffs() {
   const qfw = qf.map(([a, b], i) => advance(a, b, games) || { fallback: `Venc. QF ${i + 1}` });
   const sf = [[qfw[0], qfw[1]], [qfw[2], qfw[3]]];
   const sfw = sf.map(([a, b]) => advance(a, b, games) || { fallback: "Vencedor semifinal" });
-  const sfNotes = games.filter((g) => /Semifinal/.test(g.note || "")).map((g) => g.note);
-  const finalNote = (games.find((g) => /Championship/.test(g.note || "")) || {}).note || "Final nacional";
-  const short = (n) => (n || "").replace("College Football Playoff ", "").replace("First Round Game", "Primeira rodada").replace("Quarterfinal at the ", "Quartas · ").replace("Semifinal at the ", "Semi · ").replace(/ Presented by .*/, "");
-  const col = (title, html) => `<div class="round"><h3>${title}</h3>${html}</div>`;
-  const gNote = (a, b, dflt) => short(a?.team && b?.team ? findGame(games, a.team.id, b.team.id)?.note : "") || dflt;
+  // o bowl de cada jogo já é conhecido antes dos times: aparece mesmo com adversário a definir
+  const qfCap = (a) => brBowl(games.find((g) => /Quarterfinal/.test(g.note || "") && g.teams.some((t) => t.id === a?.team?.id))?.note) || "Quartas";
+  const firstNodes = first.map(([a, b]) => ({ match: brMatch("cfb", a, b, games, "Primeira rodada") }));
+  // quartas: seed 1 x venc. 8/9, seed 4 x venc. 5/12, seed 2 x venc. 7/10, seed 3 x venc. 6/11
+  const feeds = [3, 0, 2, 1];
+  const qfNodes = qf.map(([a, b], i) => ({ match: brMatch("cfb", a, b, games, qfCap(a)), kids: [{ bye: a }, firstNodes[feeds[i]]] }));
+  const sfNodes = sf.map(([a, b], i) => ({ match: brMatch("cfb", a, b, games, "Semifinal"), kids: [qfNodes[i * 2], qfNodes[i * 2 + 1]] }));
+  const bracket = bracketHTML({
+    key: `cfb-${d.season}`,
+    left: sfNodes[0],
+    right: sfNodes[1],
+    final: { match: brMatch("cfb", sfw[0], sfw[1], games) },
+    heads: ["1ª rodada", "Quartas", "Semifinal"],
+    finalTitle: "Final nacional",
+  });
   app.innerHTML = `<h1>College Football Playoff ${esc(d.season)}</h1>
-    <div class="bracket">
-      ${col("Primeira rodada", first.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Primeira rodada"))).join(""))}
-      ${col("Quartas de final", qf.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Quartas"))).join(""))}
-      ${col("Semifinais", sf.map(([a, b], i) => matchHTML("cfb", a, b, games, short(sfNotes[i]) || "Semifinal")).join(""))}
-      ${col("Final", matchHTML("cfb", sfw[0], sfw[1], games, short(finalNote).replace("National Championship", "Final nacional")))}
-    </div>
+    ${bracket}
     ${cfbOddsHTML(seeds, games)}`;
+  bindBrackets(app);
 }
 
 // ------------------------------------------------------------------ Jogos
@@ -2014,10 +2009,10 @@ function jsGame(ev) {
   const b = comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : null;
   return {
     id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null,
-    status: type.shortDetail, state: type.state, broadcast: b, completed: !!type.completed,
+    status: type.shortDetail, state: type.state, broadcast: b, completed: !!type.completed, venue: comp.venue?.fullName,
     teams: comp.competitors.map((c) => ({
       id: String(c.team?.id), abbr: c.team?.abbreviation, name: c.team?.displayName, logo: c.team?.logo,
-      score: c.score, winner: !!c.winner, homeAway: c.homeAway,
+      score: c.score, winner: !!c.winner, homeAway: c.homeAway, rank: c.curatedRank?.current,
     })),
   };
 }
@@ -2465,22 +2460,77 @@ async function seasonLeaders(lg, year) {
     } catch (e) { return { label, rows: [] }; }
   }));
 }
-async function seasonPost(lg, year) {
-  const slug = lg === "cfb" ? "college-football" : "nfl";
-  if (lg === "nfl") {
-    const weeks = await Promise.all([1, 2, 3, 5].map((w) => espn(`${ESPN_SITE}/nfl/scoreboard?seasontype=3&week=${w}&dates=${year}`).catch(() => null)));
-    return weeks.map((d, i) => ({ round: ["Wild Card", "Divisional", "Finais de conferência", "Super Bowl"][i], events: d?.events || [] }));
-  }
-  const d = await espn(`${ESPN_SITE}/${slug}/scoreboard?seasontype=3&dates=${year}&groups=80&limit=200`).catch(() => null);
-  const ev = (d?.events || []).filter((e) => /Playoff|National Championship|BCS/i.test(e.competitions?.[0]?.notes?.[0]?.headline || ""));
-  const order = [["Primeira rodada", /First Round/i], ["Quartas de final", /Quarterfinal/i], ["Semifinais", /Semifinal/i], ["Final nacional", /National Championship/i]];
-  return order.map(([round, re]) => ({ round, events: ev.filter((e) => re.test(e.competitions[0].notes[0].headline)) })).filter((r) => r.events.length);
+// Seeds que a ESPN não informa (ou informa errado) nas temporadas antigas. Posição na lista = seed, valor = id do time na ESPN.
+// NFL: [AFC, NFC], de 2002 a 2013 (Wikipedia, conferido com os mandos de campo). College: os 4 do CFP, de 2014 a 2023.
+const NFL_OLD_SEEDS = {
+2002: [[13, 10, 23, 20, 11, 5], [21, 27, 9, 25, 19, 1]],
+2003: [[17, 12, 11, 33, 10, 7], [21, 14, 29, 9, 26, 6]],
+2004: [[23, 17, 11, 24, 20, 7], [21, 1, 9, 26, 14, 16]],
+2005: [[11, 7, 4, 17, 30, 23], [26, 3, 27, 19, 29, 28]],
+2006: [[24, 33, 11, 17, 20, 12], [3, 18, 21, 26, 6, 19]],
+2007: [[17, 11, 24, 23, 30, 10], [6, 9, 26, 27, 19, 28]],
+2008: [[10, 23, 15, 24, 11, 33], [19, 29, 16, 22, 1, 21]],
+2009: [[11, 24, 17, 4, 20, 33], [18, 16, 6, 22, 9, 21]],
+2010: [[17, 23, 11, 12, 33, 20], [1, 3, 21, 26, 18, 9]],
+2011: [[17, 33, 34, 7, 23, 4], [9, 25, 18, 19, 1, 8]],
+2012: [[7, 17, 34, 33, 11, 4], [1, 25, 9, 28, 26, 16]],
+2013: [[7, 17, 4, 11, 12, 24], [26, 29, 21, 9, 25, 18]],
+};
+const CFP4_SEEDS = {
+  2014: [333, 2483, 52, 194], 2015: [228, 333, 127, 201], 2016: [333, 228, 194, 264], 2017: [228, 201, 61, 333], 2018: [333, 228, 87, 201],
+  2019: [99, 194, 228, 201], 2020: [333, 228, 194, 87], 2021: [333, 130, 61, 2132], 2022: [61, 130, 2628, 194], 2023: [130, 264, 251, 333],
+};
+// Em 2004 e 2005 a final do BCS vem da ESPN só com o nome do bowl: acha pelo confronto
+const BCS_FINALS = { 2004: ["30", "201"], 2005: ["251", "30"] };
+function nflSeedMap(year, standings) {
+  const out = {};
+  if (NFL_OLD_SEEDS[year]) NFL_OLD_SEEDS[year].forEach((conf) => conf.forEach((id, i) => (out[id] = i + 1)));
+  else (standings?.children || []).forEach((c) => (c.children || []).forEach((dv) => (dv.standings?.entries || []).forEach((e) => {
+    const seed = +(e.stats || []).find((x) => x.name === "playoffSeed")?.value || 0;
+    if (seed && seed <= (year >= 2020 ? 7 : 6)) out[e.team.id] = seed;
+  })));
+  return out;
 }
-function pastGameRow(lg, e) {
-  const c = e.competitions?.[0] || {};
-  const cs = (c.competitors || []).slice().sort((a) => (a.homeAway === "away" ? -1 : 1));
-  const team = (x) => `<span class="${x.winner ? "win" : "muted"}">${img(x.team?.logo, "", "dlogo")} ${esc(x.team?.shortDisplayName || x.team?.abbreviation || "")} <b>${esc(x.score)}</b></span>`;
-  return `<a class="past-game" href="${gameHref(lg, e.id)}">${cs.map(team).join('<span class="muted">x</span>')}</a>`;
+// Jogos do mata-mata, da primeira rodada até a final
+async function seasonPost(lg, year) {
+  const toGames = (evs) => evs.filter((e) => e.competitions?.[0]?.competitors?.length === 2).map(jsGame);
+  if (lg === "nfl") {
+    const weeks = await Promise.all([1, 2, 3, 4, 5].map((w) => espn(`${ESPN_SITE}/nfl/scoreboard?seasontype=3&week=${w}&dates=${year}`).catch(() => null)));
+    const [wc, div, conf, w4, w5] = weeks.map((d) => toGames(d?.events || []));
+    // até 2008 o Super Bowl é a semana 4; depois a semana 4 é o Pro Bowl
+    return [wc, div, conf, [...w4, ...w5].filter((g) => /Super Bowl/i.test(g.note || ""))].filter((r) => r.length);
+  }
+  const d = await espn(`${ESPN_SITE}/college-football/scoreboard?seasontype=3&week=1&dates=${year}&groups=80&limit=200`).catch(() => null);
+  const games = toGames(d?.events || []).filter((g) => !/FCS/i.test(g.note || ""));
+  if (BCS_FINALS[year]) return [[findGame(games, ...BCS_FINALS[year])].filter(Boolean)].filter((r) => r.length);
+  return [/Playoff First Round/i, /Playoff Quarterfinal/i, /Semifinal/i, /National Championship/i].map((re) => games.filter((g) => re.test(g.note || ""))).filter((r) => r.length);
+}
+function pastBracket(lg, year, rounds, standings) {
+  let seeds = {};
+  let confOf = {};
+  if (lg === "nfl") {
+    seeds = nflSeedMap(year, standings);
+    (standings?.children || []).forEach((c) => (c.children || []).forEach((dv) => (dv.standings?.entries || []).forEach((e) => (confOf[e.team.id] = c.abbreviation))));
+  } else if (CFP4_SEEDS[year]) CFP4_SEEDS[year].forEach((id, i) => (seeds[id] = i + 1));
+  else rounds.flat().forEach((g) => g.teams.forEach((t) => { if (t.rank && t.rank < 26) seeds[t.id] = t.rank; }));
+  const root = brTree(lg, rounds, (id) => seeds[id]);
+  if (!root) return "";
+  let { match, kids } = root;
+  // AFC sempre à esquerda, como na chave oficial
+  if (lg === "nfl" && confOf[match.a.team.id] === "NFC") {
+    match = { ...match, a: match.b, b: match.a };
+    kids = [kids[1], kids[0]];
+  }
+  return bracketHTML({
+    key: `${lg}-${year}`,
+    left: kids[0],
+    right: kids[1],
+    final: { match },
+    heads: (lg === "nfl" ? ["Wild Card", "Divisional", "Final"] : ["1ª rodada", "Quartas", "Semifinal"]).slice(4 - rounds.length),
+    leftTitle: confOf[match.a.team.id],
+    rightTitle: confOf[match.b.team.id],
+    finalTitle: lg === "nfl" ? "Super Bowl" : "Final nacional",
+  });
 }
 async function renderSeasons(lg, year) {
   lg = lg === "cfb" ? "cfb" : "nfl";
@@ -2502,29 +2552,32 @@ async function renderSeasons(lg, year) {
     lg === "nfl" ? espn(`${ESPN_STAND}/nfl/standings?season=${year}&level=3`).catch(() => null) : Promise.resolve(null),
   ]);
   if (location.hash !== here) return;
-  const finalRound = post[post.length - 1];
-  const fin = finalRound?.events?.[0];
+  const fin = post[post.length - 1]?.[0];
   let champ = "";
   if (fin) {
-    const c = fin.competitions[0];
-    const w = c.competitors.find((x) => x.winner), l = c.competitors.find((x) => !x.winner);
-    if (w && l) champ = `<div class="champ card">${img(w.team?.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão ${lg === "nfl" ? `· Super Bowl ${romanSB(year - 1965)}` : "nacional"}</div><h2>${esc(w.team?.displayName || "")}</h2><div class="muted">${esc(w.score)} x ${esc(l.score)} sobre o ${esc(l.team?.displayName || "")}${c.venue?.fullName ? ` · ${esc(c.venue.fullName)}` : ""}</div><a href="${gameHref(lg, fin.id)}">Ver o jogo ›</a></div></div>`;
+    const w = fin.teams.find((x) => x.winner), l = fin.teams.find((x) => !x.winner);
+    if (w && l) champ = `<div class="champ card">${img(w.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão ${lg === "nfl" ? `· Super Bowl ${romanSB(year - 1965)}` : "nacional"}</div><h2>${esc(w.name || "")}</h2><div class="muted">${esc(w.score)} x ${esc(l.score)} sobre o ${esc(l.name || "")}${fin.venue ? ` · ${esc(fin.venue)}` : ""}</div><a href="${gameHref(lg, fin.id)}">Ver o jogo ›</a></div></div>`;
   }
-  const postHTML = post.length ? `<h2>${lg === "nfl" ? "Playoffs" : "College Football Playoff"}</h2><div class="past-rounds">${post.map((r) => `<div><h3>${esc(r.round)}</h3>${r.events.map((e) => pastGameRow(lg, e)).join("") || '<p class="muted small">—</p>'}</div>`).join("")}</div>` : `<p class="muted">Sem dados de playoff para ${year}.</p>`;
+  const bcs = lg === "cfb" && year < 2014;
+  const postHTML = post.length
+    ? `<h2>${lg === "nfl" ? "Playoffs" : bcs ? "Final nacional (BCS)" : "College Football Playoff"}</h2>${pastBracket(lg, year, post, standings)}`
+    : `<p class="muted">Sem dados de playoff para ${year}.</p>`;
   let standHTML = "";
   if (standings?.children) {
+    const seeds = nflSeedMap(year, standings);
     standHTML = `<details class="sec"><summary><h2>Classificação final</h2></summary><div class="grid two">${standings.children.map((conf) => `<div><h3>${esc(conf.abbreviation || conf.name)}</h3>${(conf.children || []).map((dv) => {
       const rows = (dv.standings?.entries || []).map((e) => {
         const st = Object.fromEntries((e.stats || []).map((s) => [s.name, s]));
-        return { t: e.team, w: +(st.wins?.value || 0), rec: st.overall?.displayValue || `${st.wins?.displayValue}-${st.losses?.displayValue}`, seed: st.playoffSeed?.value, pct: +(st.winPercent?.value || 0) };
+        return { t: e.team, w: +(st.wins?.value || 0), rec: st.overall?.displayValue || `${st.wins?.displayValue}-${st.losses?.displayValue}`, seed: seeds[e.team.id], pct: +(st.winPercent?.value || 0) };
       }).sort((a, b) => b.pct - a.pct);
-      return `<table class="box past-st"><thead><tr><th class="l">${esc(dv.name)}</th><th>Campanha</th><th>Seed</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="l">${img(r.t.logos?.[0]?.href, "", "dlogo")} ${esc(r.t.shortDisplayName || r.t.displayName)}</td><td>${esc(r.rec)}</td><td>${r.seed && r.seed <= 7 ? r.seed : ""}</td></tr>`).join("")}</tbody></table>`;
+      return `<table class="box past-st"><thead><tr><th class="l">${esc(dv.name)}</th><th>Campanha</th><th>Seed</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="l">${img(r.t.logos?.[0]?.href, "", "dlogo")} ${esc(r.t.shortDisplayName || r.t.displayName)}</td><td>${esc(r.rec)}</td><td>${r.seed || ""}</td></tr>`).join("")}</tbody></table>`;
     }).join("")}</div>`).join("")}</div></details>`;
   }
   const leadHTML = `<h2>Líderes da temporada regular</h2><div class="grid three">${leaders.filter((l) => l.rows.length).map((l) => `<div class="card"><h3>${esc(l.label)}</h3><ol class="lead-list">${l.rows.map((r) => `<li><a href="${playerHref(lg, r.id)}">${esc(r.n)}</a> <span class="muted small">${esc(r.team || "")}</span>${r.v ? ` <b>${esc(r.v)}</b>` : ""}</li>`).join("")}</ol></div>`).join("")}</div>
     ${lg === "cfb" ? '<p class="muted small">Sem os números: a ESPN não informa os de temporadas antigas.</p>' : ""}`;
   app.innerHTML = `${head}${champ}${postHTML}${leadHTML}${standHTML}`;
   bindSel();
+  bindBrackets(app);
 }
 function romanSB(n) {
   if (n <= 0) return "";
