@@ -4,7 +4,7 @@
 "use strict";
 
 const state = {
-  nfl: null, cfb: null, players: {}, rosters: {},
+  nfl: null, cfb: null, players: {}, basePlayers: {}, rosters: {},
   nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
   liveAt: null,
 };
@@ -56,8 +56,8 @@ async function load(name) {
   if (!r.ok) throw new Error(`Não consegui carregar ${name}.json`);
   return r.json();
 }
-async function loadPlayers(lg) {
-  if (!state.players[lg]) {
+async function loadPlayers(lg, again = false) {
+  if (!state.basePlayers[lg] || again) {
     const ps = await load(`players-${lg}`);
     // a ESPN não manda touchdowns totais nem pontos por jogador: calcula aqui
     ps.forEach((p) => {
@@ -70,9 +70,137 @@ async function loadPlayers(lg) {
         if (pts) p.pts = pts;
       }
     });
-    state.players[lg] = ps;
+    state.basePlayers[lg] = ps;
+    baseAt[lg] = Date.now();
+    state.players[lg] = withLiveStats(lg, ps);
   }
   return state.players[lg];
+}
+
+// ------------------------------------------------------------------ Estatística ao vivo
+// O total da temporada da ESPN só muda depois que o jogo acaba, e o arquivo salvo depende da rotina.
+// Por isso a página soma ao total salvo o box score de cada jogo que ainda não entrou nele.
+const boxCache = {}; // id do jogo -> { at, state, d }
+const seasonGame = {}; // `${jogo}-${time}` -> quantos jogos o time terá feito com este (visto ao vivo)
+const BOX_KEYS = {
+  passing: { "completions/passingAttempts": ["cmp", "att"], passingYards: "pyd", passingTouchdowns: "ptd", interceptions: "int" },
+  rushing: { rushingAttempts: "car", rushingYards: "ryd", rushingTouchdowns: "rtd", longRushing: "rlong" },
+  receiving: { receptions: "rec", receivingTargets: "tgt", receivingYards: "recyd", receivingTouchdowns: "rectd" },
+  fumbles: { fumbles: "fum", fumblesLost: "fl", fumblesRecovered: "fr" },
+  defensive: { totalTackles: "tkl", sacks: "sacks", tacklesForLoss: "tfl", passesDefended: "pd" },
+  interceptions: { interceptions: "dint", interceptionTouchdowns: "dinttd" },
+  kickReturns: { kickReturns: "kr", kickReturnYards: "kryd", kickReturnTouchdowns: "krtd" },
+  puntReturns: { puntReturns: "pr", puntReturnYards: "pryd", puntReturnTouchdowns: "prtd" },
+  kicking: { "fieldGoalsMade/fieldGoalAttempts": ["fgm", "fga"], longFieldGoalMade: "fglong", "extraPointsMade/extraPointAttempts": ["xpm", "xpa"] },
+  punting: { punts: "punts", puntYards: "puntyd", puntsInside20: "pin20" },
+};
+const LONGEST = new Set(["rlong", "fglong"]); // estes não somam: vale o maior
+
+// números de cada jogador em um jogo: { id: { n, t, v: { ryd, car, ... } } }
+function boxLines(d) {
+  const out = {};
+  for (const team of d.boxscore?.players || []) {
+    for (const c of team.statistics || []) {
+      const map = BOX_KEYS[c.name];
+      if (!map) continue;
+      for (const a of c.athletes || []) {
+        const id = String(a.athlete?.id || "");
+        if (!/^\d+$/.test(id) || !a.stats?.length) continue;
+        const line = (out[id] = out[id] || { n: a.athlete.displayName, j: a.athlete.jersey, t: String(team.team.id), v: {} });
+        c.keys.forEach((k, i) => {
+          if (!map[k]) return;
+          const vals = String(a.stats[i]).split("/").map(Number);
+          [].concat(map[k]).forEach((alias, x) => { if (vals[x]) line.v[alias] = vals[x]; });
+        });
+      }
+    }
+  }
+  // o box score não separa os field goals de 50+ jardas: vêm das jogadas de pontuação
+  for (const play of d.scoringPlays || []) {
+    const m = /^(.+?) (\d+) Yd Field Goal/i.exec(play.text || "");
+    const kicker = m && +m[2] >= 50 && Object.values(out).find((l) => l.n === m[1] && l.v.fgm);
+    if (kicker) kicker.v.fg50 = (kicker.v.fg50 || 0) + 1;
+  }
+  return out;
+}
+// fórmula da NFL também no college: é a que a ESPN manda no total salvo
+function passerRating(p) {
+  const { att, cmp = 0, pyd = 0, ptd = 0, int = 0 } = p;
+  const lim = (x) => Math.min(2.375, Math.max(0, x));
+  return ((lim((cmp / att - 0.3) * 5) + lim((pyd / att - 3) * 0.25) + lim((ptd / att) * 20) + lim(2.375 - (int / att) * 25)) / 6) * 100;
+}
+const round1 = (x) => Math.round(x * 10) / 10;
+
+// jogos dos últimos dias que podem não estar no total salvo (playoffs da NFL não contam: o ranking é da temporada regular)
+function statGames(lg) {
+  const byId = {};
+  [...(lg === "cfb" ? state.cfb?.postGames || [] : []), ...(state[lg]?.games || [])].forEach((g) => (byId[g.id] = g));
+  return Object.values(byId).filter((g) => (g.state === "in" || g.completed) && (lg === "cfb" || g.season === 2) && Date.now() - new Date(g.date) < 8 * 864e5);
+}
+// O total salvo já tem este jogo? Compara os jogos feitos pelos jogadores com a campanha do time.
+// Pede 3 jogadores porque quem trocou de time pode ter mais jogos do que o time.
+function inSeasonTotal(ps, g) {
+  return g.teams.every((t) => {
+    const played = String(t.record || "").split("-").reduce((a, x) => a + (+x || 0), 0);
+    const key = `${g.id}-${t.id}`;
+    if (g.state === "in") seasonGame[key] = played + 1; // a campanha só conta o jogo quando ele acaba
+    const nth = seasonGame[key] || played;
+    return !nth || ps.filter((p) => p.t === String(t.id) && (p.gp || 0) >= nth).length >= 3;
+  });
+}
+function withLiveStats(lg, base) {
+  const add = statGames(lg).filter((g) => boxCache[g.id] && !inSeasonTotal(base, g));
+  if (!add.length) return base;
+  const byId = new Map(base.map((p) => [String(p.id), p]));
+  for (const g of add) {
+    for (const [id, line] of Object.entries(boxLines(boxCache[g.id].d))) {
+      const old = byId.get(id) || { id, n: line.n, t: line.t, p: "", j: line.j };
+      const v = line.v, p = { ...old, gp: (old.gp || 0) + 1, live: g.state === "in" };
+      for (const [k, x] of Object.entries(v)) {
+        if (k !== "puntyd") p[k] = LONGEST.has(k) ? Math.max(old[k] || 0, x) : round1((old[k] || 0) + x);
+      }
+      const td = (v.rtd || 0) + (v.rectd || 0) + (v.dinttd || 0) + (v.krtd || 0) + (v.prtd || 0);
+      if (td) p.td = (old.td || 0) + td;
+      const pts = td * 6 + (v.fgm || 0) * 3 + (v.xpm || 0);
+      if (pts) p.pts = (old.pts || 0) + pts;
+      if (v.att) p.rtg = round1(passerRating(p));
+      if (v.punts) p.pavg = round1(((old.pavg || 0) * (old.punts || 0) + (v.puntyd || 0)) / p.punts);
+      byId.set(id, p);
+    }
+  }
+  return [...byId.values()];
+}
+// baixa os box scores que faltam e refaz os totais; só trabalha depois que alguma página pediu os jogadores
+const baseAt = {};
+async function refreshLiveStats(lg) {
+  if (!state.basePlayers[lg]) return;
+  let missing = statGames(lg).filter((g) => !inSeasonTotal(state.basePlayers[lg], g));
+  if (missing.some((g) => g.completed) && Date.now() - baseAt[lg] > 10 * 60e3) {
+    await loadPlayers(lg, true).catch(() => {}); // a rotina pode já ter salvo o total novo
+    missing = missing.filter((g) => !inSeasonTotal(state.basePlayers[lg], g));
+  }
+  // num sábado de college são dezenas de jogos: quanto mais jogos, mais espaçado
+  const wait = Math.max(50e3, missing.length * 8e3);
+  const due = missing.filter((g) => {
+    const c = boxCache[g.id];
+    return !c || (c.state !== "post" && Date.now() - c.at > wait);
+  });
+  const slug = lg === "cfb" ? "college-football" : "nfl";
+  for (let i = 0; i < due.length; i += 6) {
+    await Promise.all(due.slice(i, i + 6).map(async (g) => {
+      try {
+        const d = await espn(`${ESPN_SITE}/${slug}/summary?event=${encodeURIComponent(g.id)}`);
+        boxCache[g.id] = { at: Date.now(), state: d.header?.competitions?.[0]?.status?.type?.state, d: { boxscore: { players: d.boxscore?.players }, scoringPlays: d.scoringPlays } };
+      } catch (e) { /* tenta de novo na próxima */ }
+    }));
+  }
+  state.players[lg] = withLiveStats(lg, state.basePlayers[lg]);
+}
+// atualiza os totais e, se a tela de estatísticas estiver aberta, só os números que mudaram
+async function updateLiveStats() {
+  const lg = state.statsLg;
+  await refreshLiveStats(lg);
+  if (state.statsLg === lg && document.getElementById("boards")?.dataset.lg === lg) drawBoards(lg);
 }
 
 const CONF_ABBR = { acc: "ACC", big12: "Big 12", big10: "Big Ten", usa: "C-USA", ind: "IND", midam: "MAC", mwest: "MW", pac12: "Pac-12", sec: "SEC", belte: "Sun Belt", beltw: "Sun Belt", american: "AAC" };
@@ -538,6 +666,7 @@ function morphNode(from, to) {
   if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to.cloneNode(true)); return; }
   if (from.nodeType === 3 || from.nodeType === 8) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
   if (from.nodeType !== 1) return;
+  if (from.tagName === "IMG" && from.getAttribute("src") === to.getAttribute("src")) return; // foto que falhou continua escondida
   if (from.hasAttribute("data-loaded")) return; // conteúdo carregado depois (ex.: formação): não mexe
   for (const a of [...from.attributes]) if (!KEEP_ATTR.has(a.name) && !to.hasAttribute(a.name)) from.removeAttribute(a.name);
   for (const a of [...to.attributes]) if (!KEEP_ATTR.has(a.name) && from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
@@ -1692,12 +1821,23 @@ async function renderStats() {
     setTimeout(() => el.classList.remove("flash"), 1200);
   }));
 
-  let players;
-  try { players = await loadPlayers(lg); } catch (e) {
+  try { await loadPlayers(lg); } catch (e) {
     document.getElementById("boards").innerHTML = '<p class="muted">Estatísticas indisponíveis.</p>';
     return;
   }
-  if (!location.hash.startsWith("#/estatisticas") || state.statsLg !== lg) return;
+  if (!location.hash.startsWith("#/estatisticas") || state.statsLg !== lg || !document.getElementById("boards")) return;
+  drawBoards(lg);
+  if (state.statsJump) {
+    const k = state.statsJump;
+    state.statsJump = null;
+    setTimeout(() => app.querySelector(`.side-menu a[data-k="${k}"]`)?.click(), 50);
+  }
+  if (state.liveAt) updateLiveStats(); // antes disso o placar ainda é o salvo; o init chama quando a ESPN responder
+}
+
+function drawBoards(lg) {
+  const box = document.getElementById("boards");
+  const players = state.players[lg];
   const teams = teamMap(lg);
   const n = state.statsAll ? 25 : 10;
   const closed = new Set(state.closedBoards || []);
@@ -1709,13 +1849,13 @@ async function renderStats() {
         const t = teams[p.t];
         return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></a>
           <span class="who"><a href="${playerHref(lg, p.id)}"><b>${esc(p.n)}</b></a><span>${esc(p.p || "")} · ${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
-          <span class="val">${esc(num(p[b.k]))}</span></li>`;
+          <span class="val${p.live ? " now" : ""}"${p.live ? ' title="Em jogo agora"' : ""}>${esc(num(p[b.k]))}</span></li>`;
       })
       .join("")}</ol></details>`;
   };
   const closedGroups = new Set(state.closedGroups || []);
   const moreOpen = (state.moreOpen = state.moreOpen || new Set());
-  document.getElementById("boards").innerHTML = BOARD_GROUPS.map((g) => {
+  const html = BOARD_GROUPS.map((g) => {
     const main = g.items.filter((b) => !b.m).map((b) => board(b)).join("");
     const minorItems = g.items.filter((b) => b.m);
     const useMore = minorItems.length >= 3;
@@ -1732,30 +1872,34 @@ async function renderStats() {
     return `<details class="bgroup" data-g="${esc(g.g)}" ${closedGroups.has(g.g) ? "" : "open"}><summary><h2 class="board-group">${esc(g.g)}</h2></summary>
       ${main ? `<div class="grid boards-grid">${main}</div>` : ""}${extra}</details>`;
   }).join("");
-  app.querySelectorAll(".more-btn").forEach((btn) => btn.addEventListener("click", () => {
-    const box = btn.parentElement.querySelector(".more-boards");
-    box.hidden = !box.hidden;
+  if (box.dataset.lg === lg) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    morphChildren(box, t.content);
+  } else {
+    box.innerHTML = html;
+    box.dataset.lg = lg;
+  }
+  const once = (el) => (el.dataset.bound ? false : (el.dataset.bound = "1"));
+  app.querySelectorAll(".more-btn").forEach((btn) => once(btn) && btn.addEventListener("click", () => {
+    const more = btn.parentElement.querySelector(".more-boards");
+    more.hidden = !more.hidden;
     const k = btn.dataset.g;
-    if (box.hidden) moreOpen.delete(k); else moreOpen.add(k);
-    btn.textContent = box.hidden ? `Mostrar mais (${box.children.length})` : "Mostrar menos";
+    if (more.hidden) moreOpen.delete(k); else moreOpen.add(k);
+    btn.textContent = more.hidden ? `Mostrar mais (${more.children.length})` : "Mostrar menos";
   }));
-  app.querySelectorAll("details.bgroup").forEach((d) => d.addEventListener("toggle", () => {
+  app.querySelectorAll("details.bgroup").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     const s2 = new Set(state.closedGroups || []);
     if (d.open) s2.delete(d.dataset.g); else s2.add(d.dataset.g);
     state.closedGroups = [...s2];
   }));
-  if (state.statsJump) {
-    const k = state.statsJump;
-    state.statsJump = null;
-    setTimeout(() => app.querySelector(`.side-menu a[data-k="${k}"]`)?.click(), 50);
-  }
   // itens do menu sem quadro (a ESPN não tem esse número para esta liga) ficam apagados
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);
     a.classList.toggle("off", !has);
     a.title = has ? "" : `A ESPN não informa esse número para ${lg === "nfl" ? "a NFL" : "o college"}`;
   });
-  app.querySelectorAll("details.board").forEach((d) => d.addEventListener("toggle", () => {
+  app.querySelectorAll("details.board").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     const s = new Set(state.closedBoards || []);
     const k = d.id.replace("board-", "");
     if (d.open) s.delete(k); else s.add(k);
@@ -2024,11 +2168,12 @@ function jsGame(ev) {
   const notes = (comp.notes || []).map((n) => n.headline).filter(Boolean);
   const b = comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : null;
   return {
-    id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null,
+    id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null, season: ev.season?.type,
     status: type.shortDetail, state: type.state, broadcast: b, completed: !!type.completed, venue: comp.venue?.fullName,
     teams: comp.competitors.map((c) => ({
       id: String(c.team?.id), abbr: c.team?.abbreviation, name: c.team?.displayName, logo: c.team?.logo,
       score: c.score, winner: !!c.winner, homeAway: c.homeAway, rank: c.curatedRank?.current,
+      record: (c.records || []).find((x) => x.type === "total")?.summary,
     })),
   };
 }
@@ -3068,7 +3213,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
   window.addEventListener("hashchange", () => { state.editFavs = false; state.gamesScrolled = false; route(); });
   route();
-  finishRefresh(refreshLive().then(() => { showUpdated(); route(true); return true; }).catch(() => false));
+  finishRefresh(refreshLive().then(() => { showUpdated(); route(true); updateLiveStats(); return true; }).catch(() => false));
   // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos
   let last = Date.now();
   setInterval(async () => {
@@ -3076,6 +3221,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
     const wait = hasLiveGames() ? 60e3 : 600e3;
     if (Date.now() - last < wait) return;
     last = Date.now();
-    try { await refreshLive(); showUpdated(); route(true); } catch (e) { /* mantém os dados atuais */ }
+    try { await refreshLive(); showUpdated(); route(true); updateLiveStats(); } catch (e) { /* mantém os dados atuais */ }
   }, 15e3);
 })();
