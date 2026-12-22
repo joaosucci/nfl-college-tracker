@@ -836,7 +836,7 @@ function renderGames() {
       const open = !closedDays.has(k);
       const tag = k === today ? ' <span class="today">hoje</span>' : "";
       const summary = past ? `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""} encerrado${xs.length > 1 ? "s" : ""}</span>` : `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""}</span>`;
-      return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary><div class="${past ? "mini-grid" : "grid three"}">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => (past ? miniCard : gameCard)(x.lg, x.g)).join("")}</div></details>`;
+      return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary>${k === today ? picksHTML(xs) : ""}<div class="${past ? "mini-grid" : "grid three"}">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => (past ? miniCard : gameCard)(x.lg, x.g)).join("")}</div></details>`;
     })
     .join("");
   paint(`<h1>Jogos</h1>

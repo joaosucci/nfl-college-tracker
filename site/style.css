@@ -1129,3 +1129,69 @@ body.no-scroll { overflow: hidden; }
   .field .dot .plabel { padding: 0 3px; font-size: 9px; letter-spacing: 0; white-space: nowrap; }
   .field .dot .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
 }
+
+/* ---------- O que assistir hoje ---------- */
+.picks { max-width: 480px; margin: 0 0 10px; padding: 5px 0 4px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 5px; background: var(--panel); font-size: 13px; line-height: 1.2; }
+.picks h4 { margin: 0; padding: 0 9px 2px; font: 700 13px/1.2 "Barlow Condensed", sans-serif; text-transform: uppercase; color: var(--muted); }
+.pick { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center; padding: 4px 9px; }
+.pick-t { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pick-t .live { font-size: 0; }
+.pick-g { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.pick-g img { width: 16px; height: 16px; flex: none; object-fit: contain; }
+.pick-g b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.pick-f { color: var(--gold); }
+.pick-tv { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pick-tv { font-size: 10.5px; }
+
+/* ---------- iPhone: tudo mais compacto ---------- */
+@media (max-width: 720px) {
+  .pick-g { gap: 3px; font-size: 12.5px; }
+  /* cards dos jogos */
+  .day-block .grid.three { gap: 7px; }
+  .match .note { padding: 2px 8px; font-size: 11px; }
+  .match.xmas .note { padding-top: 10px; }
+  .match .slot { padding: 3px 8px; gap: 6px; font-size: 13.5px; line-height: 1.25; }
+  .match .slot + .slot { border-top: 0; }
+  .match .slot img { width: 18px; height: 18px; }
+  .match .slot .score { font-size: 17px; line-height: 1.1; }
+  .match .br-tv { padding: 1px 8px 0; font-size: 11px; }
+  .match .status { padding: 0 8px 4px; font-size: 11px; }
+  .game-page .lede:has(+ .xmas) { margin-bottom: 16px; }
+  .match .xmas-hat { top: -13px; left: -9px; width: 30px; height: 25px; }
+  /* página do jogo */
+  .game-page h1 { font-size: 20px; }
+  .game-page .lede { margin: 0 0 8px; font-size: 12px; line-height: 1.3; }
+  .game-page .bowl-head { gap: 3px; padding: 9px 8px 6px; }
+  .game-page .bowl-team { gap: 8px; padding: 4px 6px; }
+  .game-page .bowl-team img { width: 28px; height: 28px; }
+  .game-page .bowl-team .big { font-size: 25px; line-height: 1; }
+  .game-page .bowl-team .small { font-size: 11px; }
+  .game-page .bowl-head .status { padding: 0 6px; font-size: 12px; }
+  .game-page table.linescore { margin-top: 2px; }
+  .game-page table.linescore th, .game-page table.linescore td { padding: 1px 8px; font-size: 12px; }
+  .gs-in { height: 36px; }
+  .gs-team { font-size: 14px; gap: 6px; }
+  .gs-team img { width: 21px; height: 21px; }
+  .gs-mid { font-size: 10px; }
+  .gs-mid > b { font-size: 18px; }
+  .gtabs { top: calc(var(--gtop, 0px) + env(safe-area-inset-top) + 36px); margin: 6px -16px 8px; }
+  .gtabs button { padding: 8px 4px 6px; font-size: 13px; border-bottom-width: 2px; }
+  .game-page h2 { margin: 12px 0 6px; padding-bottom: 3px; font-size: 16px; }
+  .game-page h3 { font-size: 13px; margin-bottom: 4px; }
+  .game-page .card { padding: 8px; }
+  .game-page .br-box { font-size: 12.5px; }
+  .game-page .sim-link { margin: 4px 0 8px; }
+  .game-page .wp-wrap { padding: 14px 6px; margin-bottom: 8px; }
+  .game-page svg.wp, .game-page .wp-over { height: 130px; }
+  .game-page .wp-over { left: 6px; right: 6px; top: 14px; }
+  .game-page .wp-over span { font-size: 10px; }
+  .game-page ul.news li { padding: 5px 0; font-size: 12.5px; line-height: 1.3; }
+  .game-page .sc-row { grid-template-columns: 38px 18px 1fr; gap: 7px; }
+  .game-page .dlogo { width: 18px; height: 18px; }
+  .game-page .drives { gap: 4px; }
+  .game-page details.drive > summary { grid-template-columns: 18px auto 1fr; gap: 3px 7px; padding: 5px 8px; font-size: 13px; }
+  .game-page details.drive > summary .dinfo { grid-column: 3; justify-self: end; text-align: right; font-size: 11px; line-height: 1.2; }
+  .game-page details.drive > summary svg.dfield { grid-column: 1 / -1; height: 10px; }
+  .game-page table.cmp th, .game-page table.cmp td { padding-top: 3px; padding-bottom: 3px; font-size: 12.5px; }
+  .game-page table.box th, .game-page table.box td { padding: 2px 5px; font-size: 12px; }
+}
