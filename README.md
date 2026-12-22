@@ -33,6 +33,14 @@ Em **Actions → Atualizar dados e publicar → Run workflow**.
 `site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa
 jogador, posição e tipo. `scripts/update_athletes.py` liga os nomes aos ids da ESPN (foto e página do jogador).
 
+O transfer portal do college vem do CollegeFootballData (`scripts/update_portal.py`).
+
+## Contratos e salary cap
+
+`scripts/update_contracts.py` lê os contratos do Over The Cap publicados pelo [nflverse](https://github.com/nflverse/nflverse-data)
+e `scripts/update_rates.py` a cotação do dólar. `site/contracts.js` mostra os valores na moeda escolhida para cada liga: liga nova
+com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `CAP`, no `update_contracts.py`.
+
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de

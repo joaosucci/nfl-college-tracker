@@ -1,4 +1,4 @@
-/* Transferências da NFL. A ESPN manda cada movimentação como frase em inglês ("Signed WR Fulano to the
+/* Transferências da NFL e, no fim do arquivo, o transfer portal do college. A ESPN manda cada movimentação como frase em inglês ("Signed WR Fulano to the
    practice squad."); aqui a frase vira linhas com jogador, posição e tipo. Usa funções do app.js. */
 "use strict";
 
@@ -288,13 +288,19 @@ function txRow(r) {
 const nflTabs = (on) => `<div class="seg">${[["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["transferencias", "Transferências", "#/transferencias"]]
   .map(([k, label, href]) => `<a class="${k === on ? "on" : ""}" href="${href}">${label}</a>`).join("")}</div>`;
 
+const txHead = (lg) => `<div class="tx-head"><h1>${lg === "cfb" ? "Transfer portal" : "Transferências"}</h1><div class="seg"><a class="${lg === "nfl" ? "on" : ""}" href="#/transferencias">NFL</a><a class="${lg === "cfb" ? "on" : ""}" href="#/transferencias/cfb">College</a></div></div>`;
+const txDay = (day) => {
+  const old = day.slice(0, 4) !== String(new Date().getUTCFullYear());
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit", ...(old ? { year: "numeric" } : {}) });
+};
+
 async function renderTransactions(team) {
   const tx = (state.tx = state.tx || { names: null, type: "all" });
   const teams = [...allTeams("nfl")].sort((a, b) => a.name.localeCompare(b.name));
   const mine = favs.list().filter((k) => k.startsWith("nfl:")).map((k) => k.slice(4));
   tx.team = team === "meus" && mine.length ? "meus" : teams.some((t) => t.id === team) ? team : "all";
   const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
-  app.innerHTML = `<h1>Transferências</h1>
+  app.innerHTML = `${txHead("nfl")}
     ${nflTabs("transferencias")}
     <div class="tx-filters">
       <select id="tx-type" aria-label="Tipo">${opt("all", "Todos os tipos", tx.type)}${Object.entries(TX_TYPES).map(([k, l]) => opt(k, l, tx.type)).join("")}</select>
@@ -319,10 +325,8 @@ async function renderTransactions(team) {
     for (const [day, xs] of days) {
       if (n >= want) { cutOff = true; break; } // o dia nunca é cortado no meio
       n += xs.length;
-      const old = day.slice(0, 4) !== String(new Date().getUTCFullYear());
-      const label = new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit", ...(old ? { year: "numeric" } : {}) });
       const trades = xs.filter((r) => r.cat === "trade"), rest = xs.filter((r) => r.cat !== "trade");
-      html.push(`<h3 class="day">${esc(label)}</h3>${trades.length ? `<div class="tx-trades">${trades.map(txRow).join("")}</div>` : ""}${rest.length ? `<div class="card tx-day">${rest.map(txRow).join("")}</div>` : ""}`);
+      html.push(`<h3 class="day">${esc(txDay(day))}</h3>${trades.length ? `<div class="tx-trades">${trades.map(txRow).join("")}</div>` : ""}${rest.length ? `<div class="card tx-day">${rest.map(txRow).join("")}</div>` : ""}`);
     }
     list.innerHTML = html.join("") || '<p class="muted">Nenhuma movimentação com esse filtro.</p>';
     more.hidden = src.done && !cutOff;
@@ -362,4 +366,54 @@ async function renderTransactions(team) {
   });
   more.addEventListener("click", () => { want += STEP; fill(); });
   start();
+}
+
+// ------------------------------------------------------------------ transfer portal do college
+// Linhas de data/portal-cfb.json: [data em que entrou, nome, posição, de, para, estrelas, id do jogador].
+// "de" e "para" são o id do time na FBS ou, fora dela, só o nome.
+async function renderPortal(team) {
+  const st = (state.portal = state.portal || { rows: null, status: "all" });
+  const teams = [...allTeams("cfb")].sort((a, b) => a.name.localeCompare(b.name)), tm = teamMap("cfb");
+  const mine = favs.list().filter((k) => k.startsWith("cfb:")).map((k) => k.slice(4));
+  let cur = team === "meus" && mine.length ? "meus" : tm[team] ? team : "all";
+  const opt = (v, label, on) => `<option value="${esc(v)}" ${v === on ? "selected" : ""}>${esc(label)}</option>`;
+  app.innerHTML = `${txHead("cfb")}
+    <div class="tx-filters">
+      <select id="tx-type" aria-label="Situação">${opt("all", "Todos", st.status)}${opt("moved", "Já escolheram time", st.status)}${opt("open", "Ainda no portal", st.status)}</select>
+      <select id="tx-team" aria-label="Time">${opt("all", "Todos os times", cur)}${mine.length ? opt("meus", "Meus times", cur) : ""}${teams.map((t) => opt(t.id, t.name, cur)).join("")}</select>
+    </div>
+    <div id="tx-list"><p class="muted">Carregando…</p></div>
+    <button class="btn tx-more" id="tx-more" hidden>Mostrar mais</button>`;
+  const list = document.getElementById("tx-list"), more = document.getElementById("tx-more");
+  const STEP = 60;
+  let want = STEP;
+  const side = (x) => (tm[x] ? txLogo(tm[x]) : `<span class="tx-logo tx-nologo" title="${esc(x || "")}"></span>`);
+  const nameOf = (x) => (tm[x] ? tm[x].short : x);
+  const row = ([, name, pos, from, to, stars, id]) => `<div class="tx-row">${side(from)}<span class="tx-shot">${id ? img(headshot("cfb", id)) : ""}</span>
+    <span class="tx-who"><b>${id ? `<a href="${playerHref("cfb", id)}">${esc(name)}</a>` : esc(name)}</b><span class="muted small">${esc([pos, nameOf(from)].filter(Boolean).join(" · "))}${stars ? ` <span class="tx-stars" title="${stars} estrelas">${"★".repeat(stars)}</span>` : ""}</span></span>
+    ${to ? `<span class="tx-to"><span>${esc(nameOf(to))}</span>${side(to)}</span>` : '<span class="tx-label">No portal</span>'}</div>`;
+  function draw() {
+    const ids = cur === "all" ? null : cur === "meus" ? mine : [cur];
+    const rows = st.rows.filter((r) => (st.status === "all" || (st.status === "moved") === !!r[4]) && (!ids || ids.includes(r[3]) || ids.includes(r[4])));
+    // são centenas por dia em janeiro: aqui o dia pode ser cortado no meio
+    const days = new Map();
+    for (const r of rows.slice(0, want)) (days.get(r[0]) || days.set(r[0], []).get(r[0])).push(r);
+    list.innerHTML = [...days].map(([day, xs]) => `<h3 class="day">${esc(txDay(day))}</h3><div class="card tx-day">${xs.map(row).join("")}</div>`).join("") || '<p class="muted">Ninguém com esse filtro.</p>';
+    more.hidden = rows.length <= want;
+  }
+  document.getElementById("tx-type").addEventListener("change", (e) => { st.status = e.target.value; want = STEP; if (st.rows) draw(); });
+  document.getElementById("tx-team").addEventListener("change", (e) => {
+    cur = e.target.value;
+    history.replaceState(null, "", `#/transferencias/cfb${cur === "all" ? "" : `/${cur}`}`);
+    want = STEP;
+    if (st.rows) draw();
+  });
+  more.addEventListener("click", () => { want += STEP; draw(); });
+  try {
+    st.rows = st.rows || (await load("portal-cfb")).rows;
+  } catch (e) {
+    if (list.isConnected) list.innerHTML = '<p class="muted">Não consegui carregar o transfer portal agora.</p>';
+    return;
+  }
+  if (list.isConnected) draw();
 }
