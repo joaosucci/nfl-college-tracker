@@ -87,6 +87,22 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .seg button { background: var(--panel); border: 0; border-right: 1px solid var(--line-strong); color: var(--muted); padding: 5px 14px; font-weight: 600; font-size: 14px; cursor: pointer; }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--text); color: var(--bg); }
+
+/* Preferências: nome da opção de um lado, escolha do outro. No celular a escolha ocupa a linha toda. */
+#prefs-btn { display: grid; place-items: center; align-self: stretch; padding: 0; }
+#prefs-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.card.prefs { max-width: 640px; margin-top: 12px; padding: 0 14px; }
+.pref { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 0; }
+.pref + .pref { border-top: 1px solid var(--line); }
+.pref > :first-child { font-weight: 600; }
+.pref .seg { margin: 0; }
+@media (max-width: 720px) {
+  #theme { display: none; } /* falta espaço: no celular o tema fica nas Preferências */
+  .pref { flex-direction: column; align-items: stretch; }
+  .pref .seg button { padding: 8px 6px; }
+  .pref select.btn { width: 100%; font-size: 16px; padding: 7px 10px; }
+}
+
 select { background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; padding: 6px 10px; font: inherit; }
 
 /* Tabelas */

@@ -271,6 +271,65 @@ const favs = {
   },
 };
 
+// ------------------------------------------------------------------ preferências (salvas no aparelho, como os favoritos)
+// Página em que o site abre: qualquer aba do menu de cima. Aba nova no menu já entra na lista.
+const HOME_PAGES = [...document.querySelectorAll(".tabs a")].map((a) => ({ href: a.getAttribute("href"), name: a.textContent.trim() }));
+const prefs = {
+  get home() { const h = localStorage.getItem("home"); return HOME_PAGES.some((p) => p.href === h) ? h : "#/jogos"; },
+  get theme() { return localStorage.getItem("theme") || "auto"; }, // auto = segue o aparelho
+  get units() { return localStorage.getItem("units") || "us"; },
+};
+// Altura e peso chegam da ESPN em pés e libras (6' 4", 225 lbs). As jardas do jogo não mudam.
+function fmtHeight(h) {
+  const m = prefs.units === "metric" && /^(\d+)'\s*(?:([\d.]+)")?/.exec(h || "");
+  return m ? `${((+m[1] * 12 + +(m[2] || 0)) * 0.0254).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : h || "";
+}
+function fmtWeight(w) {
+  const m = prefs.units === "metric" && /^([\d.]+)\s*lbs?/.exec(w || "");
+  return m ? `${Math.round(m[1] * 0.45359237)} kg` : w || "";
+}
+// Só na abertura. O app instalado sempre abre em #/jogos (start_url do manifest), por isso ali essa página também conta como
+// abertura, mas uma vez por sessão: recarregar com Jogos na tela continua em Jogos.
+function openHome() {
+  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const first = !sessionStorage.getItem("opened");
+  sessionStorage.setItem("opened", "1");
+  if (!location.hash || (installed && first && location.hash === "#/jogos")) history.replaceState(null, "", prefs.home);
+}
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function setTheme(t) {
+  if (t === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", t);
+  applyTheme();
+}
+function applyTheme() {
+  document.documentElement.dataset.theme = prefs.theme === "auto" ? (systemDark.matches ? "dark" : "light") : prefs.theme;
+  paintThemeBtn();
+}
+systemDark.addEventListener("change", applyTheme);
+
+function renderPrefs() {
+  const seg = (key, label, opts) => `<div class="pref"><span id="pref-${key}">${label}</span><div class="seg" role="group" aria-labelledby="pref-${key}">${opts
+    .map(([v, t]) => `<button type="button" data-pref="${key}" data-v="${v}" class="${prefs[key] === v ? "on" : ""}" aria-pressed="${prefs[key] === v}">${t}</button>`).join("")}</div></div>`;
+  app.innerHTML = `<h1>Preferências</h1><div class="card prefs">
+    <div class="pref"><label for="pref-home">Abrir o site em</label><select id="pref-home" class="btn">${HOME_PAGES
+      .map((p) => `<option value="${esc(p.href)}" ${p.href === prefs.home ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    ${seg("theme", "Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]])}
+    ${seg("units", "Altura e peso", [["us", "Pés e libras"], ["metric", "Metros e quilos"]])}
+  </div>`;
+  document.getElementById("pref-home").addEventListener("change", (e) => localStorage.setItem("home", e.target.value));
+  app.querySelectorAll("[data-pref]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.pref === "theme") setTheme(b.dataset.v); else localStorage.setItem(b.dataset.pref, b.dataset.v);
+    paintPrefs();
+  }));
+}
+function paintPrefs() {
+  app.querySelectorAll("[data-pref]").forEach((b) => {
+    const on = prefs[b.dataset.pref] === b.dataset.v;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on);
+  });
+}
+
 const themeBtn = document.getElementById("theme");
 function paintThemeBtn() {
   const dark = document.documentElement.dataset.theme === "dark";
@@ -278,10 +337,8 @@ function paintThemeBtn() {
   themeBtn.title = dark ? "Mudar para modo claro" : "Mudar para modo escuro";
 }
 themeBtn.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem("theme", next);
-  paintThemeBtn();
+  setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  paintPrefs(); // se a tela de preferências estiver aberta
 });
 paintThemeBtn();
 
@@ -1123,8 +1180,8 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
             <td class="l"><a class="who" href="${playerHref(lg, a.id)}">${img(a.headshot?.href)}<span>${esc(a.displayName)}${hl}${inj}</span></a></td>
             <td class="l">${esc(a.position?.abbreviation || "")}</td>
             <td class="hide-sm">${esc(a.age || "")}</td>
-            <td class="hide-sm">${esc(a.displayHeight || "")}</td>
-            <td class="hide-sm">${esc((a.displayWeight || "").replace(" lbs", ""))}</td>
+            <td class="hide-sm">${esc(fmtHeight(a.displayHeight))}</td>
+            <td class="hide-sm">${esc(fmtWeight(a.displayWeight).replace(/ (lbs|kg)$/, ""))}</td>
             <td class="l hide-sm">${esc(exp)}</td>
             <td class="l hide-sm">${esc(a.college?.shortName || "")}</td>
             <td class="stat">${esc(statLine(st))}</td>
@@ -1132,7 +1189,7 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
         })
         .join("");
       return `<h3 style="margin-top:18px">${esc(GROUP_NAMES[g.position] || g.position)} · ${g.items.length}</h3>
-        <div class="card roster scroll"><table><thead><tr><th>#</th><th class="l">Jogador</th><th class="l">Pos</th><th class="hide-sm">Idade</th><th class="hide-sm">Alt.</th><th class="hide-sm">Peso (lb)</th><th class="l hide-sm">${lg === "nfl" ? "Experiência" : "Ano"}</th><th class="l hide-sm">${lg === "nfl" ? "College" : ""}</th><th class="l">Temporada</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        <div class="card roster scroll"><table><thead><tr><th>#</th><th class="l">Jogador</th><th class="l">Pos</th><th class="hide-sm">Idade</th><th class="hide-sm">Alt.</th><th class="hide-sm">Peso (${prefs.units === "metric" ? "kg" : "lb"})</th><th class="l hide-sm">${lg === "nfl" ? "Experiência" : "Ano"}</th><th class="l hide-sm">${lg === "nfl" ? "College" : ""}</th><th class="l">Temporada</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     })
     .join("");
 }
@@ -1393,7 +1450,7 @@ function bindField(lg, container, info) {
       const a = info(b.dataset.id);
       pop = document.createElement("div");
       pop.className = "pop";
-      const bio = [a.pos, a.age ? `${a.age} anos` : "", a.height, a.weight, a.exp].filter(Boolean).join(" · ");
+      const bio = [a.pos, a.age ? `${a.age} anos` : "", fmtHeight(a.height), fmtWeight(a.weight), a.exp].filter(Boolean).join(" · ");
       pop.innerHTML = `<div class="pop-x"><button class="x" aria-label="Fechar">×</button></div>
         <div class="head"><img src="${headshot(lg, esc(b.dataset.id))}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(a.name)}</b><span class="bio">${a.jersey ? "#" + esc(a.jersey) + " · " : ""}${esc(bio)}</span></div></div>
         <div class="st">${esc(statLine(a.stats)) || '<span class="muted">Sem estatísticas na temporada.</span>'}</div>
@@ -2029,8 +2086,8 @@ async function renderPlayer(lg, id) {
     ["Posição", a.position?.displayName],
     ["Número", a.displayJersey],
     ["Idade", a.age ? `${a.age} anos` : ""],
-    ["Altura", a.displayHeight],
-    ["Peso", a.displayWeight],
+    ["Altura", fmtHeight(a.displayHeight)],
+    ["Peso", fmtWeight(a.displayWeight)],
     ["Nascimento", [a.displayDOB, a.displayBirthPlace].filter(Boolean).join(" · ")],
     [lg === "nfl" ? "Experiência" : "Ano", a.displayExperience],
     ["Draft", a.displayDraft],
@@ -3196,6 +3253,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "recordes") renderRecords(b);
     else if (a === "mapa") renderMap(b);
     else if (a === "favoritos") renderFavorites();
+    else if (a === "preferencias") renderPrefs();
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
       if (c === "times") renderTeamRank(state.statsLg);
@@ -3242,6 +3300,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   showUpdated();
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
   window.addEventListener("hashchange", () => { state.editFavs = false; state.gamesScrolled = false; route(); });
+  openHome();
   route();
   finishRefresh(refreshLive().then(() => { showUpdated(); route(true); updateLiveStats(); return true; }).catch(() => false));
   // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos
