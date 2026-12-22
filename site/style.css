@@ -458,6 +458,8 @@ table.odds-tbl { border-collapse: collapse; width: 100%; font-variant-numeric: t
 table.odds-tbl th, table.odds-tbl td { padding: 5px 8px; text-align: center; border-bottom: 1px solid var(--line); font-size: 14px; }
 table.odds-tbl th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 table.odds-tbl .l { text-align: left; }
+table.odds-tbl th.two { white-space: normal; min-width: 104px; line-height: 1.2; }
+table.odds-tbl th.two span { display: block; font-weight: 500; text-transform: none; letter-spacing: 0; }
 table.odds-tbl td.odds { background: linear-gradient(var(--accent), var(--accent)) no-repeat 8px calc(100% - 3px) / calc((100% - 16px) * var(--p) / 100) 3px; min-width: 64px; }
 table.odds-tbl tr.out { opacity: .5; }
 table.odds-tbl .nowrap { white-space: nowrap; }

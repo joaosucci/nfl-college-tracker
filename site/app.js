@@ -2461,7 +2461,7 @@ function renderPower(lg) {
       <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     </div>
-    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th>Adversários já enfrentados</th><th>Adversários que faltam</th><th>Rank ESPN FPI</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th class="two">Dificuldade dos adversários <span>já enfrentados</span></th><th class="two">Dificuldade dos adversários <span>que faltam</span></th><th>Rank ESPN FPI</th></tr></thead><tbody>
       ${shown.map((r, i) => {
         const left = r.o.sosLeft, past = r.o.sos;
         const diffRank = r.o.fpiRank != null ? r.o.fpiRank - (i + 1) : null;
