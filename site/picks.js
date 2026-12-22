@@ -25,6 +25,14 @@ function dayPicks(xs) {
   const byTime = (a, b) => new Date(a.g.date) - new Date(b.g.date);
   return [...mine.sort(byTime), ...best.sort(byTime)];
 }
+// canal no Brasil em poucas letras; o "?" marca o que é estimativa
+function pickTV(lg, g) {
+  const b = brTV(lg, g);
+  if (!b) return "";
+  const short = (ks) => ks.filter((k) => !["gamepass", "disney", "globoplay"].includes(k)).map((k) => BR[k].n.replace(/ \(.*/, "")).join("/");
+  const sure = short(b.sure), maybe = short(b.maybe);
+  return sure || (maybe ? `${maybe}?` : "Game Pass");
+}
 function picksHTML(xs) {
   if (xs.length <= 3) return ""; // com poucos jogos, a lista do dia já responde
   const rows = dayPicks(xs).filter((x) => x.g.state !== "post"); // o que acabou sai, sem dar lugar a jogo pior
@@ -33,6 +41,6 @@ function picksHTML(xs) {
     const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1], home = g.teams.find((t) => t !== away);
     const fav = g.teams.some((t) => favs.has(lg, t.id));
     const time = g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }));
-    return `<a class="pick" href="${gameHref(lg, g.id)}"><span class="pick-t">${time}</span><span class="pick-g">${img(away.logo)}<b>${esc(shortName(lg, away))}</b><span class="muted">x</span>${img(home.logo)}<b>${esc(shortName(lg, home))}</b>${fav ? ' <span class="pick-f">★</span>' : ""}</span>${brTVHTML(lg, g)}</a>`;
+    return `<a class="pick" href="${gameHref(lg, g.id)}"><span class="pick-t">${time}</span><span class="pick-g">${img(away.logo)}<b>${esc(shortName(lg, away))}</b><span class="muted">x</span>${img(home.logo)}<b>${esc(shortName(lg, home))}</b>${fav ? ' <span class="pick-f">★</span>' : ""}</span><span class="pick-tv">${esc(pickTV(lg, g))}</span></a>`;
   }).join("")}</div>`;
 }
