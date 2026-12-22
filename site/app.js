@@ -2565,7 +2565,7 @@ async function renderSeasons(lg, year) {
   }
   const bcs = lg === "cfb" && year < 2014;
   const postHTML = post.length
-    ? `<h2>${lg === "nfl" ? "Playoffs" : bcs ? "Final nacional (BCS)" : "College Football Playoff"}</h2>${bcs ? '<p class="muted small">Até 2013 o college não tinha playoff: o BCS colocava os 2 primeiros do ranking direto na final.</p>' : ""}${pastBracket(lg, year, post, standings)}`
+    ? `<h2>${lg === "nfl" ? "Playoffs" : bcs ? "Final nacional (BCS)" : "College Football Playoff"}</h2>${pastBracket(lg, year, post, standings)}`
     : `<p class="muted">Sem dados de playoff para ${year}.</p>`;
   let standHTML = "";
   if (standings?.children) {
