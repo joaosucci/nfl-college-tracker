@@ -1,6 +1,7 @@
 // Lê o placar da ESPN e descobre o que mudou entre duas consultas. Nada aqui usa rede: dá para testar com dados salvos.
 import { LEAGUES } from "./leagues.js";
 
+export const SOON = 30 * 60e3; // lembrete antes do jogo
 const STATES = { pre: 0, in: 1, post: 2 };
 const OFF = { STATUS_POSTPONED: "Jogo adiado", STATUS_CANCELED: "Jogo cancelado" };
 
@@ -8,9 +9,13 @@ const OFF = { STATUS_POSTPONED: "Jogo adiado", STATUS_CANCELED: "Jogo cancelado"
 export function readGame(lg, e) {
   const c = e.competitions[0];
   const st = c.status || e.status;
+  const start = Date.parse(e.date), left = start - Date.now();
   const lp = c.situation?.lastPlay;
   return {
     lg, id: String(e.id), date: e.date, state: st.type.state, off: OFF[st.type.name] || "",
+    soon: st.type.state === "pre" && c.timeValid !== false && left > 0 && left <= SOON,
+    // último quarto já encerrado
+    ended: st.type.state !== "in" ? 0 : /END_PERIOD|HALFTIME/.test(st.type.name) ? st.period : Math.max(0, (st.period || 1) - 1),
     period: st.period || 0, clock: st.displayClock || "",
     teams: c.competitors.map((t) => ({
       id: String(t.team?.id ?? t.id), abbr: t.team?.abbreviation || "", home: t.homeAway === "home",
@@ -37,6 +42,10 @@ export function diff(prev, g) {
     if (!prev.off) add("final", "off", g.off, `${a.name} x ${b.name}`);
     return out;
   }
+  if (g.soon && prev.soon === false && prev.state === "pre") {
+    const at = new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    add("soon", "soon", `Começa em ${Math.max(1, Math.round((Date.parse(g.date) - Date.now()) / 60e3))} min`, `${a.name} x ${b.name} · ${at}`);
+  }
   if (prev.state === "pre" && g.state === "in") add("start", "start", "Começou o jogo", `${a.name} x ${b.name}`);
   const d = g.teams.map((t, i) => t.score - prev.teams[i].score);
   g.afterTd = prev.afterTd ?? null;
@@ -50,6 +59,15 @@ export function diff(prev, g) {
     // depois de um touchdown de 6 pontos, o próximo +1 ou +2 do mesmo time é a conversão
     g.afterTd = s?.kind === "td" && d[i] === 6 ? team.id : null;
     if (s) add("score", `${a.score}-${b.score}`, s.title, [line(g), when(g), s.detail].filter(Boolean).join(" · "));
+  }
+  if (g.state === "in" && prev.state === "in") {
+    const p = g.ended;
+    if (prev.ended != null && p > prev.ended) {
+      if (p < 4) add("quarter", `q${p}`, p === 2 ? "Intervalo" : `Fim do ${p}º quarto`, line(g));
+      // empate no 4º: vem prorrogação; sem empate, o aviso é o de fim de jogo
+      else if (p === 4 && a.score === b.score) add("quarter", "q4", "Prorrogação", line(g));
+    }
+    g.ended = Math.max(p, prev.ended || 0);
   }
   if (prev.state !== "post" && g.state === "post") {
     const w = a.score === b.score ? null : a.score > b.score ? a : b;

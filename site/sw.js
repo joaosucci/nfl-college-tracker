@@ -40,7 +40,7 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || "./", self.registration.scope);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return e.waitUntil(self.clients.openWindow(url.href)); // notícia na ESPN
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => {
     const c = all.find((x) => x.url.startsWith(self.registration.scope));
     if (!c) return self.clients.openWindow(url.href);

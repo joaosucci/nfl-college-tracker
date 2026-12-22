@@ -1,15 +1,33 @@
-/* Avisos dos jogos no celular. O serviço fica em avisos/ (Cloudflare) e o endereço dele em push.json,
-   que a rotina de publicação do serviço cria. Sem esse arquivo, a opção não aparece nas Preferências. */
+/* Favoritar liga ou time, e os avisos de cada um no celular. O serviço fica em avisos/ (Cloudflare) e o endereço dele
+   em push.json, que a rotina de publicação do serviço cria. Sem esse arquivo, sobra só a estrela.
+   Uma chave vale para liga ("nfl") ou time ("nfl:26"): followHTML(chave) desenha a estrela e o sino em qualquer página,
+   panelHTML(chave) os interruptores. Os cliques são tratados aqui, uma vez só, para a página toda. */
 "use strict";
 
-const NOTICE_TYPES = [["start", "Início"], ["score", "Pontuação"], ["final", "Final"]];
+// tipo novo: uma linha aqui, o nome em TYPES (avisos/src/worker.js) e quem o detecta: diff (avisos/src/games.js) ou FEEDS (avisos/src/feeds.js)
+
+const NOTICE_TYPES = [["soon", "30 minutos antes"], ["start", "Início do jogo"], ["score", "Pontuação"], ["quarter", "Fim de cada quarto"], ["final", "Fim de jogo"], ["moves", "Transferências"], ["news", "Notícias"]];
+const favLeagues = {
+  list() { try { return JSON.parse(localStorage.getItem("favLigas")) || []; } catch { return []; } },
+  has(lg) { return this.list().includes(lg); },
+  toggle(lg) { const l = this.list(); localStorage.setItem("favLigas", JSON.stringify(l.includes(lg) ? l.filter((x) => x !== lg) : [...l, lg])); },
+};
+const isFollowed = (key) => { const [lg, id] = key.split(":"); return id ? favs.has(lg, id) : favLeagues.has(lg); };
+
 const notices = {
-  url: null, code: "", busy: false, msg: "",
+  url: null, code: "", busy: false, msg: "", open: "",
   supported: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window,
-  // null = desligados; lista de tipos = ligados
-  get types() { try { return JSON.parse(localStorage.getItem("avisos")); } catch { return null; } },
-  set types(v) { if (v) localStorage.setItem("avisos", JSON.stringify(v)); else localStorage.removeItem("avisos"); },
-  get on() { return !!this.types && this.supported && Notification.permission === "granted"; },
+  // { "nfl": ["final"], "nfl:26": ["start", "score"] }; null = nunca ligou neste aparelho
+  get rules() {
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem("avisos")); } catch { /* vazio */ }
+    // primeira versão: uma lista de tipos que valia para todos os favoritos
+    if (Array.isArray(v)) { v = Object.fromEntries(favs.list().map((k) => [k, v])); localStorage.setItem("avisos", JSON.stringify(v)); }
+    return v;
+  },
+  set rules(v) { localStorage.setItem("avisos", JSON.stringify(v)); },
+  get on() { return !!this.rules && this.supported && Notification.permission === "granted"; },
+  has(key, type) { return this.on && !!this.rules[key]?.includes(type); },
 
   async post(path, body) {
     const r = await fetch(this.url + path, { method: "POST", body: JSON.stringify(body), keepalive: true });
@@ -23,75 +41,143 @@ const notices = {
     const { key } = await (await fetch(`${this.url}/chave`)).json();
     return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
   },
-  // manda times e tipos ao serviço; se o iPhone descartou a inscrição, cria outra
+  // manda as escolhas ao serviço; se o iPhone descartou a inscrição, cria outra
   async sync() {
     if (!this.url || !this.on) return;
-    const { code } = await this.post("/sync", { sub: await this.sub(true), favs: favs.list(), types: this.types });
+    const { code } = await this.post("/sync", { sub: await this.sub(true), rules: this.rules });
     this.code = code;
   },
   syncSoon() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.sync().then(paintNotices).catch(() => {}), 800);
+    this.timer = setTimeout(() => this.sync().then(() => { this.msg = ""; }, () => { this.msg = "Sem conexão com os avisos. A escolha vale quando o site abrir de novo."; }).then(paintNotices), 600);
   },
-  async enable() {
-    // a permissão tem de ser pedida direto no toque, antes de qualquer espera
-    if (await Notification.requestPermission() !== "granted") throw new Error("Permissão negada. Libere os avisos do Sport Stats nos Ajustes do aparelho.");
-    this.types = NOTICE_TYPES.map(([k]) => k);
-    try { await this.sync(); } catch (e) { this.types = null; throw new Error("Não deu para ligar os avisos agora. Tente de novo."); }
+  // a permissão tem de ser pedida direto no toque, antes de qualquer espera
+  async allow() {
+    if (this.on) return;
+    if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") throw new Error("Permissão negada. Libere os avisos do Sport Stats nos Ajustes do aparelho.");
+    this.rules = this.rules || {};
   },
-  async disable() {
-    this.types = null;
-    const s = await this.sub(false);
-    if (!s) return;
-    await this.post("/sair", { sub: s }).catch(() => {});
-    await s.unsubscribe();
+  async toggle(key, type) {
+    await this.allow();
+    const r = this.rules, l = r[key] || [];
+    r[key] = l.includes(type) ? l.filter((t) => t !== type) : [...l, type];
+    if (!r[key].length) delete r[key];
+    this.rules = r;
+    this.syncSoon();
+  },
+  // deixou de seguir: os avisos dele também param
+  clear(key) {
+    const r = this.rules;
+    if (!r?.[key]) return;
+    delete r[key];
+    this.rules = r;
+    this.syncSoon();
+  },
+  async test() {
+    await this.allow();
+    const r = await this.sync().then(async () => this.post("/teste", { sub: await this.sub(false) })).catch(() => ({}));
+    if (!(r.status >= 200 && r.status < 300)) throw new Error("O aviso de teste não saiu. Tente de novo em instantes.");
   },
 };
+const IOS = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const noticesShown = () => !!notices.url && (notices.supported || IOS);
+
+// ------------------------------------------------------------------ desenho
+const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21.5h4"/></svg>';
+const followHTML = (key) => `<span class="follow"><button type="button" class="btn" data-star="${esc(key)}"></button><button type="button" class="btn icon" data-bell="${esc(key)}" aria-label="Avisos" title="Avisos" hidden>${BELL}</button></span>`;
+const panelHTML = (key) => `<div class="card notice-panel" data-panel="${esc(key)}" hidden>${switchesHTML(key)}<p class="pref-msg" data-nmsg role="status" hidden></p></div>`;
+function switchesHTML(key) {
+  if (!notices.supported) return '<p class="muted">Para receber avisos, abra o site pelo ícone na tela de início.</p>';
+  return NOTICE_TYPES.map(([t, name]) => `<label class="sw-row"><span>${name}<small class="muted" hidden></small></span><button type="button" class="sw" role="switch" data-sw="${esc(key)}" data-type="${t}" aria-label="${name}"></button></label>`).join("");
+}
 
 function noticesHTML() {
-  if (!notices.url) return "";
-  if (!notices.supported) {
-    const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    return ios ? `<div class="pref"><span>Avisos dos jogos</span><span class="muted">Abra o site pelo ícone na tela de início</span></div>` : "";
-  }
-  const { on, busy, msg } = notices, types = notices.types || [], n = favs.list().length;
-  const btn = (attrs, text, sel) => `<button type="button" ${attrs} class="${sel ? "on" : ""}" aria-pressed="${!!sel}" ${busy ? "disabled" : ""}>${text}</button>`;
-  return `<div class="pref"><span id="pref-avisos">Avisos dos jogos</span><div class="seg" role="group" aria-labelledby="pref-avisos">${btn('data-notice="off"', "Desligados", !on)}${btn('data-notice="on"', "Ligados", on)}</div></div>
-    ${msg ? `<p class="pref-msg" role="status">${esc(msg)}</p>` : ""}
-    ${on ? `<div class="pref"><span id="pref-tipos">Avisar</span><div class="seg" role="group" aria-labelledby="pref-tipos">${NOTICE_TYPES.map(([k, t]) => btn(`data-ntype="${k}"`, t, types.includes(k))).join("")}</div></div>
-    <div class="pref"><span>Times dos avisos</span><a class="btn" href="#/favoritos">${n ? `Meus times (${n})` : "Escolher times"}</a></div>
-    <div class="pref"><span>Aviso de teste</span><button type="button" class="btn" data-notice="test" ${busy ? "disabled" : ""}>Enviar</button></div>
-    ${notices.code ? `<div class="pref"><span>Código do simulador</span><code class="pref-code">${esc(notices.code)}</code></div>` : ""}` : ""}`;
+  if (!noticesShown()) return "";
+  if (!notices.supported) return `<div class="pref"><span>Avisos</span><span class="muted">Abra o site pelo ícone na tela de início</span></div>`;
+  return `<div class="pref-h">Avisos</div><p class="pref-msg" data-nmsg role="status" hidden></p>
+    ${Object.entries(LEAGUES).map(([lg, l]) => `<details class="nt" data-nt="${lg}"><summary>${img(l.logo)}<b>${esc(l.name)}</b><span class="muted small" data-count="${lg}"></span></summary><div class="nt-body"></div></details>`).join("")}
+    <div class="pref"><span>Aviso de teste</span><button type="button" class="btn" data-ntest>Enviar</button></div>
+    <div class="pref" data-ncode hidden><span>Código do simulador</span><code class="pref-code"></code></div>`;
+}
+// os times só entram na página quando a liga é aberta: são mais de 130 no college
+function openLeague(box) {
+  const lg = box.dataset.nt, body = box.querySelector(".nt-body");
+  if (body.innerHTML) return;
+  const teams = allTeams(lg).sort((a, b) => a.name.localeCompare(b.name));
+  // quem tem aviso ligado ou é favorito vem primeiro
+  const rank = (t) => (notices.rules?.[`${lg}:${t.id}`] ? 0 : favs.has(lg, t.id) ? 1 : 2);
+  teams.sort((a, b) => rank(a) - rank(b));
+  body.innerHTML = `<div class="nt-all"><b>Toda a liga</b>${switchesHTML(lg)}</div>
+    <input type="search" class="btn nt-find" placeholder="Procurar time" aria-label="Procurar time">
+    ${teams.map((t) => `<details class="nt-team" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary>${switchesHTML(`${lg}:${t.id}`)}</details>`).join("")}`;
+  const find = body.querySelector(".nt-find");
+  find.addEventListener("input", () => {
+    const q = fold(find.value.trim());
+    body.querySelectorAll(".nt-team").forEach((d) => { d.hidden = !fold(d.dataset.name).includes(q); });
+  });
+  paintNotices();
 }
 
+// acerta estrelas, sinos e interruptores da página sem redesenhar nada (o que está aberto continua aberto)
 function paintNotices() {
+  const each = (sel, f) => document.querySelectorAll(sel).forEach(f);
   const box = document.getElementById("notices");
-  if (!box) return;
-  box.innerHTML = noticesHTML();
-  const run = async (f) => {
-    if (notices.busy) return;
-    notices.busy = true; notices.msg = "";
-    const p = f(); // começa dentro do toque: o iPhone exige para pedir permissão
-    paintNotices();
-    try { await p; } catch (e) { notices.msg = e.message; }
-    notices.busy = false;
-    paintNotices();
-  };
-  box.querySelectorAll("[data-notice]").forEach((b) => b.addEventListener("click", () => {
-    const k = b.dataset.notice;
-    if (k === "test") run(async () => {
-      const r = await notices.sync().then(async () => notices.post("/teste", { sub: await notices.sub(false) })).catch(() => ({}));
-      if (!(r.status >= 200 && r.status < 300)) throw new Error("O aviso de teste não saiu. Tente de novo em instantes.");
-    });
-    else if ((k === "on") !== notices.on) run(() => (k === "on" ? notices.enable() : notices.disable()));
-  }));
-  box.querySelectorAll("[data-ntype]").forEach((b) => b.addEventListener("click", () => {
-    const l = notices.types || [], k = b.dataset.ntype;
-    notices.types = l.includes(k) ? l.filter((x) => x !== k) : [...l, k];
-    notices.syncSoon();
-    paintNotices();
-  }));
+  if (box && !box.innerHTML && noticesShown()) {
+    box.innerHTML = noticesHTML();
+    box.querySelectorAll("[data-nt]").forEach((d) => d.addEventListener("toggle", () => { if (d.open) openLeague(d); }));
+  }
+  const lit = (key) => notices.on && !!notices.rules[key];
+  each("[data-star]", (b) => {
+    const on = isFollowed(b.dataset.star);
+    b.textContent = on ? "★ Favorito" : "☆ Favoritar";
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on);
+  });
+  each("[data-bell]", (b) => {
+    b.hidden = !noticesShown();
+    b.classList.toggle("on", lit(b.dataset.bell));
+    b.setAttribute("aria-expanded", notices.open === b.dataset.bell);
+  });
+  each("[data-panel]", (p) => { p.hidden = !noticesShown() || notices.open !== p.dataset.panel; });
+  each("[data-lit]", (i) => i.classList.toggle("on", lit(i.dataset.lit)));
+  each("[data-sw]", (b) => {
+    const { sw: key, type } = b.dataset, lg = key.split(":")[0];
+    // a liga inteira já avisa este tipo: o do time não muda nada
+    // (menos no portal do college: a liga só avisa quem tem 4 estrelas ou mais; o time, todos)
+    const byLeague = key !== lg && notices.has(lg, type) && !(lg === "cfb" && type === "moves");
+    b.setAttribute("aria-checked", byLeague || notices.has(key, type));
+    b.disabled = byLeague;
+    const note = b.closest(".sw-row").querySelector("small");
+    note.hidden = !byLeague;
+    note.textContent = byLeague ? ` já vem de ${LG_NAME[lg]}` : "";
+  });
+  each("[data-count]", (s) => {
+    const lg = s.dataset.count, n = notices.on ? Object.keys(notices.rules).filter((k) => k.startsWith(`${lg}:`)).length : 0;
+    s.textContent = [lit(lg) ? "Toda a liga" : "", n ? `${n} ${n === 1 ? "time" : "times"}` : ""].filter(Boolean).join(" · ");
+  });
+  each("[data-nmsg]", (p) => { p.hidden = !notices.msg; p.textContent = notices.msg; });
+  each("[data-ncode]", (d) => { d.hidden = !notices.code; d.querySelector("code").textContent = notices.code; });
+  each("[data-ntest]", (b) => { b.disabled = notices.busy; });
 }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-star], [data-bell], [data-sw], [data-ntest]");
+  if (!b || b.disabled) return;
+  const { star, bell, sw, type } = b.dataset;
+  notices.msg = "";
+  if (star) {
+    const [lg, id] = star.split(":");
+    if (id) favs.toggle(lg, id); else { favLeagues.toggle(lg); if (!favLeagues.has(lg)) notices.clear(lg); }
+    notices.open = isFollowed(star) ? star : ""; // favoritou: já abre os interruptores
+  } else if (bell) notices.open = notices.open === bell ? "" : bell;
+  else {
+    notices.busy = true;
+    // começa dentro do toque: o iPhone exige para pedir a permissão
+    (sw ? notices.toggle(sw, type) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
+  }
+  paintNotices();
+});
+window.addEventListener("hashchange", () => { notices.open = ""; notices.msg = ""; });
 
 (async function startNotices() {
   // toque no aviso com o site já aberto: o sw.js manda a página do jogo
