@@ -46,13 +46,6 @@ Ano fechado não é baixado de novo. A tela está em `site/draft.js`.
 e `scripts/update_rates.py` a cotação do dólar. `site/contracts.js` mostra os valores na moeda escolhida para cada liga: liga nova
 com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `CAP`, no `update_contracts.py`.
 
-## Painel de simulação
-
-`site/painel.html` simula um jogo ao lado do site: escolhe-se um jogo, lançam-se jogadas ou pontos e o site no quadro reage
-como se fosse ao vivo. A simulação vive só naquela aba: `painel.js` troca as respostas da ESPN dentro do quadro (`simHook`, chamado
-no `index.html`) e ninguém mais a vê. `painel-motor.js` guarda o estado do jogo e o devolve no formato da ESPN.
-Com `site/push.json` publicado, cada mudança de placar vai ao serviço de avisos, só para o aparelho do código digitado no painel.
-
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
