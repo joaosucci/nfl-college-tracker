@@ -144,7 +144,8 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .bk-tools button { min-width: 42px; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--panel); color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
 .bk-tools button[data-z="in"], .bk-tools button[data-z="out"] { font-size: 20px; line-height: 1; }
 .bk-tools button:disabled { opacity: .4; cursor: default; }
-.bk-tools .bk-full-btn { margin-left: auto; }
+.bk-tools .bk-full-btn { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; }
+.bk-full-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .bk.full { position: fixed; inset: 0; z-index: 200; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .bk.full .bk-view { flex: 1; min-height: 0; }
 .bk-conf { position: absolute; text-align: center; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 40px; line-height: 1; color: var(--muted); }
@@ -457,6 +458,15 @@ table.odds-tbl { border-collapse: collapse; width: 100%; font-variant-numeric: t
 table.odds-tbl th, table.odds-tbl td { padding: 5px 8px; text-align: center; border-bottom: 1px solid var(--line); font-size: 14px; }
 table.odds-tbl th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 table.odds-tbl .l { text-align: left; }
+table.odds-tbl.power th { font-size: 10.5px; letter-spacing: .02em; line-height: 1.15; }
+table.odds-tbl.power th.two { white-space: normal; min-width: 92px; }
+table.odds-tbl.power th.two span { display: block; font-size: 11px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+table.odds-tbl.power th.fpi { white-space: normal; min-width: 64px; }
+/* cópia do cabeçalho que acompanha a tela (fixedTableHead no app.js) */
+.fix-head { position: fixed; z-index: 15; overflow: hidden; overflow: clip; background: var(--bg); box-shadow: 0 3px 6px -3px rgba(0,0,0,.25); }
+.fix-head[hidden] { display: none; }
+.fix-head table.odds-tbl, .fix-head table.box { margin: 0; }
+.fix-head-safe { position: fixed; top: 0; width: 0; height: env(safe-area-inset-top); visibility: hidden; }
 table.odds-tbl td.odds { background: linear-gradient(var(--accent), var(--accent)) no-repeat 8px calc(100% - 3px) / calc((100% - 16px) * var(--p) / 100) 3px; min-width: 64px; }
 table.odds-tbl tr.out { opacity: .5; }
 table.odds-tbl .nowrap { white-space: nowrap; }
@@ -534,9 +544,25 @@ table.duel th { font-size: 12px; color: var(--muted); padding: 4px; }
 .pw-bar span { position: absolute; top: 0; height: 100%; border-radius: 4px; }
 .pw-bar span.pos { background: #2e7d32; } .pw-bar span.neg { background: var(--accent); }
 table.picture tr.grp td { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; padding-top: 12px; background: none; }
-.clinch { font-size: 11px; font-weight: 700; color: #2e7d32; margin-left: 4px; }
-.clinch.out { color: var(--accent); }
+table.picture td { white-space: nowrap; }
+table.picture .team, table.picture .pic-div { vertical-align: middle; }
+table.picture th:first-child, table.picture td:first-child { width: 34px; }
+.pic-sym { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; white-space: nowrap; }
+.pic-sym.ok { color: var(--win); }
+.pic-sym svg { width: 13px; height: 13px; fill: currentColor; }
+.pic-k { font-weight: 600; color: var(--muted); }
+.pic-div { margin-left: 6px; font-size: 12px; color: var(--muted); }
+.pic-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.pic-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.pic-legend > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .pic-top { flex-wrap: nowrap; gap: 12px; }
+  .pic-top h2 { flex: none; }
+  .pic-legend { flex-direction: column; gap: 0; font-size: 11px; line-height: 1.35; }
+  table.odds-tbl.picture th, table.odds-tbl.picture td { padding-left: 4px; padding-right: 4px; }
+}
 .pic-game { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; }
+.pic-game > div { display: flex; align-items: center; gap: 6px; }
 .pic-game + h3, .grid + h3 { margin-top: 18px; }
 
 /* ---------- Comparador ---------- */

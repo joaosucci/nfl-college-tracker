@@ -99,6 +99,9 @@ function bracketHTML(spec) {
     </div></div>`;
 }
 
+// celular em pé com uma seta virando para o celular deitado
+const BR_TURN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2.5" width="8.5" height="14" rx="1.8"/><path d="M14.5 13H19.200A1.8 1.8 0 0 1 21 14.8V19.700A1.8 1.8 0 0 1 19.200 21.5H8.8A1.8 1.8 0 0 1 7 19.700"/><path d="M15 4.5A5 5 0 0 1 19.5 9.5M17.300 7.8L19.5 10L21.700 7.8"/></svg>';
+
 // Liga o arrastar e o zoom nas chaves que estão na página
 function bindBrackets(root = document) {
   root.querySelectorAll(".bk").forEach((el) => {
@@ -130,7 +133,12 @@ function bindBrackets(root = document) {
       const stack = brPhone() && brPortrait() && !v.full;
       el.classList.toggle("full", v.full);
       el.classList.toggle("rot", rot);
-      el.querySelector(".bk-full-btn").textContent = v.full ? "Fechar" : brPhone() ? "Virar de lado" : "Tela cheia";
+      const fullBtn = el.querySelector(".bk-full-btn");
+      const label = v.full ? "Fechar" : brPhone() ? "Virar de lado" : "Tela cheia";
+      if (fullBtn.getAttribute("aria-label") !== label) {
+        fullBtn.setAttribute("aria-label", label);
+        fullBtn.innerHTML = !v.full && brPhone() ? BR_TURN : label;
+      }
       if (drawn === stack) return;
       drawn = stack;
       const d = brDraw(spec, stack);
