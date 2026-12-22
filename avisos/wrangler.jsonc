@@ -8,5 +8,5 @@
   "durable_objects": { "bindings": [{ "name": "VIGIA", "class_name": "Vigia" }, { "name": "CONTAS", "class_name": "Contas" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vigia"] }, { "tag": "v2", "new_sqlite_classes": ["Contas"] }],
   // GOOGLE_CLIENT_ID é público (aparece no endereço do login). Vazio, o site não mostra o login
-  "vars": { "GOOGLE_CLIENT_ID": "665896808705-ga9ggks37tivj7saf61f5mgtlqggt7hc.apps.googleusercontent.com", "SITE": "https://joaosucci.github.io/nfl-college-tracker/" }
+  "vars": { "GOOGLE_CLIENT_ID": "665896808705-us28pabk78ikk6vrhrggik70vkp5iuku.apps.googleusercontent.com", "SITE": "https://joaosucci.github.io/nfl-college-tracker/" }
 }
