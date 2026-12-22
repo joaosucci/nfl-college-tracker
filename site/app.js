@@ -920,7 +920,7 @@ async function fetchRoster(lg, id) {
   const key = `${lg}:${id}`;
   if (!state.rosters[key]) {
     const slug = lg === "nfl" ? "nfl" : "college-football";
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/roster`);
+    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/roster`, { cache: "no-cache" });
     if (!r.ok) throw new Error("roster");
     state.rosters[key] = await r.json();
   }
@@ -994,7 +994,7 @@ async function fetchDepth(lg, id) {
   if (!(key in state.rosters)) {
     try {
       const slug = lg === "nfl" ? "nfl" : "college-football";
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/depthcharts`);
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/depthcharts`, { cache: "no-cache" });
       state.rosters[key] = r.ok ? await r.json() : null;
     } catch (e) { state.rosters[key] = null; }
   }
@@ -2089,28 +2089,50 @@ async function checkVersion() {
   return false;
 }
 
+// Botão Atualizar: recarrega o site do zero, como Shift+Command+R (no iPhone instalado não existe esse atalho).
+// Baixa página, código e dados de novo por cima do que o navegador guardou e reabre na mesma tela.
+// Favoritos, tema e filtros ficam no localStorage e não são mexidos.
+const REFRESH_KEY = "hardRefresh";
+function resetRefreshButton(text) {
+  const btn = document.getElementById("refresh");
+  btn.textContent = text;
+  setTimeout(() => { btn.disabled = false; btn.textContent = "Atualizar"; }, 1500);
+}
 async function onRefreshClick() {
   const btn = document.getElementById("refresh");
   btn.disabled = true;
   btn.textContent = "Atualizando…";
-  if (await checkVersion()) return;
+  const again = (url) => fetch(url, { cache: "reload", signal: AbortSignal.timeout(15000) });
   try {
-    // primeiro a versão mais nova publicada pela rotina, depois os placares ao vivo direto da ESPN
-    const [nfl, cfb] = await Promise.all([load("nfl"), load("cfb")]).catch(() => [null, null]);
-    if (nfl && cfb) { state.nfl = nfl; state.cfb = cfb; normalize(); }
-    await refreshLive();
-    // estatísticas dos jogadores: pega a versão mais nova publicada pela rotina
-    state.players = {};
-    state.coaches = null;
-    state.report = null;
-    showUpdated();
-    route(true, true);
-    btn.textContent = "Atualizado ✓";
+    // sem internet, para aqui e continua com a versão aberta
+    const page = await again(location.pathname);
+    if (!page.ok) throw new Error(`O site respondeu ${page.status}`);
+    const doc = new DOMParser().parseFromString(await page.text(), "text/html");
+    const files = [...doc.querySelectorAll("script[src], link[rel=stylesheet]")]
+      .map((el) => new URL(el.getAttribute("src") || el.getAttribute("href"), location.href))
+      .filter((u) => u.origin === location.origin);
+    await Promise.all([...files, "data/nfl.json", "data/cfb.json"].map((u) => again(u).catch(() => {})));
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) reg.update().catch(() => {});
   } catch (e) {
     console.error(e);
-    btn.textContent = "Falhou, tente de novo";
+    resetRefreshButton("Falhou, tente de novo");
+    return;
   }
-  setTimeout(() => { btn.disabled = false; btn.textContent = "Atualizar"; }, 1500);
+  try { sessionStorage.setItem(REFRESH_KEY, "1"); } catch (e) { /* só perde o aviso de "Atualizado" */ }
+  // endereço novo a cada vez: nem o navegador nem o iPhone têm como devolver uma página guardada
+  location.replace(`${location.pathname}?r=${Date.now()}${location.hash}`);
+}
+// Depois de recarregar pelo botão: limpa o endereço e avisa quando os placares novos chegarem.
+function finishRefresh(live) {
+  if (new URLSearchParams(location.search).has("r")) history.replaceState(null, "", location.pathname + location.hash);
+  let clicked = false;
+  try { clicked = !!sessionStorage.getItem(REFRESH_KEY); sessionStorage.removeItem(REFRESH_KEY); } catch (e) { /* ok */ }
+  if (!clicked) return;
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  btn.textContent = "Atualizando…";
+  live.then((ok) => resetRefreshButton(ok ? "Atualizado ✓" : "Placar ao vivo falhou"));
 }
 const hasLiveGames = () => [...(state.nfl?.games || []), ...(state.cfb?.games || [])].some((g) => g.state === "in");
 
@@ -2975,7 +2997,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
   window.addEventListener("hashchange", () => { state.editFavs = false; state.gamesScrolled = false; route(); });
   route();
-  refreshLive().then(() => { showUpdated(); route(true); }).catch(() => {});
+  finishRefresh(refreshLive().then(() => { showUpdated(); route(true); return true; }).catch(() => false));
   // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos
   let last = Date.now();
   setInterval(async () => {
