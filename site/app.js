@@ -5,7 +5,7 @@
 
 const state = {
   nfl: null, cfb: null, players: {}, basePlayers: {}, rosters: {},
-  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
+  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
   liveAt: null,
 };
 const app = document.getElementById("app");
@@ -1813,7 +1813,7 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
 
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
 // m: estatística secundária. Com 3 ou mais secundárias o grupo ganha "Mostrar mais";
-// com menos, elas aparecem menores (top 5) logo abaixo das principais.
+// com menos, elas aparecem menores logo abaixo das principais.
 const BOARD_GROUPS = [
   { g: "Passe", items: [
     { k: "pyd", label: "Jardas passadas" },
@@ -1865,28 +1865,105 @@ const SIDE = {
   "Special teams": ["Special teams"],
 };
 
+// Topo comum das páginas de Estatísticas: botão do menu lateral (telas estreitas), abas e NFL/College.
+// lgHref(l): endereço da mesma página na outra liga. extra: o que vier depois das abas.
+const STATS_TABS = [
+  ["jogadores", "Jogadores", (lg) => `#/estatisticas/${lg}`],
+  ["times", "Times", (lg) => `#/estatisticas/${lg}/times`],
+  ["power", "Power ranking", (lg) => `#/estatisticas/${lg}/power`],
+  ["comparar", "Comparar", (lg, on) => `#/comparar/${lg}/${on === "times" || on === "power" ? "t" : "j"}`],
+  ["temporadas", 'Temporadas<span class="wide-only"> passadas</span>', (lg) => `#/temporadas/${lg}`],
+  ["recordes", "Recordes", (lg) => `#/recordes/${lg}`],
+];
+function statsHead(title, lg, on, lgHref, extra = "") {
+  return `<div class="stats-title"><button type="button" class="stats-burger" data-lg="${lg}" aria-label="Lista de estatísticas" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><h1>${title}</h1></div>
+    <div class="stats-top">
+      <div class="seg stats-tabs">${STATS_TABS.map(([k, label, href]) => `<a class="${k === on ? "on" : ""}" href="${href(lg, on)}">${label}</a>`).join("")}</div>
+      <div class="seg">${["nfl", "cfb"].map((l) => `<a class="${l === lg ? "on" : ""}" href="${lgHref(l)}">${LG_NAME[l]}</a>`).join("")}</div>
+      ${extra}
+    </div>`;
+}
+const boardOk = (b) => (p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p));
+// lista de estatísticas de um lado (Ataque, Defesa, Special teams), com os subtítulos das categorias
+const sideLinksHTML = (lg, side, items = () => true) => SIDE[side].map((gname) => {
+  const list = BOARD_GROUPS.find((x) => x.g === gname).items.filter(items);
+  return list.length ? `${gname === side ? "" : `<div class="side-sub">${esc(gname)}</div>`}${list.map((b) => `<a href="#/estatisticas/${lg}/${b.k}" data-k="${b.k}">${esc(b.label)}</a>`).join("")}` : "";
+}).join("");
+const statsMenuHTML = (lg) => Object.keys(SIDE).map((side) => `<details class="side-group" open><summary>${esc(side)}</summary>${sideLinksHTML(lg, side)}</details>`).join("");
+// leva até o quadro da estatística, abrindo o que estiver recolhido. Devolve false se a página não tem o quadro
+function jumpToBoard(k) {
+  const el = document.getElementById(`board-${k}`);
+  if (!el) return false;
+  el.open = true;
+  const grp = el.closest("details.bgroup");
+  if (grp) grp.open = true;
+  const more = el.closest(".more-boards");
+  if (more && more.hidden) more.parentElement.querySelector(".more-btn")?.click();
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 1200);
+  return true;
+}
+// menu que abre pela esquerda, com as estatísticas por categoria
+function openStatsDrawer(btn) {
+  const lg = btn.dataset.lg;
+  const players = state.players[lg];
+  const box = document.createElement("div");
+  box.className = "drawer";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", "Estatísticas");
+  // o que a ESPN não informa para esta liga fica de fora
+  box.innerHTML = `<div class="modal-head"><h3>Estatísticas · ${LG_NAME[lg]}</h3><button type="button" class="x" aria-label="Fechar">×</button></div>
+    <div class="seg drawer-tabs">${Object.keys(SIDE).map((side) => `<button type="button" data-side="${esc(side)}">${esc(side)}</button>`).join("")}</div>
+    <nav class="drawer-body"></nav>`;
+  const body = box.querySelector(".drawer-body");
+  const showSide = (side) => {
+    state.statsSide = side;
+    box.querySelectorAll(".drawer-tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.side === side); b.setAttribute("aria-pressed", b.dataset.side === side); });
+    body.innerHTML = sideLinksHTML(lg, side, (b) => !players || players.some(boardOk(b)));
+    body.scrollTop = 0;
+  };
+  box.querySelectorAll(".drawer-tabs button").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
+  showSide(state.statsSide || "Ataque");
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    undim();
+    box.remove();
+    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("hashchange", close);
+  };
+  const undim = dimBackground(close);
+  document.body.appendChild(box);
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", close);
+  box.querySelector(".x").addEventListener("click", () => { close(); btn.focus(); });
+  body.addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    close();
+    if (jumpToBoard(a.dataset.k)) e.preventDefault(); // já está na página; senão o link leva até ela
+  });
+  box.querySelector(".x").focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest?.(".stats-burger");
+  if (btn) openStatsDrawer(btn);
+});
+
 async function renderStats() {
   const lg = state.statsLg;
-  const menu = Object.entries(SIDE)
-    .map(([side, groups]) => `<details class="side-group" open><summary>${esc(side)}</summary>${groups
-      .map((gname) => {
-        const g = BOARD_GROUPS.find((x) => x.g === gname);
-        return `<div class="side-sub">${esc(g.g)}</div>${g.items.map((b) => `<a href="#" data-k="${b.k}">${esc(b.label)}</a>`).join("")}`;
-      })
-      .join("")}</details>`)
-    .join("");
-  app.innerHTML = `<h1>Estatísticas</h1>
-    <div class="stats-top">
-      <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
-      <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
-      <span class="spacer"></span>
-      <button class="btn small" id="open-all">Abrir todas</button>
-      <button class="btn small" id="close-all">Recolher todas</button>
-      <button class="btn small" id="more">${state.statsAll ? "Top 10" : "Top 25"}</button>
-    </div>
-    <div class="stats-layout"><nav class="side-menu">${menu}</nav><div id="boards"><p class="muted">Carregando…</p></div></div>`;
-  app.querySelectorAll(".seg button[data-l]").forEach((b) => b.addEventListener("click", () => { state.statsLg = b.dataset.l; renderStats(); }));
-  document.getElementById("more").addEventListener("click", () => { state.statsAll = !state.statsAll; renderStats(); });
+  // sempre abre no top 3; a escolha só continua ao trocar entre NFL e College
+  if (!document.getElementById("boards")) state.statsTop = 3;
+  app.innerHTML = `${statsHead("Estatísticas", lg, "jogadores", (l) => `#/estatisticas/${l}`, `<div class="seg" id="stats-top-n">${[3, 5, 10, 25].map((n) => `<button type="button" data-n="${n}" class="${n === state.statsTop ? "on" : ""}">Top ${n}</button>`).join("")}</div>
+      <div class="stats-fold"><button class="btn small" id="open-all">Abrir todas</button><button class="btn small" id="close-all">Recolher todas</button></div>`)}
+    <div class="stats-layout"><nav class="side-menu">${statsMenuHTML(lg)}</nav><div id="boards"><p class="muted">Carregando…</p></div></div>`;
+  const topBtns = app.querySelectorAll("#stats-top-n button");
+  topBtns.forEach((b) => b.addEventListener("click", () => {
+    state.statsTop = +b.dataset.n;
+    topBtns.forEach((x) => x.classList.toggle("on", x === b));
+    if (state.players[lg]) drawBoards(lg);
+  }));
   const setAll = (open) => {
     app.querySelectorAll("details.board, details.bgroup").forEach((d) => (d.open = open));
     state.closedBoards = open ? [] : BOARD_GROUPS.flatMap((g) => g.items.map((b) => b.k));
@@ -1894,19 +1971,7 @@ async function renderStats() {
   };
   document.getElementById("open-all").addEventListener("click", () => setAll(true));
   document.getElementById("close-all").addEventListener("click", () => setAll(false));
-  app.querySelectorAll(".side-menu a").forEach((a) => a.addEventListener("click", (e) => {
-    e.preventDefault();
-    const el = document.getElementById(`board-${a.dataset.k}`);
-    if (!el) return;
-    el.open = true;
-    const grp = el.closest("details.bgroup");
-    if (grp) grp.open = true;
-    const more = el.closest(".more-boards");
-    if (more && more.hidden) more.parentElement.querySelector(".more-btn")?.click();
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1200);
-  }));
+  app.querySelectorAll(".side-menu a").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); jumpToBoard(a.dataset.k); }));
 
   try { await loadPlayers(lg); } catch (e) {
     document.getElementById("boards").innerHTML = '<p class="muted">Estatísticas indisponíveis.</p>';
@@ -1917,7 +1982,7 @@ async function renderStats() {
   if (state.statsJump) {
     const k = state.statsJump;
     state.statsJump = null;
-    setTimeout(() => app.querySelector(`.side-menu a[data-k="${k}"]`)?.click(), 50);
+    setTimeout(() => jumpToBoard(k), 50);
   }
   if (state.liveAt) updateLiveStats(); // antes disso o placar ainda é o salvo; o init chama quando a ESPN responder
 }
@@ -1926,10 +1991,10 @@ function drawBoards(lg) {
   const box = document.getElementById("boards");
   const players = state.players[lg];
   const teams = teamMap(lg);
-  const n = state.statsAll ? 25 : 10;
+  const n = state.statsTop;
   const closed = new Set(state.closedBoards || []);
   const board = (b, small) => {
-    const list = players.filter((p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p))).sort((x, y) => y[b.k] - x[b.k]).slice(0, small ? Math.min(5, n) : n);
+    const list = players.filter(boardOk(b)).sort((x, y) => y[b.k] - x[b.k]).slice(0, n);
     if (!list.length) return "";
     return `<details class="card board${small ? " small" : ""}" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
       .map((p, i) => {
@@ -2484,12 +2549,7 @@ function renderTeamRank(lg) {
   const fmt = (k, v) => (v == null ? "—" : k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
   const n = rows.length;
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
-  app.innerHTML = `<h1>Estatísticas</h1>
-    <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
-      <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
-      <div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>
-    </div>
+  app.innerHTML = `${statsHead("Estatísticas", lg, "times", (l) => `#/estatisticas/${l}/times`, `<div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>`)}
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank"><thead><tr><th>#</th><th class="l">Time</th>${cols.map(([k, label]) => `<th class="sortable ${k === sortK ? "on" : ""}" data-k="${k}">${label}${k === sortK ? " ▾" : ""}</th>`).join("")}</tr></thead><tbody>
       ${shown.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${teamLink(lg, r.t)}</td>${cols.map(([k]) => `<td class="${k === sortK ? "sorted" : ""}">${fmt(k, r.x[k])} <span class="rk ${rkCls(ranks[k][r.t.id])}">${ranks[k][r.t.id] ?? ""}º</span></td>`).join("")}</tr>`).join("")}
     </tbody></table></div>
@@ -2543,11 +2603,7 @@ function renderPower(lg) {
   const max = Math.max(...rows.map((r) => Math.abs(r.score)), 1);
   const f1 = (x, d = 1) => (x >= 0 ? "+" : "") + x.toFixed(d).replace(".", ",");
   const nT = Object.keys(state[lg].odds?.teams || {}).length;
-  app.innerHTML = `<h1>Estatísticas</h1>
-    <div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
-      <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
-    </div>
+  app.innerHTML = `${statsHead("Estatísticas", lg, "power", (l) => `#/estatisticas/${l}/power`)}
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th class="two">Dificuldade dos adversários <span>já enfrentados</span></th><th class="two">Dificuldade dos adversários <span>que faltam</span></th><th class="fpi">Rank ESPN FPI</th></tr></thead><tbody>
       ${shown.map((r, i) => {
         const left = r.o.sosLeft, past = r.o.sos;
@@ -2617,16 +2673,13 @@ const LOWER_BETTER = new Set(["int", "fum", "fl"]);
 async function renderCompare(lg, mode, a, b) {
   lg = lg === "cfb" ? "cfb" : "nfl";
   mode = mode === "t" ? "t" : "j";
-  const seg = `<div class="stats-top">
-      <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a class="on" href="#/comparar/${lg}/${mode}">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
-      <div class="seg"><a href="#/comparar/nfl/${mode}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/comparar/cfb/${mode}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
-      <div class="seg"><a href="#/comparar/${lg}/j" class="${mode === "j" ? "on" : ""}">Jogadores</a><a href="#/comparar/${lg}/t" class="${mode === "t" ? "on" : ""}">Times</a></div></div>`;
+  const seg = statsHead("Comparar", lg, "comparar", (l) => `#/comparar/${l}/${mode}`, `<div class="seg"><a href="#/comparar/${lg}/j" class="${mode === "j" ? "on" : ""}">Jogadores</a><a href="#/comparar/${lg}/t" class="${mode === "t" ? "on" : ""}">Times</a></div>`);
   const go = (x, y) => { location.hash = `#/comparar/${lg}/${mode}/${encodeURIComponent(x || "-")}/${encodeURIComponent(y || "-")}`; };
   a = a && a !== "-" ? decodeURIComponent(a) : "";
   b = b && b !== "-" ? decodeURIComponent(b) : "";
   const tm = teamMap(lg);
   if (mode === "j") {
-    app.innerHTML = `<h1>Comparar</h1>${seg}<p class="muted">Carregando jogadores…</p>`;
+    app.innerHTML = `${seg}<p class="muted">Carregando jogadores…</p>`;
     const ps = await loadPlayers(lg);
     if (!location.hash.startsWith(`#/comparar/${lg}/j`)) return;
     const byId = Object.fromEntries(ps.map((p) => [p.id, p]));
@@ -2644,7 +2697,7 @@ async function renderCompare(lg, mode, a, b) {
       const rk = (v) => { const r = rankOf(it.k, v); return r ? `<span class="rk">${r}º</span>` : ""; };
       return `<tr><td class="${better === 1 ? "win" : ""}">${fmt(x)} ${rk(x)}</td><td class="mid"><div class="cmp-lab">${esc(it.label)}</div><div class="cmp-bar"><span style="width:${(Math.abs(x || 0) / tot) * 100}%"></span><span style="width:${(Math.abs(y || 0) / tot) * 100}%"></span></div></td><td class="${better === 2 ? "win" : ""}">${fmt(y)} ${rk(y)}</td></tr>`;
     }).join("")}</tbody></table>`).join("") : '<p class="muted">Escolha os dois jogadores para ver a comparação.</p>';
-    app.innerHTML = `<h1>Comparar</h1>${seg}
+    app.innerHTML = `${seg}
       <div class="cmp-pick"><input list="cmp-pl" id="cmp-a" placeholder="Jogador 1" value="${P[0] ? esc(label(P[0])) : ""}"><span>x</span><input list="cmp-pl" id="cmp-b" placeholder="Jogador 2" value="${P[1] ? esc(label(P[1])) : ""}"><datalist id="cmp-pl">${opts}</datalist></div>
       <div class="cmp-heads">${head(P[0])}${head(P[1])}</div>
       ${table}`;
@@ -2686,7 +2739,7 @@ async function renderCompare(lg, mode, a, b) {
       ${pc("playoffs")}${pc("title")}</tbody></table>
       ${sec("off", "Ataque")}${sec("def", "Defesa")}`;
   }
-  app.innerHTML = `<h1>Comparar</h1>${seg}
+  app.innerHTML = `${seg}
     <div class="cmp-pick">${sel("cmp-a", T[0])}<span>x</span>${sel("cmp-b", T[1])}</div>
     <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(lg === "nfl" ? t.division || "" : t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
     ${body}`;
@@ -2800,9 +2853,7 @@ async function renderSeasons(lg, year) {
   if (year >= cur) year = cur - 1;
   const years = Array.from({ length: cur - first }, (_, i) => cur - 1 - i);
   const here = location.hash;
-  const head = `<h1>Temporadas passadas</h1>
-    <div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a class="on" href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div><div class="seg"><a href="#/temporadas/nfl/${year}" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/temporadas/cfb/${year}" class="${lg === "cfb" ? "on" : ""}">College</a></div>
-    <select id="season-sel">${years.map((y) => `<option value="${y}" ${y === year ? "selected" : ""}>${y}${lg === "nfl" ? ` (Super Bowl ${romanSB(y - 1965)})` : ""}</option>`).join("")}</select></div>`;
+  const head = statsHead("Temporadas passadas", lg, "temporadas", (l) => `#/temporadas/${l}/${year}`, `<select id="season-sel">${years.map((y) => `<option value="${y}" ${y === year ? "selected" : ""}>${y}${lg === "nfl" ? ` (Super Bowl ${romanSB(y - 1965)})` : ""}</option>`).join("")}</select>`);
   app.innerHTML = `${head}<p class="muted">Carregando a temporada ${year}…</p>`;
   const bindSel = () => document.getElementById("season-sel")?.addEventListener("change", (e) => { location.hash = `#/temporadas/${lg}/${e.target.value}`; });
   bindSel();
@@ -2882,13 +2933,12 @@ const NFL_OTHER_REC = [
 ];
 async function renderRecords(lg) {
   lg = lg === "cfb" ? "cfb" : "nfl";
-  const seg = `<div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a class="on" href="#/recordes/${lg}">Recordes</a></div>
-    <div class="seg"><a href="#/recordes/nfl" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/recordes/cfb" class="${lg === "cfb" ? "on" : ""}">College</a></div></div>`;
+  const seg = statsHead("Recordes e marcas", lg, "recordes", (l) => `#/recordes/${l}`);
   if (lg === "cfb") {
-    app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Por enquanto, só a NFL.</p>`;
+    app.innerHTML = `${seg}<p class="muted">Por enquanto, só a NFL.</p>`;
     return;
   }
-  app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Carregando…</p>`;
+  app.innerHTML = `${seg}<p class="muted">Carregando…</p>`;
   const ps = await loadPlayers("nfl").catch(() => []);
   if (!location.hash.startsWith("#/recordes")) return;
   const tm = teamMap("nfl");
@@ -2908,7 +2958,7 @@ async function renderRecords(lg) {
       <td class="l">${p ? `<div class="rec-bar"><span style="width:${Math.min(100, pct * 100)}%"></span></div> <span class="small">${pct >= 1 ? "<b>no ritmo de bater o recorde</b>" : `${Math.min(99, Math.floor(pct * 100))}% do recorde`}</span>` : ""}</td></tr>`).join("")}
     </tbody></table></div>`;
   const simple = (rows) => `<div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Marca</th><th>Recorde</th><th class="l">Quem</th><th>Quando</th></tr></thead><tbody>${rows.map(([l, v, w, q]) => `<tr><td class="l"><b>${esc(l)}</b></td><td>${esc(v)}</td><td class="l">${esc(w)}</td><td>${esc(q)}</td></tr>`).join("")}</tbody></table></div>`;
-  app.innerHTML = `<h1>Recordes e marcas</h1>${seg}
+  app.innerHTML = `${seg}
     <details class="sec" open><summary><h2>Em ritmo de recorde?</h2></summary>${paceHTML}</details>
     <details class="sec" open><summary><h2>Recordes de uma temporada</h2></summary>${simple([...NFL_SEASON_REC.map((r) => [r.label, fmtN(r.v, r.k), r.who, r.when]), ...NFL_OTHER_REC])}</details>
     <details class="sec" open><summary><h2>Recordes de carreira</h2></summary>${simple(NFL_CAREER_REC)}</details>
