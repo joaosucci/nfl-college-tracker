@@ -3,6 +3,8 @@
 import { footballScore } from "./football.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
+// Conferências do college: sigla no cfb.json do site -> id na ESPN. O avisos.js do site tem a mesma tabela.
+export const CONF = { sec: 8, acc: 1, big12: 4, big10: 5, pac12: 9, usa: 12, midam: 15, mwest: 17, ind: 18, belte: 37, beltw: 37, american: 151 };
 export const LEAGUES = {
   nfl: { url: `${ESPN}/football/nfl/scoreboard`, score: footballScore },
   cfb: { url: `${ESPN}/football/college-football/scoreboard?groups=80&limit=300`, score: footballScore },

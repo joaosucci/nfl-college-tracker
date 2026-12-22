@@ -618,7 +618,7 @@ function renderCFB(sub) {
   const d = state.cfb;
   if (sub === "rankings") { renderCFBRankings(); return; }
   if (sub === "como-funciona") { app.innerHTML = `<h1>Como funciona o college</h1>${cfbGuideHTML()}`; return; }
-  if (sub === "bowls") { app.innerHTML = `${cfbPostTabs("bowls")}<div class="card">${bowlList()}</div>`; return; }
+  if (sub === "bowls") { app.innerHTML = `${cfbPostTabs("bowls")}<div class="card">${bowlList()}</div>`; paintNotices(); return; }
   if (!state.cfbConf) {
     const preferred = d.conferences.find((c) => /Southeastern/.test(c.name));
     state.cfbConf = (preferred || d.conferences[0]).name;
@@ -628,10 +628,12 @@ function renderCFB(sub) {
   (d.rankings.cfp || d.rankings.ap || { teams: [] }).teams.forEach((t) => (ranks[t.id] = t.rank));
   const confTeams = conf.teams.map((t) => ({ ...t, short: ranks[t.id] ? `${ranks[t.id]} ${t.short}` : t.short }));
   app.innerHTML = `<div class="card">
-      <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option value="${esc(c.name)}" ${c.name === conf.name ? "selected" : ""}>${esc(confLabel(c))}</option>`).join("")}</select>
+      <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option value="${esc(c.name)}" ${c.name === conf.name ? "selected" : ""}>${esc(confLabel(c))}</option>`).join("")}</select> ${followHTML(confKey(conf))}
+      ${panelHTML(confKey(conf))}
       <div style="margin-top:10px">${standingsTable("cfb", confTeams, { conf: true })}</div>
     </div>`;
   document.getElementById("conf-sel").addEventListener("change", (e) => { state.cfbConf = e.target.value; renderCFB(); });
+  paintNotices();
 }
 
 function renderCFBPlayoffs() {
@@ -724,6 +726,7 @@ function paint(html) {
   return true;
 }
 
+// ------------------------------------------------------------------ Bowls
 function bowlList() {
   const games = [...(state.cfb.postGames || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
   if (!games.length) return '<p class="muted">A temporada de bowls ainda não começou.</p>';
@@ -734,8 +737,8 @@ function bowlList() {
       const side = (t) => (t.id && t.id !== "undefined" ? `<a class="team" href="#/time/cfb/${esc(t.id)}">${img(t.logo)}<span>${esc(t.abbr || t.name)}</span></a>` : '<span class="muted">A definir</span>');
       const res = g.completed ? `${esc(away.score)}–${esc(home.score)} <span class="muted small">${esc(g.status)}</span>` : g.state === "in" ? `<span class="live">${esc(away.score)}–${esc(home.score)}</span>` : '<span class="muted">—</span>';
       return `<tr><td class="l">${esc(new Date(g.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }))}</td>
-        <td class="l"><a href="#/bowl/${esc(g.id)}"><b>${esc((g.note || "Jogo").replace(/ Presented by .*/, ""))}</b></a></td>
-        <td class="l">${side(away)} <span class="muted">x</span> ${side(home)}</td><td class="l">${res}</td><td class="l hide-sm">${esc(g.broadcast || "")}</td></tr>`;
+        <td class="l">${g.completed ? "" : bellHTML(`cfb:g${g.id}`)}<a href="#/bowl/${esc(g.id)}"><b>${esc(bowlName(g))}</b></a></td>
+        <td class="l">${side(away)} <span class="muted">x</span> ${side(home)}</td><td class="l">${res}</td><td class="l hide-sm">${esc(g.broadcast || "")}</td></tr>${g.completed ? "" : `<tr class="np"><td colspan="5">${panelHTML(`cfb:g${g.id}`)}</td></tr>`}`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -1083,15 +1086,9 @@ function brTV(lg, g) {
   sure.push("gamepass");
   return { sure, maybe, why };
 }
-function brTVHTML(lg, g, long = false) {
+function brTVHTML(lg, g) {
   const b = brTV(lg, g);
   if (!b) return "";
-  const name = (k) => BR[k].n;
-  const sure = b.sure.map(name), maybe = b.maybe.map(name);
-  if (!long) {
-    const txt = [...sure.filter((x) => !/Game Pass/.test(x)), ...(maybe.length ? [`${maybe.filter((x) => !/Globoplay|Disney/.test(x)).join(" / ")}?`] : [])].join(" · ") || "só Game Pass";
-    return `<div class="br-tv" title="${esc((b.why ? b.why + " " : "") + "Também no NFL Game Pass (DAZN).")}">🇧🇷 ${esc(txt)}${maybe.length || b.why ? " <span class=\"est\">estimativa</span>" : ""}</div>`;
-  }
   const li = (k, sureFlag) => `<li><b>${esc(BR[k].n)}</b> <span class="muted small">${k === "gamepass" ? "narração em inglês; cerca de 10 jogos por semana também em português" : k === "netflix" ? "idioma a confirmar" : "em português"}${sureFlag ? "" : " · possível"}</span></li>`;
   return `<div class="br-box"><h3>🇧🇷 Onde assistir no Brasil</h3><ul>${b.sure.map((k) => li(k, true)).join("")}${b.maybe.map((k) => li(k, false)).join("")}</ul>
     ${b.why ? `<p class="muted small">${esc(b.why)}</p>` : ""}<p class="muted small">Estimativa pelos acordos de transmissão.</p></div>`;
@@ -2196,7 +2193,7 @@ function gameText(g, id) {
 }
 
 async function renderFavorites() {
-  const leagues = favLeagues.list().filter((lg) => LEAGUES[lg]).map((lg) => `<div class="fav-lg"><a href="#/${lg}/resumo">${img(LEAGUES[lg].logo)}<b>${esc(LG_NAME[lg])}</b></a>${followHTML(lg)}</div>${panelHTML(lg)}`).join("");
+  const leagues = favLeagues.list().map((k) => [k, followInfo(k)]).filter(([, i]) => i).map(([k, i]) => `<div class="fav-lg"><a href="${i.href}">${img(i.logo)}<b>${esc(i.name)}</b></a>${followHTML(k)}</div>${panelHTML(k)}`).join("");
   const list = favs.list().map((k) => k.split(":"));
   if (!list.length || state.editFavs) {
     app.innerHTML = `<h1>Favoritos</h1>${leagues}
@@ -3262,7 +3259,7 @@ function route(keepScroll = false, force = false) {
 
 // tocar em Jogos já estando em Jogos volta para o dia de hoje
 document.addEventListener("click", (e) => {
-  if (e.target.closest?.('a[data-tab="jogos"], .brand') && /^(#\/?jogos)?$/.test(location.hash)) { gamesView.day = null; gamesView.ball = "all"; route(); }
+  if (e.target.closest?.('a[data-tab="jogos"], .brand') && /^(#\/?jogos)?$/.test(location.hash)) { gamesView.day = null; gamesView.sport = "all"; route(); }
 });
 
 // app instalável no celular (PWA)

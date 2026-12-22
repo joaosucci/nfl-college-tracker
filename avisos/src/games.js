@@ -5,6 +5,16 @@ export const SOON = 30 * 60e3; // lembrete antes do jogo
 const STATES = { pre: 0, in: 1, post: 2 };
 const OFF = { STATUS_POSTPONED: "Jogo adiado", STATUS_CANCELED: "Jogo cancelado" };
 
+// Grupos do jogo, além dos times: "c8" = conferência, "g123" = só este jogo (um bowl), "cfp" = playoff do college,
+// "ccg" = final de conferência. Copa ou fase de outro esporte entra aqui do mesmo jeito.
+function tagsOf(e, c) {
+  const note = (c.notes || []).map((n) => n.headline || "").join(" ");
+  const tags = [...new Set(c.competitors.map((t) => t.team?.conferenceId).filter(Boolean).map((i) => `c${i}`)), `g${e.id}`];
+  if (/College Football Playoff/i.test(note)) tags.push("cfp");
+  else if (/Championship/i.test(note)) tags.push("ccg");
+  return tags;
+}
+
 // evento da ESPN -> só o que os avisos usam
 export function readGame(lg, e) {
   const c = e.competitions[0];
@@ -17,6 +27,7 @@ export function readGame(lg, e) {
     // último quarto já encerrado
     ended: st.type.state !== "in" ? 0 : /END_PERIOD|HALFTIME/.test(st.type.name) ? st.period : Math.max(0, (st.period || 1) - 1),
     period: st.period || 0, clock: st.displayClock || "",
+    tags: tagsOf(e, c),
     teams: c.competitors.map((t) => ({
       id: String(t.team?.id ?? t.id), abbr: t.team?.abbreviation || "", home: t.homeAway === "home",
       name: t.team?.shortDisplayName || t.team?.displayName || t.team?.abbreviation || "", score: +t.score || 0,

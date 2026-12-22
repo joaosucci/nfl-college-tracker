@@ -5,6 +5,7 @@
 const ICON = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5V7M16 2.5V7"/>',
   star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.300L12 17.100l-5.6 3.1 1.2-6.300L3 9.600l6.3-.8z"/>',
+  football: '<path d="M4 20C2 10 10 2 20 4c2 10-6 18-16 16zM9 15l6-6M10.5 11l2.5 2.5M12.5 9l2.5 2.5"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -15,6 +16,10 @@ const ICON = {
   book: '<path d="M5 4h14v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12"/>',
   reload: '<path d="M20 11a8 8 0 1 0-2.3 6.300M20 4v7h-7"/>',
 };
+// Bolinhas da aba Jogos. Esporte novo: uma linha aqui, com as ligas dele (as mesmas chaves do LEAGUES).
+const SPORTS = [
+  { id: "fa", name: "Futebol americano", leagues: ["nfl", "cfb"], icon: "football" },
+];
 const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
 // ------------------------------------------------------------------ calendário da temporada
@@ -52,6 +57,7 @@ function leagueGames(lg) {
 const gameNote = (g) => (g.note || "").replace(/ Pres(ented|\.) by .*/i, "");
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
+const rowTV = (lg, g) => `<span class="br-tv">🇧🇷 ${esc(pickTV(lg, g))}</span>`;
 function gameRow(lg, g, withDay = false) {
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
@@ -64,25 +70,21 @@ function gameRow(lg, g, withDay = false) {
   };
   const time = g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
   const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g);
-  const extra = [gameNote(g) ? `<span class="gr-note">${esc(gameNote(g))}</span>` : "", g.state === "in" ? brTVHTML(lg, g) : ""].join("");
+  const extra = [gameNote(g) ? `<span class="gr-note">${esc(gameNote(g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
   const day = withDay ? `<span>${shortDay(dayOf(g.date))}</span>` : "";
   return `<div class="gr${isXmas(g) ? " xmas" : ""}${isLiveNow(g) ? " is-live" : ""}${open ? " clickable" : ""}" ${open ? `data-href="${gameHref(lg, g.id)}"` : ""}>${xmasDeco(g)}${extra ? `<div class="gr-top">${extra}</div>` : ""}
     ${open ? `<a class="gr-when" href="${gameHref(lg, g.id)}">${day}${when}</a>` : `<span class="gr-when">${day}${when}</span>`}
     <div class="gr-teams">${team(away)}${team(home)}</div>
-    ${g.state === "pre" ? brTVHTML(lg, g) : `<div class="gr-score">${[away, home].map((t) => `<span class="${cls(t)}">${esc(t.score)}</span>`).join("")}</div>`}</div>`;
+    ${g.state === "pre" ? rowTV(lg, g) : `<div class="gr-score">${[away, home].map((t) => `<span class="${cls(t)}">${esc(t.score)}</span>`).join("")}</div>`}</div>`;
 }
 const LIVE_FIRST = { in: 0, pre: 1, post: 2 };
 const liveFirst = (a, b) => LIVE_FIRST[a.g.state] - LIVE_FIRST[b.g.state] || (a.g.date < b.g.date ? -1 : a.g.date > b.g.date ? 1 : 0);
 const nGames = (n) => `${n} jogo${n === 1 ? "" : "s"}`;
 
 // ------------------------------------------------------------------ aba Jogos
-// Bolinhas: "Todos" e cada liga ligada no filtro. Quando houver mais de um esporte, elas passam a ser os esportes.
-const gamesView = { ball: "all", day: null }; // day null = hoje ou o próximo dia com jogo
-const filterLeagues = () => Object.keys(LEAGUES).filter((lg) => lgOn(state.gamesFilter, lg));
-const viewLeagues = () => {
-  const on = filterLeagues();
-  return on.includes(gamesView.ball) ? [gamesView.ball] : on;
-};
+// Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro.
+const gamesView = { sport: "all", day: null }; // day null = hoje ou o próximo dia com jogo
+const viewLeagues = () => SPORTS.filter((x) => gamesView.sport === "all" || x.id === gamesView.sport).flatMap((x) => x.leagues).filter((lg) => lgOn(state.gamesFilter, lg));
 function gamesByDay(lgs) {
   const days = new Map();
   lgs.forEach((lg) => leagueGames(lg).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ lg, g }); }));
@@ -96,7 +98,7 @@ function currentDay(days, today) {
 
 function renderGames() {
   loadSchedule().then(() => { if (!gamesView.loaded) { gamesView.loaded = true; if (/^#\/jogos$|^#?\/?$/.test(location.hash)) redrawGames(); } });
-  const on = filterLeagues(), days = gamesByDay(viewLeagues()), today = dayOf(Date.now());
+  const on = viewLeagues(), days = gamesByDay(on), today = dayOf(Date.now());
   const day = gamesView.day || currentDay(days, today);
   const keys = [...days.keys(), today, day].sort();
   const strip = [];
@@ -108,16 +110,17 @@ function renderGames() {
   const blocks = on.map((lg) => [lg, rest.filter((x) => x.lg === lg)]).filter(([, xs]) => xs.length);
   const nextDay = [...days.keys()].sort().find((d) => d > day);
   const live = (xs) => { const n = xs.filter((x) => isLiveNow(x.g)).length; return n ? `<span class="live">${n} ao vivo</span>` : nGames(xs.length); };
-  const ball = (id, name, inner) => `<button type="button" data-ball="${id}" aria-pressed="${(viewLeagues().length === 1 && on.length > 1 ? viewLeagues()[0] : "all") === id}"><span class="lg-ball">${inner}</span><span>${name}</span></button>`;
+  const ball = (id, name, ic) => `<button type="button" data-sport="${id}" aria-pressed="${gamesView.sport === id}"><span class="lg-ball">${icon(ic)}</span><span>${name}</span></button>`;
   const empty = !on.length ? '<p>Nenhuma liga ligada.</p><button type="button" class="btn primary" data-games-filter>Escolher ligas</button>'
     : `<p>Nenhum jogo neste dia.</p>${nextDay ? `<button type="button" class="btn primary" data-day="${nextDay}">Ir para ${longDay(nextDay)}</button>` : ""}`;
   const fresh = paint(`<h1 class="sr-only">Jogos</h1>
-    ${on.length > 1 ? `<div class="balls" role="group" aria-label="Ligas">${ball("all", "Todos", icon("all"))}${on.map((lg) => ball(lg, esc(LG_NAME[lg]), `<img src="${esc(LEAGUES[lg].logo)}" alt="">`)).join("")}</div>` : ""}
+    <div class="balls" role="group" aria-label="Esportes">${ball("all", "Todos", "all")}${SPORTS.map((x) => ball(x.id, x.name, x.icon)).join("")}</div>
     <div class="when"><button type="button" class="when-day" data-games-cal aria-label="Escolher o dia: ${longDay(day)}">${icon("cal")}<span>${longDay(day)}</span></button>
       <button type="button" class="btn" data-day="${today}" ${day === today ? "hidden" : ""}>Hoje</button><button type="button" class="btn" data-games-filter>${icon("filter")}Ligas</button></div>
     <div class="daybar"><button type="button" data-slide="-1" aria-label="Dias anteriores">${icon("left")}</button>
       <div class="days">${strip.map((d) => `<button type="button" data-day="${d}" aria-pressed="${d === day}" aria-label="${longDay(d)}" class="${days.has(d) ? "" : "off"}${d === today ? " now" : ""}"><span>${d === today ? "hoje" : dayText(d, { weekday: "short" })}</span><b>${shortDay(d)}</b></button>`).join("")}</div>
       <button type="button" data-slide="1" aria-label="Próximos dias">${icon("right")}</button></div>
+    ${day === today ? picksHTML(rest) : ""}
     <div class="gl-all">${mine.length ? block(`<a class="gl-head mine" href="#/favoritos">${icon("star")}<b>Meus times</b><span>${live(mine)}</span>${icon("right")}</a>`, mine) : ""}${blocks.map(([lg, xs]) =>
       block(`<a class="gl-head" href="#/${lg}/resumo"><img src="${esc(LEAGUES[lg].logo)}" alt=""><b>${esc(LG_NAME[lg])}</b><span>${live(xs)}</span>${icon("right")}</a>`, xs)).join("")}</div>
     ${list.length ? "" : `<div class="gl-empty">${empty}</div>`}`);
@@ -166,14 +169,14 @@ function openCalendar(month) {
     <div class="month">${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>`, `<button type="button" class="btn primary" data-day="${today}">Ir para hoje</button>`);
 }
 function openGamesFilter() {
-  openSheet("Ligas na aba Jogos", Object.entries(LEAGUES).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join(""), '<button type="button" class="btn primary" data-sheet-close>Pronto</button>');
+  openSheet("Ligas na aba Jogos", SPORTS.map((x) => `<h3>${x.name}</h3>${x.leagues.map((lg) => [lg, LEAGUES[lg]]).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join("")}`).join(""), '<button type="button" class="btn primary" data-sheet-close>Pronto</button>');
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest?.("[data-ball], [data-day], [data-slide], [data-month], [data-games-cal], [data-games-filter], [data-lg-on], [data-week]");
+  const b = e.target.closest?.("[data-sport], [data-day], [data-slide], [data-month], [data-games-cal], [data-games-filter], [data-lg-on], [data-week]");
   if (!b || b.disabled) return;
-  const { ball, day, slide, month, lgOn: lg, week } = b.dataset;
-  if (ball) { gamesView.ball = ball; redrawGames(); }
+  const { sport, day, slide, month, lgOn: lg, week } = b.dataset;
+  if (sport) { gamesView.sport = sport; redrawGames(); }
   else if (day) {
     const seen = !!b.closest(".days");
     gamesView.day = day;

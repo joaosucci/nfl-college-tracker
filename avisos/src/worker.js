@@ -14,7 +14,7 @@ const EARLY = 3 * 60e3; // começa a vigiar antes do horário marcado
 const LATE = 4 * 3600e3; // jogo atrasado: até quando insistir
 const GAP = 5 * 60e3; // sem consultar há mais que isso, pontos antigos não viram aviso
 const CONFIRM = 20e3; // placar que diminui só vale se continuar assim
-const MAX_SUBS = 500;
+const MAX_SUBS = 40; // o João e umas poucas pessoas; o site é público, e isto impede um estranho de gastar o plano grátis
 const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
 const TYPES = ["soon", "start", "score", "quarter", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
@@ -32,7 +32,7 @@ export default {
     try {
       if (req.method === "GET" && path === "/chave") return json({ key: await vigia.key() });
       if (req.method === "GET" && path === "/status") return json(await vigia.status());
-      if (req.method !== "POST" || !["/sync", "/sair", "/teste", "/simular"].includes(path)) return json({ error: "não existe" }, 404);
+      if (req.method !== "POST" || !["/sync", "/sair", "/teste", "/simular", "/dono"].includes(path)) return json({ error: "não existe" }, 404);
       const text = await req.text();
       if (text.length > 60e3) return json({ error: "grande demais" }, 413);
       let body;
@@ -52,8 +52,15 @@ export class Vigia extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, keys TEXT, favs TEXT, types TEXT, code TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS games (key TEXT PRIMARY KEY, json TEXT);
+      CREATE TABLE IF NOT EXISTS people (code TEXT PRIMARY KEY, owner INTEGER, day TEXT, used INTEGER);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
     this.subs = [...this.sql.exec("SELECT * FROM subs")].map((s) => ({ ...s, keys: JSON.parse(s.keys), rules: toRules(JSON.parse(s.favs), JSON.parse(s.types)) }));
+    this.people = new Map([...this.sql.exec("SELECT * FROM people")].map((p) => [p.code, p])); // limite por aparelho
+    if (!this.get("ownerCode")) {
+      // uma vez só, na chegada desta versão: o único aparelho inscrito até aqui é o do dono
+      this.put("ownerCode", newCode());
+      if (this.subs.length === 1) this.person(this.subs[0], { owner: 1 });
+    }
     this.games = new Map([...this.sql.exec("SELECT * FROM games")].map((r) => [r.key, JSON.parse(r.json)]));
     this.polled = this.get("polled") || {}; // liga -> última consulta que deu certo
     this.savedPolled = Date.now();
@@ -88,6 +95,25 @@ export class Vigia extends DurableObject {
     return { agora: new Date().toISOString(), aparelhos: this.subs.length, proxima: alarm && new Date(alarm).toISOString(), ligas: this.info, avisos: this.log };
   }
 
+  // dono e uso do dia de um aparelho; "change" grava
+  person(s, change) {
+    const day = new Date().toLocaleDateString("sv", { timeZone: "America/Sao_Paulo" });
+    let p = this.people.get(s.code) || { code: s.code, owner: 0, day, used: 0 };
+    if (p.day !== day) p = { ...p, day, used: 0 };
+    if (change) {
+      p = { ...p, ...change };
+      this.sql.exec("INSERT OR REPLACE INTO people VALUES (?, ?, ?, ?)", p.code, p.owner, p.day, p.used);
+    }
+    this.people.set(s.code, p);
+    return p;
+  }
+  get limit() { return +this.env.DAILY_LIMIT || 300; }
+  get ownerCode() { return this.env.OWNER_CODE || this.get("ownerCode"); } // o código nunca vai para o repositório
+  account(s) {
+    const p = this.person(s);
+    return { code: s.code, owner: !!p.owner, used: p.used, ...(p.owner ? { ownerCode: this.ownerCode } : { limit: this.limit }) };
+  }
+
   // no máximo "max" usos em "ms" por nome
   allow(name, max, ms) {
     const now = Date.now();
@@ -104,6 +130,13 @@ export class Vigia extends DurableObject {
     if (typeof endpoint !== "string" || endpoint.length > 1000 || !pushHost(endpoint)) return [400, { error: "inscrição inválida" }];
     const old = this.subs.find((s) => s.endpoint === endpoint);
     if (path === "/sair") { if (old) this.drop(old); return [200, {}]; }
+    if (path === "/dono") {
+      if (!old) return [404, { error: "aparelho não inscrito" }];
+      if (!this.allow(`dono:${ip}`, 10, 3600e3)) return [429, { error: "muitas tentativas" }];
+      if (clean(b.code) !== clean(this.ownerCode)) return [403, { error: "código errado" }];
+      this.person(old, { owner: 1 });
+      return [200, this.account(old)];
+    }
     if (path === "/teste") {
       if (!old) return [404, { error: "aparelho não inscrito" }];
       if (!this.allow(old.code, 30, 600e3)) return [429, { error: "muitos testes" }];
@@ -113,26 +146,30 @@ export class Vigia extends DurableObject {
     // /sync: inscreve ou atualiza times e tipos
     const { p256dh, auth } = b.sub.keys || {};
     if (!/^[\w-]{87}=?$/.test(p256dh || "") || !/^[\w-]{22}=*$/.test(auth || "")) return [400, { error: "inscrição inválida" }];
-    if (!old && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
-    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: old?.code || newCode() };
+    // o iPhone trocou o endereço da inscrição: o código do aparelho mostra que é o mesmo, com o mesmo limite
+    const moved = !old && b.code && this.subs.find((s) => s.code === clean(b.code));
+    if (!old && !moved && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
+    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode() };
+    if (moved) this.drop(moved, true);
     // a coluna "favs" guarda as escolhas; "types" sobrou da primeira versão
     this.sql.exec("INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?)", endpoint, JSON.stringify(s.keys), JSON.stringify(s.rules), "[]", s.code, s.at);
     if (old) this.subs[this.subs.indexOf(old)] = s; else this.subs.push(s);
     // a escolha pode ter mudado a agenda: refaz a conta já
     await this.ctx.storage.setAlarm(Date.now());
-    return [200, { code: s.code }];
+    return [200, this.account(s)];
   }
 
-  drop(s) {
+  drop(s, keep) {
+    if (!keep) { this.sql.exec("DELETE FROM people WHERE code = ?", s.code); this.people.delete(s.code); }
     this.sql.exec("DELETE FROM subs WHERE endpoint = ?", s.endpoint);
     this.subs = this.subs.filter((x) => x.endpoint !== s.endpoint);
   }
 
-  // Painel de simulação: compara dois eventos no formato da ESPN e avisa só o aparelho dono do código.
+  // Painel de simulação: compara dois eventos no formato da ESPN e avisa só o aparelho daquele código, se for do João.
   async simulate(b) {
-    const code = String(b?.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const code = clean(b?.code);
     const s = code && this.subs.find((x) => x.code === code);
-    if (!s) return [403, { error: "código errado" }];
+    if (!s || !this.person(s).owner) return [403, { error: "código errado" }];
     let prev, g, news;
     try {
       if (!Object.hasOwn(LEAGUES, b.lg)) throw new Error("liga");
@@ -188,8 +225,8 @@ export class Vigia extends DurableObject {
   }
 
   // ---------------------------------------------------------------- vigia
-  // o aparelho quer este tipo de aviso deste jogo, pela liga ou por um dos times?
-  wants(s, g, type) { return [g.lg, ...g.teams.map((t) => `${g.lg}:${t.id}`)].some((k) => s.rules[k]?.includes(type)); }
+  // o aparelho quer este tipo de aviso deste jogo, pela liga, por um time, pela conferência ou por ser este bowl?
+  wants(s, g, type) { return [g.lg, ...g.teams.map((t) => `${g.lg}:${t.id}`), ...(g.tags || []).map((t) => `${g.lg}:${t}`)].some((k) => s.rules[k]?.includes(type)); }
   watched(g) { return this.subs.some((s) => GAME_TYPES.some((t) => this.wants(s, g, t))); }
   // hora de buscar o lembrete de antes do jogo
   isDue(g, now) { const start = Date.parse(g.date); return g.state === "pre" && !g.off && g.soon === false && now >= start - SOON && now < start - EARLY; }
@@ -237,7 +274,13 @@ export class Vigia extends DurableObject {
     };
     let items;
     try {
-      items = f.read(...await Promise.all([f.url, f.extra].filter(Boolean).map((u) => load(u(this.env.SITE)))));
+      const data = [await load(f.url(this.env.SITE))];
+      if (f.extra) {
+        // times e conferências quase não mudam: guarda por 6 horas
+        if (!this.extra || now - this.extra.at > 6 * 3600e3) this.extra = { at: now, d: await load(f.extra(this.env.SITE)) };
+        data.push(this.extra.d);
+      }
+      items = f.read(...data);
     } catch (e) {
       this.info[f.name] = { ...this.info[f.name], erro: String(e.message || e), erroEm: new Date(now).toISOString() };
       return;
@@ -299,7 +342,7 @@ export class Vigia extends DurableObject {
     let news = prev ? diff(prev, g) : [];
     if (gap) news = news.filter((n) => n.type === "final" ? prev.state === "in" : n.type === "soon" || (n.type === "start" && now - Date.parse(g.date) < 10 * 60e3));
     this.games.set(key, g);
-    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
+    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
     // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim
     if (!same) this.sql.exec("INSERT OR REPLACE INTO games VALUES (?, ?)", key, JSON.stringify(g));
     for (const n of news) this.notify(g, n, now);
@@ -315,7 +358,14 @@ export class Vigia extends DurableObject {
     const { title, body } = message.notification;
     const entry = { t: now, em: new Date(now).toISOString(), de: from, aviso: `${title} | ${body}`, enviados: 0 };
     this.log = [entry, ...this.log].slice(0, 60);
-    for (const sub of to) this.outbox.push({ sub, message, ttl: TTL[type], until: now + TTL[type] * 1e3, tries: 0, entry });
+    const push = (sub, m) => this.outbox.push({ sub, message: m, ttl: TTL[type], until: now + TTL[type] * 1e3, tries: 0, entry });
+    for (const sub of to) {
+      const p = this.person(sub);
+      if (!p.owner && p.used >= this.limit) continue;
+      push(sub, message);
+      const used = this.person(sub, { used: p.used + 1 }).used;
+      if (!p.owner && used === this.limit) push(sub, this.message("Limite de avisos de hoje", `Você já recebeu ${used} avisos hoje. Eles voltam à meia-noite.`, "#/preferencias", `limite-${p.day}`));
+    }
   }
 
   clean(now) {
@@ -330,11 +380,12 @@ function toRules(v, types) {
   const out = {};
   for (const [k, l] of Object.entries(src).slice(0, 400)) {
     const ok = Array.isArray(l) ? TYPES.filter((t) => l.includes(t)) : [];
-    if (ok.length && /^[a-z0-9]{2,8}(:\d{1,9})?$/.test(k) && Object.hasOwn(LEAGUES, k.split(":")[0])) out[k] = ok;
+    if (ok.length && /^[a-z0-9]{2,8}(:[a-z]{0,3}\d{0,10})?$/.test(k) && Object.hasOwn(LEAGUES, k.split(":")[0])) out[k] = ok;
   }
   return out;
 }
 
+const clean = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 function newCode() {
   // sem letras e números que se confundem (0/O, 1/I/L)
   const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
