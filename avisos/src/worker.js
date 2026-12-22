@@ -4,6 +4,8 @@ import { DurableObject } from "cloudflare:workers";
 import { LEAGUES } from "./leagues.js";
 import { readGame, diff, isBackwards, SOON } from "./games.js";
 import { FEEDS } from "./feeds.js";
+import { CORS, json } from "./http.js";
+import { accounts, Contas } from "./contas.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -17,13 +19,15 @@ const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, c
 const TYPES = ["soon", "start", "score", "quarter", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
 const TTL = { soon: 900, start: 600, quarter: 600, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, test: 300 };
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "86400" };
-const json = (o, status = 200) => Response.json(o, { status, headers: { ...CORS, "Cache-Control": "no-store" } });
+
+export { Contas };
 
 export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url);
+    const path = url.pathname;
+    if (path === "/conta" || path.startsWith("/conta/")) return accounts(req, env, url).catch((e) => { console.error(e); return json({ error: "erro" }, 500); });
     const vigia = env.VIGIA.get(env.VIGIA.idFromName("unico"));
     try {
       if (req.method === "GET" && path === "/chave") return json({ key: await vigia.key() });
