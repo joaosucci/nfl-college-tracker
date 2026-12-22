@@ -180,7 +180,7 @@ tbody tr:hover td { background: var(--panel-2); }
 @media (max-width: 720px) {
   .grid.two, .grid.side { grid-template-columns: 1fr; }
   .actions { width: 100%; margin-left: 0; }
-  #search { flex: 1; width: auto; }
+  #search { flex: 1; width: auto; min-width: 0; }
   .search-results { left: 12px; right: 12px; width: auto; top: 96px; }
   .hide-sm { display: none; }
   h1 { font-size: 28px; }
@@ -369,6 +369,8 @@ details.sec:not([open]) > summary h2 { color: var(--muted); }
 .sr-sec { padding: 6px 12px 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .search-results .sr-r { margin-left: auto; white-space: nowrap; padding-left: 8px; }
 #search { width: 260px; }
+/* celular: letra de 16px (abaixo disso o iPhone dá zoom ao focar) e resultados dentro da tela */
+@media (max-width: 720px) { #search { width: auto; font-size: 16px; } .search-results { width: auto; } }
 details.pos-sec { margin-bottom: 10px; }
 details.pos-sec > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
 details.pos-sec > summary h3 { margin: 0; }
@@ -765,4 +767,14 @@ body.no-scroll { overflow: hidden; }
   .pf-ctl .btn, .sim-btns .btn { min-height: 38px; }
   .sim-btns { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   .sim-btns .btn { flex: none; }
+}
+
+/* ---------- Topo sem esfumaçado no iPhone (site na tela de início) ----------
+   Desde o iOS 26 o sistema borra o topo do app, a não ser que exista ali um elemento fixo, de largura
+   total e com cor sólida: aí a barra do relógio fica lisa nessa cor. Esta faixa só declara a cor
+   (background-clip: text não pinta nada). Precisa ter mais de 10px de altura.
+   Regras do WebKit: https://github.com/rexdotsh/ios-pwa-top-blur */
+.status-strip { display: none; }
+@media (display-mode: standalone) {
+  .status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647; pointer-events: none; background-color: var(--head-bg); -webkit-background-clip: text; background-clip: text; }
 }
