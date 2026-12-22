@@ -229,7 +229,7 @@ const POS_ST = [
   ["Gunner", "Gunner", "Corre na frente na cobertura do punt para derrubar o returner."],
 ];
 const posTable = (list) => `<table class="pos-table"><tbody>${list.map(([a, n, d]) => `<tr><td class="l"><b>${a}</b></td><td class="l"><b>${n}</b><div class="muted small">${d}</div></td></tr>`).join("")}</tbody></table>`;
-const posSection = (title, ...lists) => `<details class="card pos-sec"><summary><h3>${title}</h3><span class="muted small">clique para abrir</span></summary>${lists.join("")}</details>`;
+const posSection = (title, ...lists) => `<details class="card pos-sec"><summary><h3>${title}</h3></summary>${lists.join("")}</details>`;
 
 // ------------------------------------------------------------------ guia de defesa: man, zone, blitz
 const DEF_GUIDE = [
@@ -314,7 +314,7 @@ function renderRules(sub) {
   const seg = `<div class="seg">${tabs.map(([k, l]) => `<a class="segl ${k === sub ? "on" : ""}" href="#/regras/${k}">${l}</a>`).join("")}</div>`;
   let body = "";
   if (sub === "jogo") {
-    body = `<p class="lede">Do básico ao avançado. Comece pelo objetivo e pelos downs: o resto do jogo gira em torno disso. Clique em cada tópico para abrir ou fechar.</p>${basicsHTML()}`;
+    body = `<p class="lede">Do básico ao avançado. Comece pelo objetivo e pelos downs: o resto do jogo gira em torno disso.</p>${basicsHTML()}`;
   } else if (sub === "faltas") {
     body = `<p class="lede">Da mais comum para a mais rara, pela frequência numa temporada típica da NFL. A ordem é aproximada: muda um pouco de ano para ano.</p>
       ${PENALTIES.map((g) => `<h2>${g.tier}</h2><div class="pen-list">${g.items

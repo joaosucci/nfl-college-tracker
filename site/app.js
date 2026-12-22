@@ -229,8 +229,8 @@ function renderNFL() {
       })
       .join("")}</div>`;
   }
-  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1><p class="lede">Classificação da temporada regular.</p>${seg}${body}
-    <p class="legend">z: 1º da conferência e folga · y: campeão da divisão · x: vaga nos playoffs · e: eliminado · Div.: campanha contra a divisão · PF/PC: pontos feitos e contra.</p>`;
+  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1>${seg}${body}
+    <p class="legend">z: 1º da conferência · y: campeão da divisão · x: vaga nos playoffs · e: eliminado</p>`;
   app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
 }
 
@@ -295,12 +295,11 @@ function renderNFLPlayoffs() {
     </div>`;
   const sb = matchHTML("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games, "Super Bowl");
   app.innerHTML = `<h1>Playoffs da NFL ${esc(d.season)}</h1>
-    <p class="lede">${started ? "Chaveamento com os resultados dos jogos." : "Projeção: se a temporada acabasse hoje, este seria o chaveamento pelos seeds atuais."}</p>
+    ${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
     ${started ? "" : nflPictureHTML()}
     <h2>Chaveamento</h2>
     ${confs.map(confBracket).join("")}
     <h2>Super Bowl</h2><div style="max-width:320px">${sb}</div>
-    <p class="legend">Na NFL o chaveamento é refeito a cada rodada: o seed 1 enfrenta sempre o pior seed que sobrar.</p>
     ${nflOddsHTML()}`;
 }
 
@@ -403,7 +402,7 @@ function renderCFB(sub) {
     return;
   }
   if (sub === "bowls") {
-    app.innerHTML = `<h1>College Football ${esc(d.season)}</h1><p class="lede">Todos os bowls da temporada. Clique no nome do bowl para ver os detalhes do jogo.</p>${tabs}<div class="card">${bowlList()}</div>`;
+    app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>${tabs}<div class="card">${bowlList()}</div>`;
     return;
   }
   if (!state.cfbConf) {
@@ -416,7 +415,6 @@ function renderCFB(sub) {
   (d.rankings.cfp || d.rankings.ap || { teams: [] }).teams.forEach((t) => (ranks[t.id] = t.rank));
   const confTeams = conf.teams.map((t) => ({ ...t, short: ranks[t.id] ? `${ranks[t.id]} ${t.short}` : t.short }));
   app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>
-    <p class="lede">Rankings da semana e classificação das conferências da FBS.</p>
     ${tabs}
     <div class="grid side">
       <div class="card">
@@ -431,7 +429,6 @@ function renderCFB(sub) {
       <div class="card">
         <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option value="${esc(c.name)}" ${c.name === conf.name ? "selected" : ""}>${esc(confLabel(c))}</option>`).join("")}</select>
         <div style="margin-top:10px">${standingsTable("cfb", confTeams, { conf: true })}</div>
-        <p class="legend">Conf.: campanha dentro da conferência. O número antes do nome é a posição no ranking do CFP.</p>
       </div>
     </div>`;
   app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.cfbRank = b.dataset.r; renderCFB(); }));
@@ -459,7 +456,6 @@ function renderCFBPlayoffs() {
   const col = (title, html) => `<div class="round"><h3>${title}</h3>${html}</div>`;
   const gNote = (a, b, dflt) => short(a?.team && b?.team ? findGame(games, a.team.id, b.team.id)?.note : "") || dflt;
   app.innerHTML = `<h1>College Football Playoff ${esc(d.season)}</h1>
-    <p class="lede">12 times. Os seeds 1 a 4 folgam na primeira rodada e entram nas quartas.</p>
     <div class="bracket">
       ${col("Primeira rodada", first.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Primeira rodada"))).join(""))}
       ${col("Quartas de final", qf.map(([a, b]) => matchHTML("cfb", a, b, games, gNote(a, b, "Quartas"))).join(""))}
@@ -574,7 +570,7 @@ function renderGames() {
     })
     .join("");
   paint(`<h1>Jogos</h1>
-    <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}NFL da semana${state.nfl.week ? ` ${esc(state.nfl.week)}` : ""} e college dos últimos 3 dias e próximos 10. Com jogo ao vivo o placar se atualiza sozinho a cada minuto. Horários de Brasília.</p>
+    <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}Horários de Brasília</p>
     <div class="filters">
       <label><input type="checkbox" data-f="nfl" ${f.nfl ? "checked" : ""}> NFL</label>
       <label><input type="checkbox" data-f="cfb" ${f.cfb ? "checked" : ""}> College</label>
@@ -653,7 +649,7 @@ function winProbSVG(d, home, away, lg) {
   const lead = lastWp >= 0.5 ? [home, lastWp] : [away, 1 - lastWp];
   const qs = Array.from({ length: nQ }, (_, i) => i);
   return `<details class="sec" open><summary><h2>Chance de vitória</h2></summary>
-    <p class="muted small">Linha acima do meio = vantagem do ${esc(home.team.shortDisplayName || home.team.abbreviation)}; abaixo = ${esc(away.team.shortDisplayName || away.team.abbreviation)}. Agora: <b>${esc(lead[0].team.abbreviation)} ${Math.round(lead[1] * 100)}%</b>.</p>
+    ${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<p class="muted small">Agora: <b>${esc(lead[0].team.abbreviation)} ${Math.round(lead[1] * 100)}%</b></p>` : ""}
     <div class="wp-wrap"><div class="wp-lab top">${esc(home.team.abbreviation)} 100%</div><div class="wp-lab bot">${esc(away.team.abbreviation)} 100%</div>
     <svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       <defs><clipPath id="wp-top"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="wp-bot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
@@ -698,10 +694,6 @@ function drivesHTML(d, lg, home, away) {
       <ol class="plays">${plays || '<li class="muted">Sem jogadas.</li>'}</ol></details>`;
   });
   return `<details class="sec" open><summary><h2>Drives <span class="muted small">· ${all.length}</span></h2></summary>
-    <p class="muted small">Do mais recente para o primeiro. Clique num drive para ver as jogadas.</p>
-    <div class="drive-legend muted small"><span><svg viewBox="0 0 30 10" width="30" height="10"><rect x="0" y="3" width="24" height="4" fill="currentColor"/><polygon points="24,0 30,5 24,10" fill="currentColor"/></svg> barra = do início ao fim do drive; a ponta mostra para onde a bola andou (${esc(home.team.abbreviation)} ataca para a direita, ${esc(away.team.abbreviation)} para a esquerda; ponta contra o ataque = drive que perdeu jardas)</span>
-      <span><svg viewBox="0 0 12 10" width="12" height="10"><rect x="0" y="0" width="12" height="10" fill="currentColor"/></svg> end zone pintada = touchdown</span>
-      <span>Barras cinza nas pontas = end zones; linha do meio = 50 jardas</span></div>
     <div class="drives">${rows.join("")}</div></details>`;
 }
 function boxScoreHTML(d, lg) {
@@ -771,16 +763,15 @@ async function renderGame(lg, id, sim = null) {
     <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head">${teamBlock(away)}${teamBlock(home)}
-      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live ? ' <span class="muted small">· ' + (sim ? "simulação" : "atualiza sozinho a cada 30 s") + "</span>" : ""}</div>${sitHTML}${lineScore}${status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : ""}</div>
+      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${status.state === "pre" && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}${status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : ""}</div>
     ${sim ? sim.panel : ""}<div id="pf-host"></div>
     ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
     ${status.state === "pre" ? previewHTML(d, lg, home, away) : ""}
     ${winProbSVG(d, home, away, lg)}
-    ${scoring ? `<details class="sec" open><summary><h2>Pontuações <span class="muted small">· a mais recente em cima</span></h2></summary><ul class="news">${scoring}</ul></details>` : ""}
+    ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}
     ${drivesHTML(d, lg, home, away)}
     ${status.state === "pre" || sim ? "" : boxScoreHTML(d, lg)}
-    ${sim ? "" : lineupsHTML(lg, away, home)}
-    <p class="legend">Fonte: ESPN.</p></div>`);
+    ${sim ? "" : lineupsHTML(lg, away, home)}</div>`);
   if (live) mountPlayField(d, lg, sim?.jump);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
@@ -825,7 +816,7 @@ function previewHTML(d, lg, home, away) {
       const ro = rank("off", k, d1)[off.id], rd = rank("def", k, d2)[def.id];
       const fmt = (v) => (k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : v.toFixed(1).replace(".", ","));
       return `<tr><td>${fmt(o[k])} <span class="rk">${ro}º</span></td><td class="l muted small">${label}</td><td>${fmt(df[k])} <span class="rk">${rd}º</span></td></tr>`;
-    }).join("")}</tbody></table><p class="muted small">Posição entre ${nT} times: no ataque, 1º = o que mais produz; na defesa, 1º = a que menos cede.</p></div>`;
+    }).join("")}</tbody></table></div>`;
   };
   // líderes de cada lado
   const L = Object.fromEntries((d.leaders || []).map((l) => [l.team?.id, l.leaders || []]));
@@ -849,7 +840,7 @@ function previewHTML(d, lg, home, away) {
   return `<details class="sec" open><summary><h2>Prévia</h2></summary>${probBar}
     <div class="grid two">${duel(A, H)}${duel(H, A)}</div>
     ${leaders}
-    <h3>Últimos 5 jogos <span class="muted small">(o mais recente em cima)</span></h3><div class="grid two">${form(A)}${form(H)}</div>
+    <h3>Últimos 5 jogos</h3><div class="grid two">${form(A)}${form(H)}</div>
     <h3>Retrospecto entre eles</h3><div id="h2h"><p class="muted small">Buscando os últimos encontros…</p></div>
     <h3>Lesões</h3><div class="grid two">${injList(A)}${injList(H)}</div></details>`;
 }
@@ -925,7 +916,7 @@ function brTVHTML(lg, g, long = false) {
   }
   const li = (k, sureFlag) => `<li><b>${esc(BR[k].n)}</b> <span class="muted small">${k === "gamepass" ? "narração em inglês; cerca de 10 jogos por semana também em português" : k === "netflix" ? "idioma a confirmar" : "em português"}${sureFlag ? "" : " · possível"}</span></li>`;
   return `<div class="br-box"><h3>🇧🇷 Onde assistir no Brasil</h3><ul>${b.sure.map((k) => li(k, true)).join("")}${b.maybe.map((k) => li(k, false)).join("")}</ul>
-    ${b.why ? `<p class="muted small">${esc(b.why)}</p>` : ""}<p class="muted small">Pelos acordos de transmissão divulgados para 2026/27, não por uma grade oficial jogo a jogo.</p></div>`;
+    ${b.why ? `<p class="muted small">${esc(b.why)}</p>` : ""}<p class="muted small">Estimativa pelos acordos de transmissão.</p></div>`;
 }
 
 // ------------------------------------------------------------------ Página do time
@@ -1177,11 +1168,11 @@ function applyTemplates(base, pools, offKey, defKey) {
 function formationText(f) {
   const personnel = `${f.rbs}${f.te}`;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-  const offTxt = `<b>${personnel} personnel</b> <span class="muted">(${esc(f.offName)})</span><br><span class="small">${plural(f.rbs, "running back", "running backs")}, ${plural(f.te, "tight end", "tight ends")} e ${plural(f.wr, "wide receiver", "wide receivers")}. No “personnel” o primeiro número é a quantidade de running backs e o segundo, de tight ends. Com o QB e 5 jogadores de linha, fecham os 11.</span>`;
+  const offTxt = `<b>${personnel} personnel</b> <span class="muted">(${esc(f.offName)})</span><br><span class="small">${plural(f.rbs, "running back", "running backs")}, ${plural(f.te, "tight end", "tight ends")} e ${plural(f.wr, "wide receiver", "wide receivers")}.</span>`;
   let defName = `${f.dl}-${f.lb}`;
   if (f.dbs === 5) defName = `Nickel ${f.dl}-${f.lb}-5`;
   if (f.dbs === 6) defName = `Dime ${f.dl}-${f.lb}-6`;
-  const defTxt = `<b>${esc(defName)}</b> <span class="muted">(${esc(f.defName)})</span><br><span class="small">${f.dl} na linha defensiva, ${f.lb} linebackers e ${f.dbs} defensive backs. O primeiro número é a linha, o segundo os linebackers${f.dbs >= 5 ? "; o quinto defensive back (nickel) entra para marcar o recebedor do slot" : ""}.</span>`;
+  const defTxt = `<b>${esc(defName)}</b> <span class="muted">(${esc(f.defName)})</span><br><span class="small">${f.dl} na linha defensiva, ${f.lb} linebackers e ${f.dbs} defensive backs.</span>`;
   return { offTxt, defTxt };
 }
 
@@ -1337,7 +1328,7 @@ function drawTeamSchedule() {
   rows.forEach((r) => { if (r.st === "post") { if (r.win) rec.w++; else if (r.myScore === r.opScore) rec.t++; else rec.l++; } });
   const hidBefore = from, hidAfter = rows.length - to;
   el.innerHTML = `<div class="card sched">
-    <p class="muted small sched-sum">${rows.length} jogos · campanha nestes jogos ${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""} · toque num jogo para ver as estatísticas${liveIdx >= 0 ? " ou acompanhar ao vivo" : " ou a prévia"}</p>
+    <p class="muted small sched-sum">${rows.length} jogos · campanha nestes jogos ${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""}</p>
     ${hidBefore ? `<button class="btn small sched-more" data-m="before">Mostrar jogos anteriores (${hidBefore})</button>` : S.before > 3 ? `<button class="btn small sched-more" data-m="before-less">Esconder jogos anteriores</button>` : ""}
     ${rows.slice(from, to).map((r, k) => line(r, from + k)).join("") || '<p class="muted">Nenhum jogo.</p>'}
     ${hidAfter ? `<button class="btn small sched-more" data-m="after">Mostrar próximos jogos (${hidAfter})</button>` : S.after > 3 ? `<button class="btn small sched-more" data-m="after-less">Esconder próximos jogos</button>` : ""}
@@ -1431,8 +1422,7 @@ async function renderTeam(lg, id) {
   document.getElementById("highlights").innerHTML = players.length
     ? `<div class="side-label">Ataque</div><div class="grid three">${h.offense.map((p) => playerCard(lg, p, p.p || "Ataque")).join("") || '<p class="muted">Sem dados.</p>'}</div>
        <div class="side-label">Defesa</div><div class="grid three">${h.defense.map((p) => playerCard(lg, p, p.p || "Defesa")).join("") || '<p class="muted">Sem dados.</p>'}</div>
-       ${h.special ? `<div class="side-label">Special teams</div><div class="grid three">${playerCard(lg, h.special, h.special.why)}</div>` : ""}
-       <p class="legend">Destaques escolhidos pela produção na temporada regular: jardas e touchdowns no ataque; tackles, sacks, interceptações e fumbles forçados na defesa. Special teams só aparece quando alguém se destaca.</p>`
+       ${h.special ? `<div class="side-label">Special teams</div><div class="grid three">${playerCard(lg, h.special, h.special.why)}</div>` : ""}`
     : '<p class="muted">Estatísticas indisponíveis.</p>';
 
   const statsById = Object.fromEntries(players.filter((p) => p.t === id).map((p) => [String(p.id), p]));
@@ -1483,7 +1473,7 @@ async function renderTeam(lg, id) {
         <label>Defesa <select id="def-tpl"><option value="">Base do time (${esc(base.defName)})</option>${opt(DEF_TPL, state.defTpl)}</select></label>
       </div>
       <div class="formation-head"><div class="card"><h3>Ataque</h3>${t2.offTxt}</div><div class="card"><h3>Defesa</h3>${t2.defTxt}</div></div>
-      ${f.estimated ? '<p class="legend" style="margin-top:0">A ESPN não publica a escalação (depth chart) de times de college, então os titulares são estimados pela produção na temporada, numa formação padrão.</p>' : '<p class="legend" style="margin-top:0">Titulares e formação base do depth chart do time na ESPN. Toque num jogador para ver os detalhes.</p>'}
+      ${f.estimated ? '<p class="legend" style="margin-top:0">Titulares estimados pela produção na temporada.</p>' : ''}
       ${fieldHTML(lg, f, info)}`;
     bindField(lg, box, info);
     box.querySelector("#off-tpl").addEventListener("change", (e) => { state.offTpl = e.target.value; drawRoster(); });
@@ -1522,7 +1512,7 @@ async function fillLineup(lg, tid, el, here) {
 function lineupsHTML(lg, away, home) {
   const blk = (c) => `<details class="bgroup lineup" data-tid="${esc(c.team.id)}"><summary><h3>${img(c.team.logo || c.team.logos?.[0]?.href, "", "dlogo")} ${esc(c.team.displayName || c.team.abbreviation)}</h3></summary><div class="lineup-body"><p class="muted small">Carregando…</p></div></details>`;
   return `<details class="sec" open><summary><h2>Formações</h2></summary>
-    <p class="muted small">${lg === "nfl" ? "Formação base e titulares pelo depth chart de cada time (não é a escalação oficial do dia, que sai pouco antes do jogo)." : "No college a ESPN não publica depth chart: titulares estimados pela produção na temporada, numa formação padrão."} Clique no time para abrir o campo.</p>
+    <p class="muted small">${lg === "nfl" ? "Titulares pelo depth chart, não é a escalação oficial do dia." : "Titulares estimados pela produção na temporada."}</p>
     ${blk(away)}${blk(home)}</details>`;
 }
 
@@ -1567,7 +1557,7 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
   const list = Object.values(rows);
   if (!list.length) {
     return lg === "cfb"
-      ? '<p class="muted">A ESPN quase não publica lesões de times de college, então normalmente não há o que mostrar aqui.</p>'
+      ? '<p class="muted">Sem lesões publicadas.</p>'
       : '<p class="muted">Nenhum jogador listado como lesionado.</p>';
   }
   // titulares: os do depth chart (NFL) ou os mais produtivos de cada posição na temporada
@@ -1591,8 +1581,7 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
         <td class="l">${esc(r.pos)}</td><td class="l"><span class="inj-st ${cls}">${esc(label)}</span></td><td class="l hide-sm muted">${esc(fmt(r.date))}</td>
         <td class="l small muted note-cell">${esc(r.note || "")}</td></tr>`;
     })
-    .join("")}</tbody></table></div>
-    <p class="legend">Starters primeiro (pelo depth chart${lg === "cfb" ? ", ou pela produção na temporada" : " e pela produção na temporada"}), e entre eles as posições que mais pesam no jogo, com o quarterback no topo. As notas vêm da ESPN, em inglês.</p>`;
+    .join("")}</tbody></table></div>`;
 }
 
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
@@ -1659,7 +1648,7 @@ async function renderStats() {
       })
       .join("")}</details>`)
     .join("");
-  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Líderes da temporada regular. Clique no jogador para ver a página dele.</p>
+  app.innerHTML = `<h1>Estatísticas</h1>
     <div class="stats-top">
       <div class="seg"><a class="on" href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><button data-l="nfl" class="${lg === "nfl" ? "on" : ""}">NFL</button><button data-l="cfb" class="${lg === "cfb" ? "on" : ""}">College</button></div>
@@ -1829,8 +1818,7 @@ async function renderCoaches() {
       ? `<td class="l">${nm(findRole(s, /^offensive coordinator/i))}</td><td class="l">${nm(findRole(s, /^defensive coordinator/i))}</td><td class="l hide-sm">${nm(findRole(s, /special teams coordinator/i))}</td>`
       : `<td class="l">${esc(t.conference)}</td>`}</tr>`;
   }).join("");
-  document.getElementById("coach-table").innerHTML = `<div class="card scroll"><table><thead><tr><th>Time</th><th class="l">Técnico principal</th>${lg === "nfl" ? '<th class="l">Coord. ofensivo</th><th class="l">Coord. defensivo</th><th class="l hide-sm">Special teams</th>' : '<th class="l">Conferência</th>'}</tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="legend">${lg === "nfl" ? "Técnico principal pela ESPN; coordenadores pela Wikipedia, atualizados pela rotina." : "A ESPN só publica o técnico principal dos times de college."}</p>`;
+  document.getElementById("coach-table").innerHTML = `<div class="card scroll"><table><thead><tr><th>Time</th><th class="l">Técnico principal</th>${lg === "nfl" ? '<th class="l">Coord. ofensivo</th><th class="l">Coord. defensivo</th><th class="l hide-sm">Special teams</th>' : '<th class="l">Conferência</th>'}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 // ------------------------------------------------------------------ Página do jogador
@@ -1909,8 +1897,7 @@ async function renderPlayer(lg, id) {
     <h2>Perfil</h2>
     <div class="card"><dl class="bio">${bio.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
     ${gamelog}
-    ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}
-    <p class="legend">Passe o mouse sobre a sigla da coluna para ver o nome da estatística.</p>`;
+    ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
 }
 const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral" };
 
@@ -1944,7 +1931,7 @@ async function renderFavorites() {
   const list = favs.list().map((k) => k.split(":"));
   if (!list.length || state.editFavs) {
     app.innerHTML = `<h1>Meus times</h1>
-      <p class="lede">${list.length ? "Marque ou desmarque os times que quer acompanhar." : "Escolha os times que você quer acompanhar. Eles aparecem aqui com campanha, próximo jogo e destaques, e ficam marcados com ★ no resto do site."}</p>
+      ${list.length ? "" : '<p class="lede">Escolha os times que você quer acompanhar.</p>'}
       ${list.length ? '<p><button class="btn primary" id="done">Pronto</button></p>' : ""}
       ${pickerHTML()}
       <p class="legend">Os favoritos ficam salvos neste navegador.</p>`;
@@ -2254,7 +2241,7 @@ function renderTeamRank(lg) {
   const fmt = (k, v) => (v == null ? "—" : k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
   const n = rows.length;
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
-  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Ranking dos times pelo conjunto da temporada: ${side === "off" ? "ataque, com os números do próprio time" : "defesa, com o que os adversários conseguiram contra ela"}. Clique no título de uma coluna para ordenar por ela.</p>
+  app.innerHTML = `<h1>Estatísticas</h1>
     <div class="stats-top">
       <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a class="on" href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/times" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/times" class="${lg === "cfb" ? "on" : ""}">College</a></div>
@@ -2263,8 +2250,7 @@ function renderTeamRank(lg) {
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank"><thead><tr><th>#</th><th class="l">Time</th>${cols.map(([k, label]) => `<th class="sortable ${k === sortK ? "on" : ""}" data-k="${k}">${label}${k === sortK ? " ▾" : ""}</th>`).join("")}</tr></thead><tbody>
       ${shown.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${teamLink(lg, r.t)}</td>${cols.map(([k]) => `<td class="${k === sortK ? "sorted" : ""}">${fmt(k, r.x[k])} <span class="rk ${rkCls(ranks[k][r.t.id])}">${ranks[k][r.t.id] ?? ""}º</span></td>`).join("")}</tr>`).join("")}
     </tbody></table></div>
-    ${!all ? `<button class="btn small" id="tr-all">Mostrar os ${rows.length} times</button>` : ""}
-    <p class="legend">O número pequeno é a posição do time naquela estatística (verde = top 10%, vermelho = últimos 10%). Turnovers no ataque = interceptions + fumbles perdidos; takeaways na defesa = interceptions + fumbles recuperados${lg === "cfb" ? " (no college a ESPN só informa as interceptions)" : ""}. Fonte: ESPN.</p>`
+    ${!all ? `<button class="btn small" id="tr-all">Mostrar os ${rows.length} times</button>` : ""}${lg === "cfb" ? '<p class="legend">Turnovers e takeaways: só interceptions.</p>' : ""}`
     : '<p class="muted">As estatísticas dos times ainda não foram baixadas. Elas chegam na próxima atualização da rotina.</p>'}`;
   app.querySelectorAll("#tr-side button").forEach((b) => b.addEventListener("click", () => { state.trSide = b.dataset.s; renderTeamRank(lg); }));
   app.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => { state.trSort = { ...state.trSort, [side]: th.dataset.k }; renderTeamRank(lg); }));
@@ -2314,7 +2300,7 @@ function renderPower(lg) {
   const max = Math.max(...rows.map((r) => Math.abs(r.score)), 1);
   const f1 = (x, d = 1) => (x >= 0 ? "+" : "") + x.toFixed(d).replace(".", ",");
   const nT = Object.keys(state[lg].odds?.teams || {}).length;
-  app.innerHTML = `<h1>Estatísticas</h1><p class="lede">Power ranking calculado pelo site com os números da temporada. Não é opinião: cada time recebe uma nota que soma ${POWER_W.map(([, l, w]) => `${l.toLowerCase()} (${Math.round(w * 100)}%)`).join(", ")}.</p>
+  app.innerHTML = `<h1>Estatísticas</h1>
     <div class="stats-top">
       <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
@@ -2329,8 +2315,7 @@ function renderPower(lg) {
           <td>${f1(r.v.diff)} <span class="rk">${r.rk.diff}º</span></td><td>${f1(r.v.ypp, 2)} <span class="rk">${r.rk.ypp}º</span></td><td>${f1(r.v.to, 2)} <span class="rk">${r.rk.to}º</span></td>
           <td>${sosTxt(past)}</td><td>${sosTxt(left)}</td><td>${r.o.fpiRank != null ? `${r.o.fpiRank}º${diffRank ? ` <span class="rk">${diffRank > 0 ? "▼" : "▲"}${Math.abs(diffRank)}</span>` : ""}` : "—"}</td></tr>`;
       }).join("")}</tbody></table></div>
-      ${!all ? `<button class="btn small" id="pw-all">Mostrar os ${rows.length} times</button>` : ""}
-      <p class="legend">Nota = soma ponderada de quantos desvios-padrão o time está acima ou abaixo da média da liga em cada item. "Adversários já enfrentados" e "Tabela que falta" mostram a posição na força de calendário da ESPN (1º = a mais difícil). A última coluna compara com o ranking do ESPN FPI (▲ = o FPI coloca o time mais alto do que a nossa nota, ▼ = mais baixo).</p>`
+      ${!all ? `<button class="btn small" id="pw-all">Mostrar os ${rows.length} times</button>` : ""}`
     : '<p class="muted">As estatísticas dos times ainda não foram baixadas.</p>'}`;
   document.getElementById("pw-all")?.addEventListener("click", () => { state.pwAll = true; renderPower(lg); });
 }
@@ -2369,7 +2354,6 @@ function nflPictureHTML() {
   const tm = teamMap("nfl");
   const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="grid three">${games.map(({ g }) => `<a class="card pic-game" href="${gameHref("nfl", g.id)}">${g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1)).map((t) => `<div>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.short || t.abbr)}</b> <span class="muted small">${esc(tm[t.id]?.record || "")} · playoffs ${pctTxt(pct(t.id, "playoffs"))}</span></div>`).join("")}<div class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</div></a>`).join("")}</div>` : "";
   return `<details class="sec" open><summary><h2>Playoff picture</h2></summary>
-    <p class="muted small">Quem está dentro hoje, quem ainda briga e o que já foi garantido. Chances pela simulação do ESPN FPI; "Tabela que falta" é a posição na dificuldade dos jogos restantes (1º = a mais difícil).</p>
     ${gamesHTML}${d.conferences.map(conf).join("")}</details>`;
 }
 
@@ -2408,8 +2392,7 @@ async function renderCompare(lg, mode, a, b) {
     app.innerHTML = `<h1>Comparar</h1>${seg}
       <div class="cmp-pick"><input list="cmp-pl" id="cmp-a" placeholder="Jogador 1" value="${P[0] ? esc(label(P[0])) : ""}"><span>x</span><input list="cmp-pl" id="cmp-b" placeholder="Jogador 2" value="${P[1] ? esc(label(P[1])) : ""}"><datalist id="cmp-pl">${opts}</datalist></div>
       <div class="cmp-heads">${head(P[0])}${head(P[1])}</div>
-      ${table}
-      <p class="legend">Temporada atual. O número pequeno é a posição do jogador na liga naquela estatística. Em destaque, quem leva vantagem.</p>`;
+      ${table}`;
     const find = (v) => ps.find((p) => label(p) === v) || ps.find((p) => fold(p.n) === fold(v));
     ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => {
       const p = find(e.target.value);
@@ -2451,8 +2434,7 @@ async function renderCompare(lg, mode, a, b) {
   app.innerHTML = `<h1>Comparar</h1>${seg}
     <div class="cmp-pick">${sel("cmp-a", T[0])}<span>x</span>${sel("cmp-b", T[1])}</div>
     <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(lg === "nfl" ? t.division || "" : t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
-    ${body}
-    <p class="legend">Temporada atual. O número pequeno é a posição na liga; em destaque, quem leva vantagem.</p>`;
+    ${body}`;
   ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => go(i === 0 ? e.target.value : T[0]?.id, i === 1 ? e.target.value : T[1]?.id)));
 }
 
@@ -2540,8 +2522,8 @@ async function renderSeasons(lg, year) {
     }).join("")}</div>`).join("")}</div></details>`;
   }
   const leadHTML = `<h2>Líderes da temporada regular</h2><div class="grid three">${leaders.filter((l) => l.rows.length).map((l) => `<div class="card"><h3>${esc(l.label)}</h3><ol class="lead-list">${l.rows.map((r) => `<li><a href="${playerHref(lg, r.id)}">${esc(r.n)}</a> <span class="muted small">${esc(r.team || "")}</span>${r.v ? ` <b>${esc(r.v)}</b>` : ""}</li>`).join("")}</ol></div>`).join("")}</div>
-    ${lg === "cfb" ? '<p class="muted small">No college a ESPN não informa os números de ataque de temporadas antigas: a lista mostra a ordem dos líderes, sem os valores.</p>' : ""}`;
-  app.innerHTML = `${head}${champ}${postHTML}${leadHTML}${standHTML}<p class="legend">Fonte: ESPN. Clique num jogo para ver drives e box score.</p>`;
+    ${lg === "cfb" ? '<p class="muted small">Sem os números: a ESPN não informa os de temporadas antigas.</p>' : ""}`;
+  app.innerHTML = `${head}${champ}${postHTML}${leadHTML}${standHTML}`;
   bindSel();
 }
 function romanSB(n) {
@@ -2590,7 +2572,7 @@ async function renderRecords(lg) {
   const seg = `<div class="stats-top"><div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/j">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a class="on" href="#/recordes/${lg}">Recordes</a></div>
     <div class="seg"><a href="#/recordes/nfl" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/recordes/cfb" class="${lg === "cfb" ? "on" : ""}">College</a></div></div>`;
   if (lg === "cfb") {
-    app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Os recordes do college ainda não estão aqui: a ESPN não manda os números de ataque das temporadas antigas e cada divisão tem o seu livro de recordes. Por enquanto esta página cobre a NFL.</p>`;
+    app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Por enquanto, só a NFL.</p>`;
     return;
   }
   app.innerHTML = `<h1>Recordes e marcas</h1>${seg}<p class="muted">Carregando…</p>`;
@@ -2614,11 +2596,10 @@ async function renderRecords(lg) {
     </tbody></table></div>`;
   const simple = (rows) => `<div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Marca</th><th>Recorde</th><th class="l">Quem</th><th>Quando</th></tr></thead><tbody>${rows.map(([l, v, w, q]) => `<tr><td class="l"><b>${esc(l)}</b></td><td>${esc(v)}</td><td class="l">${esc(w)}</td><td>${esc(q)}</td></tr>`).join("")}</tbody></table></div>`;
   app.innerHTML = `<h1>Recordes e marcas</h1>${seg}
-    <p class="lede">Recordes da temporada regular da NFL e quem está mais perto deles em ${esc(state.nfl.season)}.</p>
-    <details class="sec" open><summary><h2>Em ritmo de recorde?</h2></summary><p class="muted small">Ritmo = o que o líder tem hoje dividido pelos jogos que o time já fez, vezes 17. Os recordes antigos foram feitos em temporadas mais curtas (14 a 16 jogos).</p>${paceHTML}</details>
+    <details class="sec" open><summary><h2>Em ritmo de recorde?</h2></summary>${paceHTML}</details>
     <details class="sec" open><summary><h2>Recordes de uma temporada</h2></summary>${simple([...NFL_SEASON_REC.map((r) => [r.label, fmtN(r.v, r.k), r.who, r.when]), ...NFL_OTHER_REC])}</details>
     <details class="sec" open><summary><h2>Recordes de carreira</h2></summary>${simple(NFL_CAREER_REC)}</details>
-    <p class="legend">Fonte dos recordes: Wikipedia (listas de recordes individuais e de quarterbacks da NFL), conferidas em 21/12/2026. Recordes de cada franquia ficam para uma próxima etapa.</p>`;
+    <p class="legend">Recordes: Wikipedia, 21/12/2026.</p>`;
 }
 
 // ------------------------------------------------------------------ Report da rodada
@@ -2657,13 +2638,12 @@ async function renderReport(lg) {
     return xs.length ? `<details class="sec sub" ${k === "highlight" ? "open" : ""}><summary><h3>${label} <span class="muted small">· ${xs.length}</span></h3></summary><ul class="news">${xs.map(newsLink).join("")}</ul></details>` : "";
   }).join("");
   app.innerHTML = `<h1>Report da rodada</h1>${seg}
-    <p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}. Os destaques são escolhidos pelos números: grandes atuações, zebras, viradas, goleadas, sequências de vitórias e vagas garantidas.</p>
+    <p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}</p>
     <h2>Os ${(rep.items || []).length} destaques</h2>
     <div class="rep-grid">${(rep.items || []).map((it) => reportItemHTML(lg, it)).join("") || '<p class="muted">Nada fora da curva nesta rodada.</p>'}</div>
     <details class="sec" open><summary><h2>Resumos dos jogos <span class="muted small">· ${(rep.recaps || []).length}</span></h2></summary>
       <ul class="news">${(rep.recaps || []).map((r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`).join("") || '<li class="muted">Sem resumos.</li>'}</ul></details>
-    <details class="sec" open><summary><h2>Notícias <span class="muted small">· ${news.length}</span></h2></summary>${newsHTML || '<p class="muted">Sem notícias.</p>'}</details>
-    <p class="legend">Fonte: ESPN. Os links abrem a matéria completa no site da ESPN. Quer uma análise escrita da rodada? É só pedir no chat do projeto.</p>`;
+    <details class="sec" open><summary><h2>Notícias <span class="muted small">· ${news.length}</span></h2></summary>${newsHTML || '<p class="muted">Sem notícias.</p>'}</details>`;
 }
 
 // ------------------------------------------------------------------ Chances de playoff (ESPN FPI)
@@ -2691,7 +2671,7 @@ function nflOddsHTML() {
       </tbody></table></div>`;
   };
   return `<details class="sec" open><summary><h2>Chances de playoff</h2></summary>
-    <p class="muted small">Simulação do ESPN FPI (milhares de temporadas simuladas a partir da força de cada time e do calendário que falta). Atualizado em ${esc(oddsUpdated("nfl"))}. ✓ = já garantido.</p>
+    <p class="muted small">ESPN FPI · atualizado em ${esc(oddsUpdated("nfl"))}</p>
     ${state.nfl.conferences.map(tbl).join("")}</details>`;
 }
 function cfbOddsHTML(seeds, games) {
@@ -2710,7 +2690,7 @@ function cfbOddsHTML(seeds, games) {
     return `<tr class="${out(t.id) ? "out" : ""}"><td>${seed}</td><td class="l">${teamLink("cfb", t)}</td><td>${x.fpi != null ? x.fpi.toFixed(1).replace(".", ",") : ""}</td><td class="nowrap">${nextTxt}</td>${pctCell(out(t.id) ? 0 : x.final)}${pctCell(out(t.id) ? 0 : x.title)}</tr>`;
   });
   return `<details class="sec" open><summary><h2>Chances no playoff</h2></summary>
-    <p class="muted small">FPI = quantos pontos o time é melhor que um time médio em campo neutro. "Próximo jogo" usa a diferença de FPI; "Chegar à final" e "Título" vêm da simulação do ESPN FPI. Atualizado em ${esc(oddsUpdated("cfb"))}.</p>
+    <p class="muted small">ESPN FPI · atualizado em ${esc(oddsUpdated("cfb"))}</p>
     <div class="scroll"><table class="odds-tbl"><thead><tr><th>Seed</th><th class="l">Time</th><th>FPI</th><th>Próximo jogo</th><th>Chegar à final</th><th>Título</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></details>`;
 }
 function teamOddsLine(lg, id) {
@@ -2819,7 +2799,6 @@ async function renderMap(lg) {
     <h2>Mapa das ${lg === "nfl" ? "divisões da NFL" : "conferências do college"}</h2>
     <div class="seg"><a class="${lg === "nfl" ? "on" : ""}" href="#/mapa/nfl">NFL</a><a class="${lg === "cfb" ? "on" : ""}" href="#/mapa/cfb">College</a></div>
     <label class="map-toggle"><input type="checkbox" id="map-areas-on" ${mapAreasOn(lg) ? "checked" : ""}> Pintar a área de todas as ${lg === "nfl" ? "divisões" : "conferências"}</label>
-    <p class="lede">Passe o mouse (ou toque) numa ${lg === "nfl" ? "divisão" : "conferência"} para destacar os times dela. Passe o mouse num escudo para ver o nome; clique para abrir o time.${lg === "nfl" ? " As divisões da NFL não seguem bem a geografia: Dallas fica no Leste, Indianápolis no Sul." : ""}</p>
     <div class="map-wrap">
       <div class="map-box" id="map-box">
         <svg viewBox="0 0 ${m.w} ${m.h}" class="usmap ${lg} ${mapAreasOn(lg) ? "" : "no-areas"}" id="usmap" role="img" aria-label="Mapa dos Estados Unidos com os times">
