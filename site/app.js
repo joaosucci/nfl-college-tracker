@@ -5,11 +5,17 @@
 
 const state = {
   nfl: null, cfb: null, players: {}, rosters: {},
-  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || '{"nfl":true,"cfb":true}'),
+  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
   liveAt: null,
 };
 const app = document.getElementById("app");
-const LG_NAME = { nfl: "NFL", cfb: "College" };
+// Ligas do site. Para uma liga nova aparecer nas bolinhas de Jogos e do Report, basta incluir aqui.
+// games = jogos da liga que entram na aba Jogos
+const LEAGUES = {
+  nfl: { name: "NFL", logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png", games: () => state.nfl.games || [] },
+  cfb: { name: "College", logo: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png", games: () => recentCfb() },
+};
+const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const HEADSHOT = { nfl: "nfl", cfb: "college-football" };
 
 // ------------------------------------------------------------------ utilidades
@@ -24,6 +30,26 @@ const fmtDate = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, w
 const num = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR"));
 const playerHref = (lg, id) => `#/jogador/${lg}/${encodeURIComponent(id)}`;
 const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${HEADSHOT[lg]}/players/full/${id}.png`;
+
+// Filtro de ligas: bolinha com o logo, colorida = ligada, cinza = desligada. Liga que nunca foi mexida começa ligada.
+const lgOn = (filter, lg) => filter[lg] !== false;
+const lgFilterHTML = (filter) => `<div class="lg-filter" role="group" aria-label="Ligas">${Object.entries(LEAGUES)
+  .map(([lg, l]) => `<button type="button" data-lg="${lg}" aria-pressed="${lgOn(filter, lg)}"><span class="lg-ball"><img src="${esc(l.logo)}" alt=""></span><span>${esc(l.name)}</span></button>`)
+  .join("")}</div>`;
+// key = nome do filtro em state e no localStorage
+function bindLgFilter(key, onChange) {
+  app.querySelectorAll(".lg-filter button").forEach((b) => {
+    if (b.dataset.bound) return;
+    b.dataset.bound = "1";
+    b.addEventListener("click", () => {
+      const on = !lgOn(state[key], b.dataset.lg);
+      state[key][b.dataset.lg] = on;
+      localStorage.setItem(key, JSON.stringify(state[key]));
+      b.setAttribute("aria-pressed", on);
+      onChange();
+    });
+  });
+}
 
 async function load(name) {
   const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
@@ -538,10 +564,7 @@ function paint(html) {
 
 function renderGames() {
   const f = state.gamesFilter;
-  const all = [
-    ...(f.nfl ? (state.nfl.games || []).map((g) => ({ lg: "nfl", g })) : []),
-    ...(f.cfb ? recentCfb().map((g) => ({ lg: "cfb", g })) : []),
-  ];
+  const all = Object.keys(LEAGUES).filter((lg) => lgOn(f, lg)).flatMap((lg) => LEAGUES[lg].games().map((g) => ({ lg, g })));
   const isLive = (x) => x.g.state === "in" && !isStaleLive(x.g);
   const liveCount = all.filter(isLive).length;
   const order = { in: 0, pre: 1, post: 2 };
@@ -566,17 +589,10 @@ function renderGames() {
     .join("");
   paint(`<h1>Jogos</h1>
     <p class="lede">${liveCount ? `<span class="live">${liveCount} ao vivo</span> · ` : ""}Horários de Brasília</p>
-    <div class="filters">
-      <label><input type="checkbox" data-f="nfl" ${f.nfl ? "checked" : ""}> NFL</label>
-      <label><input type="checkbox" data-f="cfb" ${f.cfb ? "checked" : ""}> College</label>
-    </div>
+    ${lgFilterHTML(f)}
     ${body || '<p class="muted">Nenhum jogo com esse filtro.</p>'}`);
   const once = (el) => (el.dataset.bound ? false : (el.dataset.bound = "1"));
-  app.querySelectorAll(".filters input").forEach((c) => once(c) && c.addEventListener("change", () => {
-    state.gamesFilter[c.dataset.f] = c.checked;
-    localStorage.setItem("gamesFilter", JSON.stringify(state.gamesFilter));
-    renderGames();
-  }));
+  bindLgFilter("gamesFilter", renderGames);
   app.querySelectorAll("details.day-block").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     if (d.open) closedDays.delete(d.dataset.day); else closedDays.add(d.dataset.day);
   }));
@@ -2674,29 +2690,39 @@ function reportItemHTML(lg, it) {
     <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
 }
 const newsLink = (n) => `<li><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a>${n.desc ? `<div class="muted small">${esc(n.desc)}</div>` : ""}</li>`;
-async function renderReport(lg) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
-  app.innerHTML = `<h1>Report da rodada</h1><p class="muted">Carregando…</p>`;
-  const rep = (await loadReport())[lg];
-  if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
-  const seg = `<div class="seg"><a href="#/report/nfl" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/report/cfb" class="${lg === "cfb" ? "on" : ""}">College</a></div>`;
-  if (!rep) {
-    app.innerHTML = `<h1>Report da rodada</h1>${seg}<p class="muted">Ainda não há report para esta liga.</p>`;
-    return;
-  }
+function reportHTML(lg, rep) {
+  if (!rep) return '<p class="muted">Ainda não há report para esta liga.</p>';
   const when = rep.generated ? new Date(rep.generated).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const news = rep.news || [];
   const newsHTML = NEWS_KIND.map(([k, label]) => {
     const xs = news.filter((n) => (n.kind || "other") === k);
     return xs.length ? `<details class="sec sub" ${k === "highlight" ? "open" : ""}><summary><h3>${label} <span class="muted small">· ${xs.length}</span></h3></summary><ul class="news">${xs.map(newsLink).join("")}</ul></details>` : "";
   }).join("");
-  app.innerHTML = `<h1>Report da rodada</h1>${seg}
-    <p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}</p>
+  return `<p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}</p>
     <h2>Os ${(rep.items || []).length} destaques</h2>
     <div class="rep-grid">${(rep.items || []).map((it) => reportItemHTML(lg, it)).join("") || '<p class="muted">Nada fora da curva nesta rodada.</p>'}</div>
     <details class="sec" open><summary><h2>Resumos dos jogos <span class="muted small">· ${(rep.recaps || []).length}</span></h2></summary>
       <ul class="news">${(rep.recaps || []).map((r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`).join("") || '<li class="muted">Sem resumos.</li>'}</ul></details>
     <details class="sec" open><summary><h2>Notícias <span class="muted small">· ${news.length}</span></h2></summary>${newsHTML || '<p class="muted">Sem notícias.</p>'}</details>`;
+}
+async function renderReport(lg) {
+  const f = state.reportFilter;
+  if (LEAGUES[lg]) f[lg] = true; // link direto para uma liga: garante que ela aparece
+  app.innerHTML = `<h1>Report da rodada</h1><p class="muted">Carregando…</p>`;
+  const rep = await loadReport();
+  if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
+  app.innerHTML = `<h1>Report da rodada</h1>${lgFilterHTML(f)}
+    ${Object.keys(LEAGUES).map((id) => `<section class="rep-lg" data-lg="${id}"><h2 class="rep-lg-name">${esc(LG_NAME[id])}</h2>${reportHTML(id, rep[id])}</section>`).join("")}
+    <p class="muted" id="rep-none">Nenhuma liga ligada.</p>`;
+  // ligar e desligar só mostra e esconde, para não fechar o que estava aberto; o nome da liga aparece quando há mais de uma
+  const show = () => {
+    const on = Object.keys(LEAGUES).filter((id) => lgOn(f, id));
+    app.querySelectorAll(".rep-lg").forEach((s) => { s.hidden = !on.includes(s.dataset.lg); });
+    app.querySelectorAll(".rep-lg-name").forEach((h) => { h.hidden = on.length < 2; });
+    document.getElementById("rep-none").hidden = on.length > 0;
+  };
+  bindLgFilter("reportFilter", show);
+  show();
 }
 
 // ------------------------------------------------------------------ Chances de playoff (ESPN FPI)
