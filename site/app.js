@@ -637,6 +637,34 @@ function gameCard(lg, g) {
   return `<div class="match${isFav ? " fav" : ""}${g.state === "in" ? " is-live" : ""}${canOpen ? " clickable" : ""}" ${canOpen ? `data-href="${gameHref(lg, g.id)}" title="${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Ver estatísticas do jogo" : "Ver a prévia"}"` : ""}><div class="note">${tag}${note}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
     <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Estatísticas do jogo" : "Prévia"} ›</a>` : ""}</div></div>`;
 }
+// nome curto do bowl ou da fase dos playoffs, para o rodapé do card pequeno.
+// Devolve [essencial, complemento]: o complemento some inteiro quando não cabe na linha.
+const BOWL_SHORT = /\b(68 Ventures|Alamo|Arizona|Armed Forces|Bahamas|Birmingham|Boca Raton|Cactus|Citrus|Cotton|Cure|Fenway|Fiesta|Frisco|GameAbove|Gasparilla|Gator|Hawai.?i|Holiday|Idaho Potato|Independence|LA|Las Vegas|Liberty|Mayo|Military|Music City|Myrtle Beach|New Mexico|New Orleans|Orange|Peach|Pinstripe|Poinsettia|Pop-Tarts|Puerto Rico|Rate|ReliaQuest|Rose|San Juan|Sugar|Sun|Texas|Xbox)(?: Sports)? Bowl\b/i;
+function roundLabel(lg, g) {
+  const n = (g.note || "").replace(/ Pres(ented|\.) by .*/i, "").trim();
+  if (!n || /^FCS/.test(n)) return null;
+  if (lg === "nfl") {
+    if (/Super Bowl/i.test(n)) return ["Super Bowl", n.replace(/.*Super Bowl/i, "").trim()];
+    const conf = /\b(AFC|NFC)\b/.exec(n)?.[1] || "";
+    if (/Wild Card/i.test(n)) return ["Wild Card", conf];
+    if (/Divisional/i.test(n)) return ["Divisional", conf];
+    return /Championship/i.test(n) && conf ? [`Final ${conf}`, ""] : null;
+  }
+  const bowl = BOWL_SHORT.exec(n)?.[1];
+  if (/College Football Playoff|^CFP/i.test(n)) {
+    if (/First Round/i.test(n)) return ["1ª rodada", "CFP"];
+    if (/Quarterfinal/i.test(n)) return ["Quartas", bowl ? `· ${bowl}` : "CFP"];
+    if (/Semifinal/i.test(n)) return ["Semifinal", bowl ? `· ${bowl}` : "CFP"];
+    return /Championship/i.test(n) ? ["Final", "nacional"] : null;
+  }
+  if (/First Responder/i.test(n)) return ["Responder", "Bowl"];
+  if (bowl) return [bowl, "Bowl"];
+  if (/Salute to Veterans/i.test(n)) return ["Salute", "to Veterans"];
+  if (/Frisco Football Classic/i.test(n)) return ["Frisco", "Classic"];
+  if (/ Bowl\b/i.test(n)) return [n.replace(/ Bowl\b.*/i, ""), "Bowl"];
+  const conf = /(Big 12|Big Ten|Conference USA|Mountain West|Sun Belt|\S+) Championship/i.exec(n)?.[1];
+  return conf ? [`Final ${conf.replace("Conference USA", "C-USA").replace("Mountain West", "MWC").replace("American", "AAC")}`, ""] : null;
+}
 // dias que já passaram: card pequeno, só com os times, o placar e a liga; o card todo abre a página do jogo
 function miniCard(lg, g) {
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
@@ -644,7 +672,9 @@ function miniCard(lg, g) {
   const isFav = g.teams.some((t) => favs.has(lg, t.id));
   const row = (t) => `<span class="mini-row ${t.winner ? "win" : g.teams.some((x) => x.winner) ? "lose" : ""}">${img(t.logo)}<span class="mini-name">${esc(shortName(lg, t))}</span><span class="score">${g.state === "pre" ? "" : esc(t.score)}</span></span>`;
   const status = isStaleLive(g) ? "atualizando…" : g.status;
-  return `<a class="mini${isFav ? " fav" : ""}" href="${gameHref(lg, g.id)}" title="${esc(g.note || "Ver estatísticas do jogo")}">${row(away)}${row(home)}<span class="mini-foot"><span class="lg-tag ${lg}">${LG_NAME[lg]}</span><span>${esc(status)}</span></span></a>`;
+  const rd = roundLabel(lg, g);
+  const round = rd ? `<span class="mini-round"><span>${esc(rd[0])}</span>${rd[1] ? ` <span>${esc(rd[1])}</span>` : ""}</span>` : "";
+  return `<a class="mini${isFav ? " fav" : ""}" href="${gameHref(lg, g.id)}" title="${esc(g.note || "Ver estatísticas do jogo")}">${row(away)}${row(home)}<span class="mini-foot"><span class="lg-tag ${lg}">${LG_NAME[lg]}</span>${round}<span class="mini-status">${esc(rd ? String(status || "").replace(/^Final\//, "F/") : status)}</span></span></a>`;
 }
 const shortName = (lg, t) => teamMap(lg)[t.id]?.short || t.name || t.abbr || "A definir";
 // os dados salvos podem ter parado no meio de um jogo que já acabou; vale até a ESPN responder
