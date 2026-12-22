@@ -5,7 +5,7 @@
 
 const state = {
   nfl: null, cfb: null, players: {}, basePlayers: {}, rosters: {},
-  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
+  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || "{}"),
   liveAt: null,
 };
 const app = document.getElementById("app");
@@ -2894,29 +2894,66 @@ async function loadReport() {
   return state.report;
 }
 const NEWS_KIND = [["highlight", "Destaques"], ["injury", "Lesões"], ["other", "Outras notícias"]];
-function reportItemHTML(lg, it) {
+function reportItemHTML(lg, it, mark = false) {
   const t = teamMap(lg)[it.team || it.id];
   const href = it.kind === "player" ? playerHref(lg, it.id) : `#/time/${lg}/${esc(it.id)}`;
   const pic = it.kind === "player" ? `<img class="rep-pic" src="${headshot(lg, it.id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : img(t?.logo, "", "rep-pic logo");
   const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação" }[it.cat] || "";
-  return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}</div>
+  return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}${mark ? lgMark(lg) : ""}</div>
     <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
 }
 const newsLink = (n) => `<li><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a>${n.desc ? `<div class="muted small">${esc(n.desc)}</div>` : ""}</li>`;
-function reportHTML(lg, rep) {
-  if (!rep) return '<p class="muted">Ainda não há report para esta liga.</p>';
-  const when = rep.generated ? new Date(rep.generated).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
-  const news = rep.news || [];
-  const newsHTML = NEWS_KIND.map(([k, label]) => {
-    const xs = news.filter((n) => (n.kind || "other") === k);
-    return xs.length ? `<details class="sec sub" ${k === "highlight" ? "open" : ""}><summary><h3>${label} <span class="muted small">· ${xs.length}</span></h3></summary><ul class="news">${xs.map(newsLink).join("")}</ul></details>` : "";
-  }).join("");
-  return `<p class="lede">${esc(rep.label)} · ${rep.games || 0} jogos · atualizado ${esc(when)}</p>
-    <h2>Os ${(rep.items || []).length} destaques</h2>
-    <div class="rep-grid">${(rep.items || []).map((it) => reportItemHTML(lg, it)).join("") || '<p class="muted">Nada fora da curva nesta rodada.</p>'}</div>
-    <details class="sec" open><summary><h2>Resumos dos jogos <span class="muted small">· ${(rep.recaps || []).length}</span></h2></summary>
-      <ul class="news">${(rep.recaps || []).map((r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`).join("") || '<li class="muted">Sem resumos.</li>'}</ul></details>
-    <details class="sec" open><summary><h2>Notícias <span class="muted small">· ${news.length}</span></h2></summary>${newsHTML || '<p class="muted">Sem notícias.</p>'}</details>`;
+const recapLink = (r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`;
+const lgMark = (lg) => `<img class="rep-lgmark" src="${esc(LEAGUES[lg].logo)}" alt="${esc(LG_NAME[lg])}">`;
+// "CIN 20 x 45 CAR" (visitante primeiro) em dois lados, com o time de cada um
+function recapSides(lg, r) {
+  const m = /^(\S+) (\d+) x (\d+) (\S+)$/.exec(r.game || "");
+  if (!m) return null;
+  const team = (abbr) => allTeams(lg).find((t) => t.abbr === abbr);
+  return [{ abbr: m[1], score: +m[2], t: team(m[1]) }, { abbr: m[4], score: +m[3], t: team(m[4]) }];
+}
+// Jogo que mais importa na rodada: vaga ou CFP em disputa, ranqueados, placar apertado e virada
+function recapWeight(lg, r) {
+  const s = recapSides(lg, r), h = r.headline || "";
+  const margin = s ? Math.abs(s[0].score - s[1].score) : 99;
+  return (margin <= 3 ? 3 : margin <= 8 ? 1 : 0) + (/\b(clinch\w*|eliminat\w*|title|CFP|Super Bowl|championship)\b/i.test(h) ? 3 : 0)
+    + (/\bNo\. \d/.test(h) ? 1 : 0) + (/\b(rall\w+|comebacks?|stun\w*|seconds left|late|overtime|2?OT)\b/i.test(h) ? 2 : 0);
+}
+function reportGameHTML(lg, r) {
+  const s = recapSides(lg, r);
+  const row = (x, y) => `<span class="rep-side${x.score < y.score ? " lost" : ""}">${img(x.t?.logo)}<span>${esc(x.abbr)}</span><b>${x.score}</b></span>`;
+  return `<div class="rep-game"><a class="rep-sides" href="${gameHref(lg, r.event)}">${s ? row(s[0], s[1]) + row(s[1], s[0]) : esc(r.game)}</a>
+    <a class="rep-head" href="${safeUrl(r.url)}" target="_blank" rel="noopener">${lgMark(lg)}${esc(r.headline)}</a></div>`;
+}
+// O principal das ligas ligadas, alternado entre elas (1º de cada, 2º de cada...). Tudo aparece também nos dropdowns.
+function reportTopHTML(on, rep) {
+  const lgs = on.filter((lg) => rep[lg]);
+  const mix = (n, list) => Array.from({ length: n }, (_, i) => lgs.map((lg) => [lg, list(rep[lg], lg)[i]])).flat().filter(([, x]) => x);
+  const nItems = lgs.length === 1 ? 4 : lgs.length === 2 ? 2 : 1;
+  const items = mix(nItems, (r) => (r.items || []).filter((it, i, xs) => xs.findIndex((x) => x.event === it.event) === i)); // um por jogo
+  const games = mix(lgs.length === 1 ? 2 : 1, (r, lg) => [...(r.recaps || [])].sort((a, b) => recapWeight(lg, b) - recapWeight(lg, a)));
+  // a mais recente que não seja opinião, lista ("The 26 best...", "Top five...") nem o resumo de um jogo
+  const news = mix(lgs.length === 1 ? 2 : 1, (r) => (r.news || []).filter((n) => (n.kind || "other") !== "other" && !/^(the \d+|\d+|top) /i.test(n.headline) && !(r.recaps || []).some((x) => x.headline === n.headline))
+    .sort((a, b) => String(b.published).localeCompare(String(a.published))));
+  if (!items.length && !games.length && !news.length) return "";
+  return `<h2>Principais</h2>
+    <div class="rep-top">${items.map(([lg, it]) => reportItemHTML(lg, it, true)).join("")}</div>
+    <div class="rep-games">${games.map(([lg, r]) => reportGameHTML(lg, r)).join("")}</div>
+    <div class="rep-top">${news.map(([lg, n]) => `<a class="rep-newsrow" href="${safeUrl(n.url)}" target="_blank" rel="noopener">${lgMark(lg)}<span>${esc(n.headline)}</span></a>`).join("")}</div>`;
+}
+// Cada parte do report, com um dropdown por liga
+const REPORT_PARTS = [
+  ["Destaques", (r) => (r.items || []).length, (r, lg) => `<div class="rep-grid">${r.items.map((it) => reportItemHTML(lg, it)).join("")}</div>`],
+  ["Resumos dos jogos", (r) => (r.recaps || []).length, (r) => `<ul class="news">${r.recaps.map(recapLink).join("")}</ul>`],
+  ["Notícias", (r) => (r.news || []).length, (r) => NEWS_KIND.map(([k, label]) => {
+    const xs = r.news.filter((n) => (n.kind || "other") === k);
+    return xs.length ? `<h3>${label}</h3><ul class="news">${xs.map(newsLink).join("")}</ul>` : "";
+  }).join("")],
+];
+function reportPartHTML([title, count, body], rep) {
+  const drops = Object.keys(LEAGUES).filter((lg) => rep[lg] && count(rep[lg])).map((lg) => `<details class="rep-drop" data-lg="${lg}"><summary>${lgMark(lg)}<b>${esc(LG_NAME[lg])}</b>
+    <span class="muted small">${title === "Notícias" ? "" : `${esc(rep[lg].label)} · `}${count(rep[lg])}</span></summary><div class="rep-body">${body(rep[lg], lg)}</div></details>`).join("");
+  return drops ? `<section class="rep-part"><h2>${title}</h2>${drops}</section>` : "";
 }
 async function renderReport(lg) {
   const f = state.reportFilter;
@@ -2924,14 +2961,15 @@ async function renderReport(lg) {
   app.innerHTML = `<h1>Report da rodada</h1><p class="muted">Carregando…</p>`;
   const rep = await loadReport();
   if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
-  app.innerHTML = `<h1>Report da rodada</h1>${lgFilterHTML(f)}
-    ${Object.keys(LEAGUES).map((id) => `<section class="rep-lg" data-lg="${id}"><h2 class="rep-lg-name">${esc(LG_NAME[id])}</h2>${reportHTML(id, rep[id])}</section>`).join("")}
+  app.innerHTML = `<h1>Report da rodada</h1>${lgFilterHTML(f)}<div id="rep-top"></div>
+    ${REPORT_PARTS.map((p) => reportPartHTML(p, rep)).join("")}
     <p class="muted" id="rep-none">Nenhuma liga ligada.</p>`;
-  // ligar e desligar só mostra e esconde, para não fechar o que estava aberto; o nome da liga aparece quando há mais de uma
+  // ligar e desligar refaz só o topo; os dropdowns apenas somem e voltam, para não fechar o que estava aberto
   const show = () => {
     const on = Object.keys(LEAGUES).filter((id) => lgOn(f, id));
-    app.querySelectorAll(".rep-lg").forEach((s) => { s.hidden = !on.includes(s.dataset.lg); });
-    app.querySelectorAll(".rep-lg-name").forEach((h) => { h.hidden = on.length < 2; });
+    document.getElementById("rep-top").innerHTML = reportTopHTML(on, rep);
+    app.querySelectorAll(".rep-drop").forEach((d) => { d.hidden = !on.includes(d.dataset.lg); });
+    app.querySelectorAll(".rep-part").forEach((s) => { s.hidden = !s.querySelector(".rep-drop:not([hidden])"); });
     document.getElementById("rep-none").hidden = on.length > 0;
   };
   bindLgFilter("reportFilter", show);
