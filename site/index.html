@@ -25,6 +25,8 @@
   </script>
   <link rel="stylesheet" href="style.css?v=__V__">
   <script>window.BUILD = "__V__";</script>
+  <!-- só dentro do painel de simulação (painel.html): troca as respostas da ESPN pelas do jogo simulado -->
+  <script>try { if (parent !== window && parent.simHook) parent.simHook(window); } catch (e) { /* site aberto dentro de outra página */ }</script>
 </head>
 <body>
   <div class="status-strip" aria-hidden="true"></div>
