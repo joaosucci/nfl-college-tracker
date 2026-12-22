@@ -5,7 +5,7 @@
 
 const state = {
   nfl: null, cfb: null, players: {}, basePlayers: {}, rosters: {},
-  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsAll: false, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
+  nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || '{"cfb":false}'),
   liveAt: null,
 };
 const app = document.getElementById("app");
@@ -1756,7 +1756,7 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
 
 // ------------------------------------------------------------------ Estatísticas (líderes da liga)
 // m: estatística secundária. Com 3 ou mais secundárias o grupo ganha "Mostrar mais";
-// com menos, elas aparecem menores (top 5) logo abaixo das principais.
+// com menos, elas aparecem menores logo abaixo das principais.
 const BOARD_GROUPS = [
   { g: "Passe", items: [
     { k: "pyd", label: "Jardas passadas" },
@@ -1896,12 +1896,17 @@ document.addEventListener("click", (e) => {
 
 async function renderStats() {
   const lg = state.statsLg;
-  app.innerHTML = `${statsHead("Estatísticas", lg, "jogadores", (l) => `#/estatisticas/${l}`, `<span class="spacer"></span>
-      <button class="btn small" id="open-all">Abrir todas</button>
-      <button class="btn small" id="close-all">Recolher todas</button>
-      <button class="btn small" id="more">${state.statsAll ? "Top 10" : "Top 25"}</button>`)}
+  // sempre abre no top 3; a escolha só continua ao trocar entre NFL e College
+  if (!document.getElementById("boards")) state.statsTop = 3;
+  app.innerHTML = `${statsHead("Estatísticas", lg, "jogadores", (l) => `#/estatisticas/${l}`, `<div class="seg" id="stats-top-n">${[3, 5, 10, 25].map((n) => `<button type="button" data-n="${n}" class="${n === state.statsTop ? "on" : ""}">Top ${n}</button>`).join("")}</div>
+      <div class="stats-fold"><button class="btn small" id="open-all">Abrir todas</button><button class="btn small" id="close-all">Recolher todas</button></div>`)}
     <div class="stats-layout"><nav class="side-menu">${statsMenuHTML(lg)}</nav><div id="boards"><p class="muted">Carregando…</p></div></div>`;
-  document.getElementById("more").addEventListener("click", () => { state.statsAll = !state.statsAll; renderStats(); });
+  const topBtns = app.querySelectorAll("#stats-top-n button");
+  topBtns.forEach((b) => b.addEventListener("click", () => {
+    state.statsTop = +b.dataset.n;
+    topBtns.forEach((x) => x.classList.toggle("on", x === b));
+    if (state.players[lg]) drawBoards(lg);
+  }));
   const setAll = (open) => {
     app.querySelectorAll("details.board, details.bgroup").forEach((d) => (d.open = open));
     state.closedBoards = open ? [] : BOARD_GROUPS.flatMap((g) => g.items.map((b) => b.k));
@@ -1929,10 +1934,10 @@ function drawBoards(lg) {
   const box = document.getElementById("boards");
   const players = state.players[lg];
   const teams = teamMap(lg);
-  const n = state.statsAll ? 25 : 10;
+  const n = state.statsTop;
   const closed = new Set(state.closedBoards || []);
   const board = (b, small) => {
-    const list = players.filter(boardOk(b)).sort((x, y) => y[b.k] - x[b.k]).slice(0, small ? Math.min(5, n) : n);
+    const list = players.filter(boardOk(b)).sort((x, y) => y[b.k] - x[b.k]).slice(0, n);
     if (!list.length) return "";
     return `<details class="card board${small ? " small" : ""}" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
       .map((p, i) => {
