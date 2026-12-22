@@ -643,7 +643,8 @@ function renderCFB(sub) {
         ${rankList(rk)}
       </div>
       <div class="card">
-        <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option value="${esc(c.name)}" ${c.name === conf.name ? "selected" : ""}>${esc(confLabel(c))}</option>`).join("")}</select>
+        <select id="conf-sel" aria-label="Conferência">${d.conferences.map((c) => `<option value="${esc(c.name)}" ${c.name === conf.name ? "selected" : ""}>${esc(confLabel(c))}</option>`).join("")}</select> ${followHTML(confKey(conf))}
+        ${panelHTML(confKey(conf))}
         <div style="margin-top:10px">${standingsTable("cfb", confTeams, { conf: true })}</div>
       </div>
     </div>`;
@@ -868,8 +869,8 @@ function bowlList() {
       const side = (t) => (t.id && t.id !== "undefined" ? `<a class="team" href="#/time/cfb/${esc(t.id)}">${img(t.logo)}<span>${esc(t.abbr || t.name)}</span></a>` : '<span class="muted">A definir</span>');
       const res = g.completed ? `${esc(away.score)}–${esc(home.score)} <span class="muted small">${esc(g.status)}</span>` : g.state === "in" ? `<span class="live">${esc(away.score)}–${esc(home.score)}</span>` : '<span class="muted">—</span>';
       return `<tr><td class="l">${esc(new Date(g.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }))}</td>
-        <td class="l"><a href="#/bowl/${esc(g.id)}"><b>${esc((g.note || "Jogo").replace(/ Presented by .*/, ""))}</b></a></td>
-        <td class="l">${side(away)} <span class="muted">x</span> ${side(home)}</td><td class="l">${res}</td><td class="l hide-sm">${esc(g.broadcast || "")}</td></tr>`;
+        <td class="l">${g.completed ? "" : bellHTML(`cfb:g${g.id}`)}<a href="#/bowl/${esc(g.id)}"><b>${esc(bowlName(g))}</b></a></td>
+        <td class="l">${side(away)} <span class="muted">x</span> ${side(home)}</td><td class="l">${res}</td><td class="l hide-sm">${esc(g.broadcast || "")}</td></tr>${g.completed ? "" : `<tr class="np"><td colspan="5">${panelHTML(`cfb:g${g.id}`)}</td></tr>`}`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -2341,7 +2342,7 @@ function gameText(g, id) {
 }
 
 async function renderFavorites() {
-  const leagues = favLeagues.list().filter((lg) => LEAGUES[lg]).map((lg) => `<div class="fav-lg"><a href="#/${lg}">${img(LEAGUES[lg].logo)}<b>${esc(LG_NAME[lg])}</b></a>${followHTML(lg)}</div>${panelHTML(lg)}`).join("");
+  const leagues = favLeagues.list().map((k) => [k, followInfo(k)]).filter(([, i]) => i).map(([k, i]) => `<div class="fav-lg"><a href="${i.href}">${img(i.logo)}<b>${esc(i.name)}</b></a>${followHTML(k)}</div>${panelHTML(k)}`).join("");
   const list = favs.list().map((k) => k.split(":"));
   if (!list.length || state.editFavs) {
     app.innerHTML = `<h1>Meus times</h1>${leagues}
