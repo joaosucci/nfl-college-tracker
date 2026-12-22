@@ -48,21 +48,31 @@ const SEARCH_TERMS = [
   "inside the 20|dentro das 20|dentro da jarda 20",
   "defesa|defesas|defense|defenses|defensive|defensiva|defensivo",
   "ataque|ataques|offense|offenses|offensive|ofensivo|ofensiva",
-  "special teams|times especiais|time de especialistas",
+  "special teams|st|times especiais|time de especialistas",
   // faltas
   "falta|faltas|penalty|penalties|foul|fouls|flag|bandeira|infracao|punicao",
   "holding|segurar|agarrar",
-  "false start|falsa partida|saida falsa|largada falsa",
+  "false start|fst|falsa partida|saida falsa|largada falsa",
   "interferencia|interference",
+  "interferencia de passe|pass interference|pi",
+  "unsportsmanlike conduct|usc|uns",
+  "kick catch interference|kci",
+  "ineligible man downfield|imd|idp",
+  "simulated pressure|sim pressure",
+  "field goal|fg|fga|fgm",
+  "outside linebacker|olb",
+  "middle linebacker|mlb|ilb",
+  "guard|og|lg|rg",
+  "safety|saf|fs|ss",
   "impedimento|offside|offsides",
   "zona neutra|neutral zone",
-  "atraso de jogo|delay of game",
-  "face mask|facemask|mascara|grade do capacete",
+  "atraso de jogo|delay of game|dog",
+  "face mask|fm|facemask|mascara|grade do capacete",
   "capacete|helmet",
-  "unnecessary roughness|violencia|roughness",
-  "roughing the passer|pancada no qb",
-  "roughing the kicker|falta no kicker|falta no punter",
-  "intentional grounding|jogar a bola fora",
+  "unnecessary roughness|ur|violencia|roughness",
+  "roughing the passer|rtp|pancada no qb",
+  "roughing the kicker|rtk|falta no kicker|falta no punter",
+  "intentional grounding|ig|jogar a bola fora",
   "taunting|provocacao|provocar",
   "encroachment|invasao",
   "chop block|bloqueio duplo",
@@ -78,24 +88,24 @@ const SEARCH_TERMS = [
   // jogo
   "objetivo|objective|goal of the game|como se joga|how to play",
   "downs|down|descida|descidas|tentativa|tentativas",
-  "first down|primeira descida|1st down",
+  "first down|fd|1d|primeira descida|1st down",
   "placar|score|scoreboard",
-  "kickoff|kick off|chute inicial|pontape inicial",
+  "kickoff|kick off|ko|chute inicial|pontape inicial",
   "punt|punts|chutar para longe",
-  "extra point|ponto extra|pat",
-  "two-point conversion|two point conversion|conversao de 2 pontos|conversao de dois pontos|2 point conversion",
-  "turnovers|turnover|perda de posse|perda da bola|roubo de bola",
-  "overtime|prorrogacao|ot|tempo extra",
-  "tempo de jogo|game clock|duracao|relogio|quartos|quarters|timeout|timeouts|pedido de tempo|intervalo|halftime",
+  "extra point|ponto extra|pat|xp|ep",
+  "two-point conversion|2pt|2pc|2xp|two point conversion|conversao de 2 pontos|conversao de dois pontos|2 point conversion",
+  "turnovers|turnover|to|tos|tod|perda de posse|perda da bola|roubo de bola",
+  "overtime|prorrogacao|ot|2ot|tempo extra",
+  "tempo de jogo|q1|q2|q3|q4|1q|2q|3q|4q|game clock|duracao|relogio|quartos|quarters|timeout|timeouts|pedido de tempo|intervalo|halftime",
   "clock management|gestao do relogio|relogio|controle do relogio",
   "relogio de jogada|play clock",
   "challenge|desafio|replay|revisao|review|video",
-  "linha de scrimmage|line of scrimmage",
-  "red zone|redzone|zona vermelha",
+  "linha de scrimmage|line of scrimmage|los",
+  "red zone|redzone|rz|zona vermelha",
   "field position|posicao de campo",
   "onside kick|chute curto",
-  "end zone|endzone|zona final",
-  "goal line|linha do gol|linha de gol",
+  "end zone|endzone|ez|zona final",
+  "goal line|gl|linha do gol|linha de gol",
   "playoffs|playoff|mata-mata|matamata|pos-temporada|postseason",
   // jogadas
   "formacao|formacoes|formation|formations",
@@ -106,7 +116,7 @@ const SEARCH_TERMS = [
   "blitz|pressao|pressure",
   "rota|rotas|route|routes",
   "conceito|conceitos|concept|concepts",
-  "play-action|play action|corrida falsa",
+  "play-action|play action|pa|corrida falsa",
   "rpo|run pass option|opcao de corrida ou passe",
   "spy|espiao",
   "disguise|disfarce|disfarcar",
@@ -126,17 +136,31 @@ const SEARCH_TERMS = [
   "linebacker|linebackers|lb|lbs",
   "cornerback|cornerbacks|cb|cbs|corner",
   "defensive back|defensive backs|db|dbs|secundaria|secondary",
-  "kicker|kickers|pk|chutador|chutadores",
-  "punter|punters",
+  "kicker|kickers|pk|k|chutador|chutadores",
+  "punter|punters|p",
   "returner|retornador|retornadores",
   "holder|segurador",
 ];
-// posição do jogador na ESPN → nome por extenso (o resto vem de SEARCH_TERMS)
+// posição do jogador na ESPN → nome por extenso e siglas (o resto vem de SEARCH_TERMS)
 const SEARCH_POS = {
-  QB: "quarterback", RB: "running back", FB: "fullback", WR: "wide receiver", TE: "tight end", OL: "offensive line",
-  OT: "offensive tackle offensive line", G: "guard offensive line", C: "center offensive line", DL: "defensive line",
-  DE: "defensive end defensive line", EDGE: "defensive end", DT: "defensive tackle defensive line", NT: "nose tackle defensive line",
-  LB: "linebacker", CB: "cornerback defensive back", S: "safety defensive back", DB: "defensive back", PK: "kicker", P: "punter", LS: "long snapper",
+  QB: "quarterback", RB: "running back tb", FB: "fullback", WR: "wide receiver", TE: "tight end", OL: "offensive line",
+  OT: "offensive tackle offensive line t lt rt", G: "guard offensive line og lg rg", C: "center offensive line oc", DL: "defensive line",
+  DE: "defensive end defensive line", EDGE: "defensive end defensive line", DT: "defensive tackle defensive line", NT: "nose tackle defensive line",
+  LB: "linebacker ilb olb mlb", CB: "cornerback defensive back", S: "safety defensive back fs ss saf", DB: "defensive back",
+  PK: "kicker k st special teams", P: "punter st special teams", LS: "long snapper st special teams",
+};
+// siglas de cada estatística (as chaves são as de BOARD_GROUPS)
+const SEARCH_STATS = {
+  pyd: "pyd pyds pyards py yds ypg", rtg: "rtg rat rate qbr qbrat prtg", ptd: "ptd ptds tdp", int: "int ints", cmp: "cmp comp cp pct",
+  ryd: "ryd ryds ry yds ypc", rtd: "rtd rtds tdr", car: "att car ra", recyd: "recyd recyds reyds yds ypr yac", rec: "rec recs tgt ppr", rectd: "rectd retd",
+  td: "td tds", pts: "pts pt ppg", ff: "ff", fum: "fum fmb", fl: "fl fuml", sacks: "sck scks sk sks qbh", tkl: "tkl tkls tck tot solo ast comb",
+  dint: "dint int ints", tfl: "tfl tfls tkfl", pd: "pd pds pbu pbus", dinttd: "p6 pick6 inttd", fgm: "fg fgs fgm fga xp pat", pavg: "pavg avg punt",
+  fglong: "fg fgl lng", fg50: "fg fg50", pin20: "in20 i20", kryd: "kr kryd kryds kor", pryd: "pr pryd pryds",
+};
+// siglas de times além da oficial da ESPN (que já vale)
+const SEARCH_ABBR = {
+  nfl: { ARI: "az arz", BAL: "blt", CLE: "clv", GB: "gnb", HOU: "hst htx", JAX: "jac", KC: "kan kcc", LAC: "la sdg sd", LAR: "la ram stl", LV: "lvr rai oak", NE: "nwe nep", NO: "nor nos", NYG: "ny", NYJ: "ny", SF: "sfo", TB: "tam tbb", TEN: "oti", WSH: "was wft", IND: "clt" },
+  cfb: { ALA: "bama ua ut", ARIZ: "uofa ua", ARK: "ua", AUB: "au", BAY: "bu", BOIS: "bsu", BUFF: "ub", CAL: "ucb", CIN: "uc", CLEM: "cu", COLO: "cu", CONN: "uconn", FLA: "uf", GT: "gatech gtu", HOU: "uh", ILL: "uiuc ui", IOWA: "ui", JXST: "jsu", KENN: "ksu", LOU: "ul uofl", LIB: "lu", MASS: "umass", MD: "umd", MEM: "uofm", MIA: "um", MICH: "um", MINN: "umn", MISS: "olemiss um", MIZ: "mizzou mu", MSST: "msu", "M-OH": "moh", NCSU: "ncst", NEB: "unl", NEV: "unr", ND: "ndu", OKST: "osu okstate", ORE: "uo", ORST: "osu", PITT: "upitt", RUTG: "ru", SC: "usc scar", STAN: "stanford su", SYR: "cuse su", "TA&M": "tamu atm am", TENN: "ut utk", TEX: "ut uta", TLSA: "tu", TXST: "tsu", UL: "ull", UGA: "ga", UK: "uky", USF: "sfla", UTAH: "uu", VAN: "vandy vu", VT: "vtech vatech", WAKE: "wfu wf", WASH: "uw udub", WIS: "uw wisc", WSU: "wazzu", WYO: "uw", AFA: "af usafa", ARMY: "usma", NAVY: "usna", CLT: "uncc", GAST: "gsu", GASO: "gsu", MRSH: "mu", FRES: "fsu", ARST: "asu", APP: "asu appst", SAC: "csus sacst", HAW: "uh", TOL: "ut", TULN: "tu", DEL: "ud", USA: "sala", SDSU: "sdst", MSU: "mich st", PSU: "pennst", OU: "okla", KU: "kan", KSU: "kst", ISU: "iast", IU: "ind", NU: "nw nwu", OSU: "ohst tosu", FSU: "flst", ASU: "azst", TTU: "tt", UVA: "va", WVU: "wva", UNC: "nc" },
 };
 // nomes de times, divisões e estádios
 const SEARCH_PLACES = [
@@ -148,7 +172,9 @@ const SEARCH_PLACES = [
   "tigers|tigres", "bulldogs|buldogues", "colts|potros", "jaguars|jaguares|jags", "texans|texanos", "titans|titas", "chiefs|chefes",
   "dolphins|golfinhos", "patriots|patriotas|pats", "commanders|comandantes", "49ers|niners", "vikings|vikingues|vikes", "seahawks|hawks",
 ];
-const compileTerms = (list) => list.map((l) => { const p = l.split("|").map((x) => searchToks(x).join(" ")); return { words: p.join(" "), has: p.map((x) => ` ${x} `) }; });
+// palavras de ligação não contam ("chances de playoff", "map of teams"), a não ser que só tenha elas
+const STOP = new Set("de da do das dos e o a os as em na nas nos para pra por com um uma of the in on for and to at".split(" "));
+const compileTerms = (list) => list.map((l) => { const p = l.split("|").map((x) => searchToks(x).join(" ")); return { words: p.map((x) => (x.includes(" ") ? x.split(" ").filter((w) => !STOP.has(w)).join(" ") : x)).join(" "), has: p.map((x) => ` ${x} `) }; });
 const TERMS = compileTerms(SEARCH_TERMS), PLACES = compileTerms(SEARCH_PLACES);
 function translate(groups, txt) {
   const t = ` ${searchToks(txt).join(" ")} `;
@@ -186,12 +212,20 @@ function typoCost(w, t) {
   return best;
 }
 // name: o que aparece na tela; alt: outros nomes, que contam um pouco menos (altCost)
-const entry = (x, name, alt = "", altCost = 0.6, base = 0) => ({ x, title: searchToks(x.t || x.label || x.n || x.name || name).join(" "), full: foldK(name), toks: nameToks(name), alt: nameToks(alt), altCost, base });
+const entry = (x, name, alt = "", altCost = 0.6, base = 0, tags = "") => ({ x, title: searchToks(x.t || x.label || x.n || x.name || name).join(" "), full: foldK(name), toks: nameToks(name), alt: nameToks(alt), altCost, base, tags: searchToks(tags) });
+// tags: siglas do próprio item, da mais oficial para a menos; digitar só a sigla põe o item no topo.
 // Quanto menor c, melhor. typo: algum pedaço só é parecido; altTypo: parecido só com um dos outros nomes.
 function matchCost(words, e) {
+  if (words.length === 1) {
+    const i = e.tags.indexOf(words[0]);
+    if (i >= 0) return { x: e.x, c: i ? -0.2 : -0.3, typo: false, altTypo: false };
+  }
   let c = e.base, typo = false, altTypo = false;
   for (const w of words) {
-    if (e.toks.some((t) => t === w || t === `${w}s`)) continue;
+    if (e.toks.some((t) => t === w || (w.length > 2 && t === `${w}s`))) continue;
+    if (words.length === 1 && w.length <= 4 && e.altCost <= 0.1 && e.toks.includes(w)) return { x: e.x, c: -0.15, typo, altTypo };
+    if (w.length <= 4 && e.alt.includes(w)) { if (words.length === 1 && e.altCost <= 0.1) return { x: e.x, c: -0.1, typo, altTypo }; c += Math.min(e.altCost, 0.08); continue; } // sigla certinha (QB, AFC, TD)
+    if (w.length === 1 && words.length === 1) return null;
     if (e.toks.some((t) => t.startsWith(w))) { c += 0.15; continue; }
     if (e.alt.some((t) => (w.length <= 2 ? t === w : t.startsWith(w)))) { c += e.altCost; continue; }
     if (e.full.includes(w)) { c += 0.7; typo = true; continue; } // no meio de uma palavra
@@ -218,33 +252,34 @@ function pick(entries, words, n) {
 // [título, endereço, outros nomes, ação antes de abrir, texto para achar na página]
 function searchPages() {
   const out = [];
-  const add = (t, h, alt, o = {}) => out.push(entry({ t, h, s: o.s || "", go: o.go, find: o.find }, t, alt, 0.3, o.base || 0));
-  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa universitario universitaria faculdade" };
+  const add = (t, h, alt, o = {}) => out.push(entry({ t, h, s: o.s || "", go: o.go, find: o.find }, t, alt, 0.3, o.base || 0, o.tags));
+  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa ncaaf ncaafb cf fbs universitario universitaria faculdade" };
   const both = (t, h, alt, o = {}) => ["nfl", "cfb"].forEach((lg) => add(t, h(lg), `${alt} ${LEAGUE_WORDS[lg]}`, { ...o, s: LG_NAME[lg], go: o.go && (() => o.go(lg)) }));
   const PO = "playoffs playoff picture chave chaveamento bracket mata-mata matamata pos-temporada postseason chances chance odds probabilidade probability seeds seed cabeca de chave classificados vaga garantidos clinched eliminados eliminated final semifinal quartas titulo title";
   const now = (lg) => String(state[lg].season || "");
 
-  add("Jogos", "#/jogos", "games game partidas partida placar placares scores score scoreboard ao vivo live hoje today amanha tomorrow semana week rodada calendario schedule agenda horarios resultados results inicio home");
+  add("Jogos", "#/jogos", "games game mnf snf tnf monday thursday sunday night football partidas partida placar placares scores score scoreboard ao vivo live hoje today amanha tomorrow semana week rodada calendario schedule agenda horarios resultados results inicio home", { tags: "mnf snf tnf" });
   add("Report da rodada", "#/report", "relatorio resumo summary recap noticias news destaques highlights semana week lesoes injuries");
   add("Meus times", "#/favoritos", "favoritos favorito favorites favourite my teams time do coracao seguir follow");
-  both("Técnicos", () => "#/tecnicos", "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff coordenador coordenadores coordinator coordinators", { go: (lg) => { state.coachLg = lg; } });
-  add("NFL", "#/nfl", `classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record vitorias derrotas wins losses profissional ${now("nfl")}`);
-  add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl wild card wildcard divisional repescagem afc nfc ${now("nfl")}`);
-  add("College", "#/cfb", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`);
-  add("Playoffs College", "#/cfb/playoffs", `${PO} ${LEAGUE_WORDS.cfb} cfp national championship campeonato nacional ${now("cfb")}`);
+  both("Técnicos", () => "#/tecnicos", "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { go: (lg) => { state.coachLg = lg; }, tags: "hc oc dc stc" });
+  add("NFL", "#/nfl", `classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
+  add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
+  add("College", "#/cfb", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`, { tags: "cfb ncaa ncaaf ncaafb fbs ap" });
+  add("Playoffs College", "#/cfb/playoffs", `${PO} ${LEAGUE_WORDS.cfb} cfp cfbp ncg cfpnc qf sf national championship campeonato nacional ${now("cfb")}`, { tags: "cfp ncg" });
   add("Bowls", "#/cfb/bowls", `bowl games jogos ${LEAGUE_WORDS.cfb}`);
   add("Como funciona o college", "#/cfb/como-funciona", `how it works explicacao entender guia guide ${LEAGUE_WORDS.cfb} fbs fcs division conferencias conferences`);
   both("Estatísticas dos jogadores", (lg) => `#/estatisticas/${lg}`, "stats statistics player players lideres leaders ranking rankings melhores best numeros");
-  both("Ranking de ataques e defesas", (lg) => `#/estatisticas/${lg}/times`, "estatisticas stats statistics dos times time team teams offense offenses offensive defense defenses defensive melhores best jardas yards pontos points");
-  both("Power ranking", (lg) => `#/estatisticas/${lg}/power`, "powerranking rankings forca dos times strength melhores times best teams fpi nota");
+  both("Ranking de ataques e defesas", (lg) => `#/estatisticas/${lg}/times`, "estatisticas stats statistics dos times time team teams offense offenses offensive defense defenses defensive melhores best jardas yards pontos points ppg ypg ypp pf pa off def ofs to tos");
+  both("Power ranking", (lg) => `#/estatisticas/${lg}/power`, "powerranking rankings forca dos times strength melhores times best teams fpi pwr pr sos nota", { tags: "fpi sos" });
   both("Comparar jogadores", (lg) => `#/comparar/${lg}/j`, "comparador comparacao compare comparison versus vs player players lado a lado side by side");
   both("Comparar times", (lg) => `#/comparar/${lg}/t`, "comparador comparacao compare comparison versus vs team teams lado a lado side by side");
-  const PAST = "outras outra temporada antigas antiga antigos anteriores anterior ultima passado anos ano historico historia past previous last other old season seasons year years history archive campeoes campeao champions champion vencedores winners super bowl superbowl playoffs playoff chave bracket classificacao standings";
+  const PAST = "outras outra temporada antigas antiga antigos anteriores anterior ultima passado anos ano historico historia past previous last other old season seasons year years history archive campeoes campeao champions champion vencedores winners super bowl superbowl sb bcs cfp playoffs playoff chave bracket classificacao standings";
   both("Temporadas passadas", (lg) => `#/temporadas/${lg}`, PAST);
   both("Recordes", (lg) => `#/recordes/${lg}`, "record records recorde historico historicos historia history all-time alltime de todos os tempos maiores marcas");
   both("Mapa dos times", (lg) => `#/mapa/${lg}`, "map maps estadios estadio stadiums stadium arenas localizacao location cidades cidade cities city onde fica where estados states team teams");
-  // a página de preferências pode ainda não estar publicada
+  // estas páginas só entram na busca quando existem no site
   if (typeof renderPrefs === "function") add("Preferências", "#/preferencias", "configuracoes configuracao ajustes opcoes settings preferences options tema theme claro escuro light dark mode pagina inicial home medidas unidades units altura peso height weight metros quilos pes libras");
+  if (typeof renderTransactions === "function") add("Transferências NFL", "#/transferencias", "transferencia transacoes transacao transactions transaction transfers trocas troca trades trade contratacoes contratacao contratados signings signing signed dispensas dispensa dispensados cortes cortados cuts released waivers waiver practice squad ps free agency agent agents fa mercado movimentacoes roster moves ir pup elenco profissional");
   const R = "regra regras rules rule football futebol americano entender aprender learn guia guide";
   add("Regras: como funciona o jogo", "#/regras/jogo", `${R} how it works how to play basico basics iniciante beginner explicacao`);
   add("Penalties (faltas)", "#/regras/faltas", `${R} falta penalty foul fouls flag flags bandeira punicao infracoes`);
@@ -257,8 +292,9 @@ function searchPages() {
     add(c.abbr, "#/nfl", `${c.name} conferencia conference classificacao standings`, { s: "Conferência", base: 0.1, find: c.abbr, go: () => { state.nflView = "conf"; } });
     for (const d of c.divisions) add(d.name, "#/nfl", `${translate(PLACES, d.name)} divisao division classificacao standings`, { s: "Divisão", base: 0.1, find: d.name, go: () => { state.nflView = "div"; } });
   }
+  const CONF = { big10: "b1g b10 bigten", big12: "b12 xii", american: "aac", mwest: "mwc mw", usa: "cusa", midam: "mac", belte: "sbc", beltw: "sbc", pac12: "pac p12" };
   for (const c of state.cfb.conferences) {
-    add(confLabel(c), "#/cfb", `${c.name} ${c.abbr || ""} ${translate(PLACES, c.name)} conferencia conference classificacao standings college`, { s: "Conferência", base: 0.1, go: () => { state.cfbConf = c.name; } });
+    add(confLabel(c), "#/cfb", `${c.name} ${c.abbr || ""} ${CONF[String(c.abbr || "").toLowerCase()] || ""} ${translate(PLACES, c.name)} conferencia conference classificacao standings college`, { s: "Conferência", base: 0.1, tags: `${confAbbr(c)} ${CONF[String(c.abbr || "").toLowerCase()] || ""}`, go: () => { state.cfbConf = c.name; } });
   }
   // cada temporada passada, pelo ano
   for (const lg of ["nfl", "cfb"]) {
@@ -275,8 +311,9 @@ function searchRules() {
   if (rulesEntries || typeof PENALTIES === "undefined") return rulesEntries || [];
   const list = [];
   // find: como o item está escrito na página, para rolar até ele
-  const add = (t, s, h, find = t, more = "") => list.push(entry({ t, s, h: `#/regras/${h}`, find }, `${t} ${s}`, `${more} ${translate(TERMS, `${t} ${s} ${more}`)}`, 0.1, 0.2));
-  [[POS_OFF, "ataque"], [POS_ST, "ataque"], [POS_DEF, "defesa"]].forEach(([ps, h]) => ps.forEach(([ab, n]) => add(n, ab === n ? "Posição" : `Posição · ${ab}`, h)));
+  const add = (t, s, h, find = t, more = "", tags = "") => list.push(entry({ t, s, h: `#/regras/${h}`, find }, `${t} ${s}`, `${more} ${translate(TERMS, `${t} ${s} ${more}`)}`, 0.1, 0.2, tags));
+  const POS_TAGS = { T: "ot lt rt", G: "og lg rg", LB: "ilb", S: "fs ss saf", K: "pk", "RB / HB": "tb" };
+  [[POS_OFF, "ataque"], [POS_ST, "ataque"], [POS_DEF, "defesa"]].forEach(([ps, h]) => ps.forEach(([ab, n]) => add(n, ab === n ? "Posição" : `Posição · ${ab}`, h, n, "", `${ab} ${POS_TAGS[ab] || ""}`)));
   PENALTIES.forEach((g) => g.items.forEach(([pt, en]) => add(pt, en === pt ? "Falta" : en, "faltas", en, "falta")));
   CFB_DIFF.filter(([t]) => t === "Targeting").forEach(([t]) => add(t, "Falta no college", "faltas"));
   OFF_FORMS.forEach((f) => add(f.n, "Formação de ataque", "ataque"));
@@ -291,7 +328,7 @@ function searchRules() {
 }
 
 // ------------------------------------------------------------------ times, jogadores, estatísticas, estádios
-const searchTeams = () => ["nfl", "cfb"].flatMap((lg) => allTeams(lg).map((t) => entry({ ...t, lg }, `${t.name} ${t.abbr} ${t.short}`, translate(PLACES, t.name))));
+const searchTeams = () => ["nfl", "cfb"].flatMap((lg) => allTeams(lg).map((t) => entry({ ...t, lg }, `${t.name} ${t.abbr} ${t.short}`, `${SEARCH_ABBR[lg][t.abbr] || ""} ${translate(PLACES, t.name)}`, 0.6, 0, `${t.abbr} ${SEARCH_ABBR[lg][t.abbr] || ""}`)));
 const playerEntries = new WeakMap(); // a lista só muda quando chegam dados novos
 function searchPlayers(lg) {
   const ps = state.players[lg];
@@ -301,12 +338,12 @@ function searchPlayers(lg) {
     const pos = Object.fromEntries(Object.entries(SEARCH_POS).map(([k, v]) => [k, `${v} ${translate(TERMS, v)}`]));
     playerEntries.set(ps, [...ps].sort((a, b) => score.get(b) - score.get(a)).map((p) => {
       const t = tm[p.t];
-      return entry({ ...p, lg }, p.n, `${p.p || ""} ${pos[p.p] || ""} ${t ? `${t.name} ${t.abbr}` : ""}`);
+      return entry({ ...p, lg }, p.n, `${p.p || ""} ${pos[p.p] || ""} ${t ? `${t.name} ${t.abbr} ${SEARCH_ABBR[lg][t.abbr] || ""}` : ""}`);
     }));
   }
   return playerEntries.get(ps);
 }
-const statEntries = (lg) => BOARD_GROUPS.flatMap((g) => g.items.map((b) => entry({ ...b, g: g.g, lg }, `${b.label} ${g.g}`, translate(TERMS, `${b.label} ${g.g}`), 0.1)));
+const statEntries = (lg) => BOARD_GROUPS.flatMap((g) => g.items.map((b) => entry({ ...b, g: g.g, lg }, `${b.label} ${g.g}`, `${SEARCH_STATS[b.k] || ""} ${translate(TERMS, `${b.label} ${g.g}`)}`, 0.1, 0, SEARCH_STATS[b.k])));
 const searchStadiums = () => ["nfl", "cfb"].flatMap((lg) => {
   const tm = teamMap(lg);
   return Object.entries(state.stadiums?.[lg] || {}).filter(([, v]) => v.name).map(([id, v]) => entry({ v, lg, t: tm[id], id }, `${v.name} ${v.city}`, `estadio estadios stadium stadiums arena casa ${tm[id]?.name || ""} ${translate(PLACES, `${v.city} ${tm[id]?.name || ""}`)}`));
@@ -317,9 +354,7 @@ let searchPlayersLoading = null;
 const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all([loadPlayers("nfl"), loadPlayers("cfb")]).catch(() => null));
 
 // ------------------------------------------------------------------ busca
-// palavras de ligação não contam ("chances de playoff", "map of teams"), a não ser que só tenha elas
-const STOP = new Set("de da do das dos e o a os as em na nas nos para pra por com um uma of the in on for and to at".split(" "));
-const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", universitario: "cfb", universitaria: "cfb" };
+const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
   teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster".split(" ")),
@@ -329,8 +364,11 @@ const KIND = {
 let hits = []; // resultados na tela, na ordem em que aparecem
 function runSearch() {
   const typed = searchToks(search.value);
-  if (typed.join("").length < 2) { results.hidden = true; return; }
-  let words = typed.filter((w) => !STOP.has(w));
+  // uma letra só vale quando é posição: K, P, C, G, T, S, H
+  if (typed.join("").length < 2 && !/^[kpcgtsh]$/.test(typed[0] || "")) { results.hidden = true; return; }
+  // "DE" e "TO" em maiúscula são siglas (defensive end, turnovers), não palavras de ligação
+  const caps = search.value !== search.value.toUpperCase() || typed.length <= 2 ? new Set((search.value.match(/\b(DE|TO)\b/g) || []).map(fold)) : new Set();
+  let words = typed.filter((w) => !STOP.has(w) || caps.has(w));
   if (!words.length) words = typed;
   const lgw = words.map((w) => LEAGUE_OF[w]).find(Boolean);
   // tira o que só diz a liga ou o tipo; se não sobrar nada, procura pelo nome mesmo ("Boston College")
