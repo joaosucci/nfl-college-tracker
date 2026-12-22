@@ -19,6 +19,11 @@ const isFollowed = (key) => (isTeamKey(key) ? favs.has(...key.split(":")) : favL
 const CONF_ID = { sec: 8, acc: 1, big12: 4, big10: 5, pac12: 9, usa: 12, midam: 15, mwest: 17, ind: 18, belte: 37, beltw: 37, american: 151 }; // igual a avisos/src/leagues.js
 const confKey = (c) => `cfb:c${CONF_ID[String(c.abbr || "").toLowerCase()] || 0}`;
 const confName = (c) => (/^belt/i.test(c.abbr || "") ? "Sun Belt" : confLabel(c));
+// conferência de um time do college, na forma "cfb:c8"
+function teamConf(id) {
+  const c = state.cfb?.conferences.find((x) => x.teams.some((t) => t.id === id));
+  return c ? confKey(c) : "";
+}
 const bowlName = (g) => (g.note || "Jogo").replace(/ Presented by .*/, "");
 const CFB_GROUPS = [["cfb:cfp", "Playoff do college"], ["cfb:ccg", "Finais de conferência"]];
 // nome e página de uma liga ou conferência favoritada; null se não existe mais
@@ -126,39 +131,51 @@ function noticesHTML() {
     <div class="pref" data-me="ownerCode" hidden><span>Código do dono</span><code class="pref-code"></code></div>
     ${location.hash.endsWith("/dono") ? '<form class="pref" data-claim><input class="btn" name="code" placeholder="Código do dono" aria-label="Código do dono" autocomplete="off" autocapitalize="characters"><button class="btn primary">Liberar</button></form>' : ""}`;
 }
-// os times só entram na página quando a liga é aberta: são mais de 130 no college
+// times, conferências e interruptores só entram na página quando a linha é aberta: com todos de uma vez, o iPhone travava
 function openLeague(box) {
   const lg = box.dataset.nt, body = box.querySelector(".nt-body");
   if (body.innerHTML) return;
-  const teams = allTeams(lg).sort((a, b) => a.name.localeCompare(b.name));
   // quem tem aviso ligado ou é favorito vem primeiro
   const rank = (t) => (notices.rules?.[`${lg}:${t.id}`] ? 0 : favs.has(lg, t.id) ? 1 : 2);
-  teams.sort((a, b) => rank(a) - rank(b));
+  const teams = allTeams(lg).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const row = (key, name, logo = "") => `<details class="nt-team"><summary>${logo ? img(logo) : ""}<span>${esc(name)}</span><i data-lit="${esc(key)}">${BELL}</i></summary></details>`;
-  const group = (name, keys, rows) => `<details class="nt-group" data-keys="${esc(keys.join(" "))}"><summary><b>${name}</b><i data-litany>${BELL}</i></summary>${rows}</details>`;
-  let groups = "";
-  if (lg === "cfb") {
-    const confs = [...new Map([...state.cfb.conferences].sort((a, b) => confRank(a) - confRank(b)).map((c) => [confKey(c), confName(c)]))];
-    const bowls = (state.cfb.postGames || []).filter((g) => !g.completed && !/College Football Playoff/i.test(g.note || "")).sort((a, b) => new Date(a.date) - new Date(b.date)).map((g) => [`cfb:g${g.id}`, bowlName(g)]);
-    const cups = [...CFB_GROUPS, ...bowls];
-    groups = group("Conferências", confs.map(([k]) => k), confs.map(([k, n]) => row(k, n)).join("")) + group("Bowls e playoff", cups.map(([k]) => k), cups.map(([k, n]) => row(k, n)).join(""));
-  }
-  body.innerHTML = `<div class="nt-all"><b>Toda a liga</b>${switchesHTML(lg)}</div>${groups}
+  const teamRow = (t) => row(`${lg}:${t.id}`, t.name, t.logo);
+  const all = (name, key) => `<div class="nt-all"><b>${name}</b>${switchesHTML(key)}</div>`;
+  const groups = lg === "cfb" ? collegeGroups(teams, row, teamRow, all) : [];
+  body.innerHTML = `${all("Toda a liga", lg)}
     <input type="search" class="btn nt-find" placeholder="Procurar time" aria-label="Procurar time">
-    ${teams.map((t) => `<details class="nt-team by-name" data-name="${esc(t.name)}"><summary>${img(t.logo)}<span>${esc(t.name)}</span><i data-lit="${lg}:${esc(t.id)}">${BELL}</i></summary></details>`).join("")}`;
-  // e os interruptores de cada time, conferência e bowl, só quando a linha é aberta: com todos na página, o iPhone travava
+    <div class="nt-hits" hidden></div>
+    <div class="nt-list">${groups.length ? groups.map((g, i) => `<details class="nt-group" data-group="${i}" data-keys="${esc(g.keys.join(" "))}"><summary><b>${esc(g.name)}</b><i data-litany>${BELL}</i></summary></details>`).join("") : teams.map(teamRow).join("")}</div>`;
   body.addEventListener("toggle", (e) => {
     const d = e.target;
-    if (!d.open || !d.matches(".nt-team") || d.querySelector("[data-sw]")) return;
-    d.insertAdjacentHTML("beforeend", switchesHTML(d.querySelector("[data-lit]").dataset.lit));
+    if (!d.open || d.childElementCount > 1) return;
+    if (d.matches(".nt-group")) d.insertAdjacentHTML("beforeend", groups[d.dataset.group].html());
+    else if (d.matches(".nt-team")) d.insertAdjacentHTML("beforeend", switchesHTML(d.querySelector("[data-lit]").dataset.lit));
+    else return;
     paintNotices();
   }, true);
-  const find = body.querySelector(".nt-find");
-  find.addEventListener("input", () => {
-    const q = fold(find.value.trim());
-    body.querySelectorAll(".by-name").forEach((d) => { d.hidden = !fold(d.dataset.name).includes(q); });
+  const hits = body.querySelector(".nt-hits"), list = body.querySelector(".nt-list");
+  body.querySelector(".nt-find").addEventListener("input", (e) => {
+    const q = fold(e.target.value.trim());
+    hits.hidden = !q;
+    list.hidden = !!q;
+    hits.innerHTML = q ? teams.filter((t) => fold(t.name).includes(q)).map(teamRow).join("") : "";
+    paintNotices();
   });
   paintNotices();
+}
+// college: bowls e playoff, e depois cada conferência com os avisos dela e os times
+function collegeGroups(teams, row, teamRow, all) {
+  const bowls = (state.cfb.postGames || []).filter((g) => !g.completed && !/College Football Playoff/i.test(g.note || "")).sort((a, b) => new Date(a.date) - new Date(b.date)).map((g) => [`cfb:g${g.id}`, bowlName(g)]);
+  const cups = [...CFB_GROUPS, ...bowls];
+  const confs = [...new Map(sortConfs(state.cfb.conferences).map((c) => [confKey(c), confName(c)]))];
+  return [
+    { name: "Bowls e playoff", keys: cups.map(([k]) => k), html: () => cups.map(([k, n]) => row(k, n)).join("") },
+    ...confs.map(([key, name]) => {
+      const mine = teams.filter((t) => teamConf(t.id) === key);
+      return { name, keys: [key, ...mine.map((t) => `cfb:${t.id}`)], html: () => all("Toda a conferência", key) + mine.map(teamRow).join("") };
+    }),
+  ];
 }
 
 // acerta estrelas, sinos e interruptores da página sem redesenhar nada (o que está aberto continua aberto)
@@ -192,14 +209,15 @@ function paintNotices() {
   each("[data-keys]", (d) => d.querySelector("[data-litany]").classList.toggle("on", d.dataset.keys.split(" ").some(lit)));
   each("[data-sw]", (b) => {
     const { sw: key, type } = b.dataset, lg = key.split(":")[0];
-    // a liga inteira já avisa este tipo: o do time não muda nada
-    // (menos no portal do college: a liga só avisa quem tem 4 estrelas ou mais; o time, todos)
-    const byLeague = key !== lg && has(lg, type) && !(lg === "cfb" && type === "moves");
-    attr(b, "aria-checked", byLeague || has(key, type));
-    b.disabled = byLeague;
+    // a liga ou a conferência inteira já avisa este tipo: o do time não muda nada
+    // (menos no portal do college: a liga só avisa quem tem 4 estrelas ou mais; a conferência e o time, todos)
+    const conf = lg === "cfb" && isTeamKey(key) ? teamConf(key.split(":")[1]) : "";
+    const from = key !== lg && has(lg, type) && !(lg === "cfb" && type === "moves") ? LG_NAME[lg] : conf && has(conf, type) ? "toda a conferência" : "";
+    attr(b, "aria-checked", !!from || has(key, type));
+    b.disabled = !!from;
     const note = b.closest(".sw-row").querySelector("small");
-    note.hidden = !byLeague;
-    text(note, byLeague ? ` já vem de ${LG_NAME[lg]}` : "");
+    note.hidden = !from;
+    text(note, from ? ` já vem de ${from}` : "");
   });
   each("[data-count]", (s) => {
     const lg = s.dataset.count, mine = Object.keys(rules).filter((k) => k.startsWith(`${lg}:`));

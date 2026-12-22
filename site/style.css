@@ -120,7 +120,6 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .nt-all { background: var(--panel-2); border-radius: 6px; padding: 8px 12px 4px; }
 .nt-find { width: 100%; margin: 10px 0 4px; font-size: 16px; font-weight: 400; text-align: left; cursor: text; }
 .nt-team { border-top: 1px solid var(--line); }
-.nt-team[hidden] { display: none; }
 .nt-team > summary { padding: 7px 0; }
 .nt-team > summary span { flex: 1; }
 .nt-team .sw-row { padding-left: 36px; }
@@ -147,7 +146,8 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .nt-group > summary { display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; list-style: none; }
 .nt-group > summary b { flex: 1; }
 .nt-group[open] > summary::after { transform: rotate(45deg); }
-.nt-group .nt-team { margin-left: 14px; }
+.nt-group .nt-team, .nt-group .nt-all { margin-left: 14px; }
+.nt-group .nt-all { margin-bottom: 8px; }
 .nt-group .nt-team .sw-row { padding-left: 12px; }
 .pref[data-claim] input { flex: 1; min-width: 0; text-align: left; font-size: 16px; cursor: text; }
 .pref[hidden] { display: none; }
