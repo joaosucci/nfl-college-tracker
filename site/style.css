@@ -369,7 +369,8 @@ details.sec:not([open]) > summary h2 { color: var(--muted); }
 .sr-sec { padding: 6px 12px 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .search-results .sr-r { margin-left: auto; white-space: nowrap; padding-left: 8px; }
 #search { width: 260px; }
-@media (max-width: 720px) { #search { width: auto; font-size: 16px; } } /* abaixo de 16px o iPhone dá zoom ao focar */
+/* celular: letra de 16px (abaixo disso o iPhone dá zoom ao focar) e resultados dentro da tela */
+@media (max-width: 720px) { #search { width: auto; font-size: 16px; } .search-results { width: auto; } }
 details.pos-sec { margin-bottom: 10px; }
 details.pos-sec > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
 details.pos-sec > summary h3 { margin: 0; }
