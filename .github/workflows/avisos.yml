@@ -1,0 +1,68 @@
+name: Publicar avisos no Cloudflare
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["avisos/**", ".github/workflows/avisos.yml"]
+
+permissions:
+  contents: write # grava o endereço do serviço em site/push.json
+  actions: write # pede a publicação do site quando o endereço muda
+
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # só é preciso se a chave enxergar mais de uma conta do Cloudflare
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Conferir a chave
+        id: key
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Falta o segredo CLOUDFLARE_API_TOKEN. Os avisos não foram publicados."
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar e testar
+        working-directory: avisos
+        env:
+          CLOUDFLARE_API_TOKEN: ""
+        run: npm ci && npm test
+      - name: Publicar
+        id: deploy
+        if: steps.key.outputs.ok == 'true'
+        working-directory: avisos
+        run: |
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          npx wrangler deploy 2>&1 | tee /tmp/deploy.log
+          test "${PIPESTATUS[0]}" -eq 0
+          URL=$(grep -oE 'https://sport-stats-avisos\.[a-z0-9-]+\.workers\.dev' /tmp/deploy.log | head -1)
+          test -n "$URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - name: Contar o endereço ao site
+        if: steps.deploy.outputs.url
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          printf '{ "url": "%s" }\n' "$URL" > site/push.json
+          git add site/push.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Endereço do serviço de avisos"
+          git pull --rebase origin main
+          git push
+          gh workflow run update.yml --ref main -f force=false

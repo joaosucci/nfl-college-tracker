@@ -68,3 +68,20 @@ em `SEARCH_TERMS` (uma linha por termo, com os dois idiomas).
 Para ver sem ter jogo ao vivo, abra `#/simular` (ou `#/simular/nfl/ID_DO_JOGO`, também pelo botão
 na página de um jogo encerrado): é um jogo real que já acabou, passando como se fosse ao vivo.
 Jogadores, jardas e resultado vêm da ESPN; a curva do caminho e a posição na largura do campo são estimadas.
+
+## Avisos no celular
+
+`avisos/` é um Worker do Cloudflare (plano grátis) que confere o placar da ESPN a cada 5 segundos enquanto joga um time favorito
+de alguém inscrito, e manda a notificação. Sem jogo, acorda uma vez por hora. Cada aparelho liga os avisos em Preferências
+(`site/avisos.js`); no iPhone, só com o site aberto pelo ícone na tela de início.
+
+- `src/games.js` compara dois placares e decide o aviso; `src/football.js` dá nome à pontuação; liga nova entra em `src/leagues.js`.
+- `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
+  sem esse arquivo, a opção não aparece no site.
+- A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.
+- `GET /status` mostra a última consulta e os últimos avisos, sem dados dos aparelhos. `POST /simular` manda um evento simulado só ao
+  aparelho dono do código mostrado nas Preferências.
+
+```bash
+cd avisos && npm ci && npm test
+```

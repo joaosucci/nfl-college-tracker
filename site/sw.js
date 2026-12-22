@@ -27,3 +27,24 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match(key).then((r) => r || caches.match(new URL("./", self.location).href)))
   );
 });
+
+// Avisos dos jogos (enviados por avisos/). O iPhone cancela a inscrição se chegar um aviso e nada for mostrado:
+// por isso sempre mostra algo, mesmo com a mensagem ilegível.
+self.addEventListener("push", (e) => {
+  let n = {};
+  try { n = e.data.json().notification || {}; } catch { /* mostra o texto padrão */ }
+  e.waitUntil(self.registration.showNotification(n.title || "Sport Stats", {
+    body: n.body || "", lang: "pt-BR", tag: n.tag, icon: "icons/icon-192.png", data: { url: n.navigate },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "./", self.registration.scope);
+  if (url.origin !== self.location.origin) return;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => {
+    const c = all.find((x) => x.url.startsWith(self.registration.scope));
+    if (!c) return self.clients.openWindow(url.href);
+    c.postMessage({ go: url.hash });
+    return c.focus();
+  }));
+});

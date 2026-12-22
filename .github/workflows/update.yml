@@ -68,6 +68,16 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # rede de segurança: abrir /status acorda o serviço de avisos, caso ele tenha parado
+  avisos:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [ -f site/push.json ] || exit 0
+          curl -fsS -m 20 -o /dev/null "$(python3 -c 'import json; print(json.load(open("site/push.json"))["url"])')/status" || true
+
   deploy:
     needs: update
     if: needs.update.outputs.changed == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
