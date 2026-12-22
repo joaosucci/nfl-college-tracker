@@ -28,6 +28,11 @@ cd site && python3 -m http.server 8000
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
 
+## Transferências
+
+`site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa
+jogador, posição e tipo. `scripts/update_athletes.py` liga os nomes aos ids da ESPN (foto e página do jogador).
+
 ## Observação
 
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
