@@ -2461,7 +2461,7 @@ function renderPower(lg) {
       <div class="seg"><a href="#/estatisticas/${lg}">Jogadores</a><a href="#/estatisticas/${lg}/times">Times</a><a class="on" href="#/estatisticas/${lg}/power">Power ranking</a><a href="#/comparar/${lg}/t">Comparar</a><a href="#/temporadas/${lg}">Temporadas passadas</a><a href="#/recordes/${lg}">Recordes</a></div>
       <div class="seg"><a href="#/estatisticas/nfl/power" class="${lg === "nfl" ? "on" : ""}">NFL</a><a href="#/estatisticas/cfb/power" class="${lg === "cfb" ? "on" : ""}">College</a></div>
     </div>
-    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th class="two">Dificuldade dos adversários <span>já enfrentados</span></th><th class="two">Dificuldade dos adversários <span>que faltam</span></th><th>Rank ESPN FPI</th></tr></thead><tbody>
+    ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank power"><thead><tr><th>#</th><th class="l">Time</th><th>Campanha</th><th class="l">Nota</th><th>Saldo pts/jogo</th><th>Saldo yds/play</th><th>Saldo TO/jogo</th><th class="two">Dificuldade dos adversários <span>já enfrentados</span></th><th class="two">Dificuldade dos adversários <span>que faltam</span></th><th class="fpi">Rank ESPN FPI</th></tr></thead><tbody>
       ${shown.map((r, i) => {
         const left = r.o.sosLeft, past = r.o.sos;
         const diffRank = r.o.fpiRank != null ? r.o.fpiRank - (i + 1) : null;
@@ -3235,4 +3235,69 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
     last = Date.now();
     try { await refreshLive(); showUpdated(); route(true); updateLiveStats(); } catch (e) { /* mantém os dados atuais */ }
   }, 15e3);
+})();
+
+// ------------------------------------------------------------------ Cabeçalho de tabela fixo ao descer a tela
+// position: sticky não funciona dentro de .scroll (ela rola para o lado), então uma cópia do cabeçalho
+// fica fixa no topo enquanto a tabela estiver passando por baixo dele.
+(function fixedTableHead() {
+  const bar = document.createElement("div");
+  bar.className = "fix-head";
+  bar.hidden = true;
+  bar.setAttribute("aria-hidden", "true"); // o cabeçalho de verdade continua na página
+  document.body.appendChild(bar);
+  const masthead = document.querySelector(".masthead");
+  const safe = document.createElement("div"); // altura da barra do relógio no iPhone
+  safe.className = "fix-head-safe";
+  document.body.appendChild(safe);
+  let cur = null, copy = null, stale = true, queued = false;
+
+  const build = (table) => {
+    copy = table.cloneNode(false);
+    copy.removeAttribute("id");
+    copy.appendChild(table.tHead.cloneNode(true));
+    copy.style.width = `${table.getBoundingClientRect().width}px`;
+    const to = copy.querySelectorAll("th, td");
+    table.tHead.querySelectorAll("th, td").forEach((c, i) => {
+      const w = `${c.getBoundingClientRect().width}px`;
+      Object.assign(to[i].style, { width: w, minWidth: w, maxWidth: w });
+    });
+    bar.replaceChildren(copy);
+  };
+  const update = () => {
+    queued = false;
+    const pinned = getComputedStyle(masthead).position === "sticky";
+    const top = pinned ? masthead.getBoundingClientRect().bottom : safe.offsetHeight;
+    const table = [...app.querySelectorAll("table")].find((t) => {
+      if (!t.tHead || !t.offsetWidth) return false;
+      const h = t.tHead.getBoundingClientRect();
+      return h.top < top && t.getBoundingClientRect().bottom > top + h.height;
+    });
+    if (!table) { bar.hidden = true; cur = null; return; }
+    if (table !== cur || stale) {
+      if (cur !== table) { sizes.disconnect(); sizes.observe(table); }
+      build(table);
+      cur = table;
+      stale = false;
+    }
+    const box = (table.closest(".scroll") || table).getBoundingClientRect();
+    bar.hidden = false;
+    bar.style.paddingTop = pinned ? "0" : `${top}px`;
+    bar.style.top = pinned ? `${top}px` : "0";
+    bar.style.left = `${box.left}px`;
+    bar.style.width = `${box.width}px`;
+    copy.style.transform = `translateX(${table.getBoundingClientRect().left - box.left}px)`;
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  const redo = () => { stale = true; queue(); };
+  const sizes = new ResizeObserver(redo);
+  // capture: pega também a rolagem para o lado, dentro de .scroll
+  window.addEventListener("scroll", queue, { passive: true, capture: true });
+  window.addEventListener("resize", redo);
+  new MutationObserver(redo).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "class"] });
+  // ordenar tocando na cópia
+  bar.addEventListener("click", (e) => {
+    const th = e.target.closest("th");
+    if (th && cur) cur.tHead.querySelectorAll("th")[[...bar.querySelectorAll("th")].indexOf(th)]?.click();
+  });
 })();
