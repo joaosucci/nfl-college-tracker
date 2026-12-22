@@ -298,10 +298,6 @@ function txRow(r) {
   return `<div class="tx-row">${txLogo(r.team)}${s.html}<span class="tx-who"><b>${txName(s.id, r.name)}</b><span class="muted small">${esc(sub)}${r.from ? ` · ex-${esc(r.from.short)}` : ""}</span></span><span class="tx-label ${cls}">${esc(r.label)}</span></div>`;
 }
 
-const nflTabs = (on) => `<div class="seg">${[["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["transferencias", "Transferências", "#/transferencias"], ["draft", "Draft", "#/draft"]]
-  .map(([k, label, href]) => `<a class="${k === on ? "on" : ""}" href="${href}">${label}</a>`).join("")}</div>`;
-
-const txHead = (lg) => `<div class="tx-head"><h1>${lg === "cfb" ? "Transfer portal" : "Transferências"}</h1><div class="seg"><a class="${lg === "nfl" ? "on" : ""}" href="#/transferencias">NFL</a><a class="${lg === "cfb" ? "on" : ""}" href="#/transferencias/cfb">College</a></div></div>`;
 const txDay = (day) => {
   const old = day.slice(0, 4) !== String(new Date().getUTCFullYear());
   return new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC", weekday: "long", day: "2-digit", month: "2-digit", ...(old ? { year: "numeric" } : {}) });
@@ -313,8 +309,7 @@ async function renderTransactions(team) {
   const mine = favs.list().filter((k) => k.startsWith("nfl:")).map((k) => k.slice(4));
   tx.team = team === "meus" && mine.length ? "meus" : teams.some((t) => t.id === team) ? team : "all";
   const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
-  app.innerHTML = `${txHead("nfl")}
-    ${nflTabs("transferencias")}
+  app.innerHTML = `${txTabs("transferencias")}
     <div class="tx-filters">
       <select id="tx-type" aria-label="Tipo">${opt("all", "Todos os tipos", tx.type)}${Object.entries(TX_TYPES).map(([k, l]) => opt(k, l, tx.type)).join("")}</select>
       <select id="tx-team" aria-label="Time">${opt("all", "Todos os times", tx.team)}${mine.length ? opt("meus", "Meus times", tx.team) : ""}${teams.map((t) => opt(t.id, t.name, tx.team)).join("")}</select>
@@ -390,8 +385,7 @@ async function renderPortal(team) {
   const mine = favs.list().filter((k) => k.startsWith("cfb:")).map((k) => k.slice(4));
   let cur = team === "meus" && mine.length ? "meus" : tm[team] ? team : "all";
   const opt = (v, label, on) => `<option value="${esc(v)}" ${v === on ? "selected" : ""}>${esc(label)}</option>`;
-  app.innerHTML = `${txHead("cfb")}
-    <div class="tx-filters">
+  app.innerHTML = `<div class="tx-filters">
       <select id="tx-type" aria-label="Situação">${opt("all", "Todos", st.status)}${opt("moved", "Já escolheram time", st.status)}${opt("open", "Ainda no portal", st.status)}</select>
       <select id="tx-team" aria-label="Time">${opt("all", "Todos os times", cur)}${mine.length ? opt("meus", "Meus times", cur) : ""}${teams.map((t) => opt(t.id, t.name, cur)).join("")}</select>
     </div>

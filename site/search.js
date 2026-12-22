@@ -259,12 +259,16 @@ function searchPages() {
   const now = (lg) => String(state[lg].season || "");
 
   add("Jogos", "#/jogos", "games game mnf snf tnf monday thursday sunday night football partidas partida placar placares scores score scoreboard ao vivo live hoje today amanha tomorrow semana week rodada calendario schedule agenda horarios resultados results inicio home", { tags: "mnf snf tnf" });
-  add("Report da rodada", "#/report", "relatorio resumo summary recap noticias news destaques highlights semana week lesoes injuries");
-  add("Meus times", "#/favoritos", "favoritos favorito favorites favourite my teams time do coracao seguir follow");
-  both("Técnicos", () => "#/tecnicos", "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { go: (lg) => { state.coachLg = lg; }, tags: "hc oc dc stc" });
-  add("NFL", "#/nfl", `classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
+  add("Notícias", "#/report", "report da rodada relatorio resumo summary recap noticias news destaques highlights semana week lesoes injuries");
+  add("Favoritos", "#/favoritos", "meus times favorito favorites favourite my teams time do coracao seguir follow");
+  add("NFL", "#/nfl/resumo", `liga league futebol americano american football ${LEAGUE_WORDS.nfl} ${now("nfl")}`, { base: -0.2 });
+  add("College", "#/cfb/resumo", `liga league futebol americano american football ${LEAGUE_WORDS.cfb} ${now("cfb")}`, { base: -0.2, tags: "cfb ncaa ncaaf ncaafb fbs" });
+  both("Jogos por semana", (lg) => `#/${lg}/jogos`, "calendario schedule agenda semana week rodada jogos games partidas resultados results placares scores");
+  both("Técnicos", (lg) => `#/tecnicos/${lg}`, "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { tags: "hc oc dc stc" });
+  add("NFL · Classificação", "#/nfl", `nfl classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
   add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
-  add("College", "#/cfb", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`, { tags: "cfb ncaa ncaaf ncaafb fbs ap" });
+  add("College · Rankings", "#/cfb/rankings", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp ${now("cfb")}`, { tags: "ap" });
+  add("College · Classificação", "#/cfb", `${LEAGUE_WORDS.cfb} football classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`);
   add("Playoffs College", "#/cfb/playoffs", `${PO} ${LEAGUE_WORDS.cfb} cfp cfbp ncg cfpnc qf sf national championship campeonato nacional ${now("cfb")}`, { tags: "cfp ncg" });
   add("Bowls", "#/cfb/bowls", `bowl games jogos ${LEAGUE_WORDS.cfb}`);
   add("Como funciona o college", "#/cfb/como-funciona", `how it works explicacao entender guia guide ${LEAGUE_WORDS.cfb} fbs fcs division conferencias conferences`);
@@ -413,15 +417,26 @@ function showOnPage(find) {
   if (!el) return;
   for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
   const box = el.closest("li, tr, details, .card") || el;
-  const head = document.querySelector(".masthead").getBoundingClientRect().height;
+  const bar = document.querySelector(".masthead");
+  const head = getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0;
   window.scrollTo({ top: box.getBoundingClientRect().top + window.scrollY - head - 14 });
   box.classList.add("search-hit");
   setTimeout(() => box.classList.remove("search-hit"), 1600);
 }
-function openHit(r) {
+// a busca abre por cima da página: lupa do menu de cima ou da barra de baixo
+const searchBox = document.getElementById("search-box");
+function openSearch() {
+  searchBox.hidden = false;
+  search.focus(); // dentro do toque: sem isso o iPhone não abre o teclado
+}
+function closeSearch() {
+  searchBox.hidden = true;
   results.hidden = true;
   search.value = "";
   search.blur();
+}
+function openHit(r) {
+  closeSearch();
   r.go?.();
   const after = () => { if (r.find) showOnPage(r.find); };
   if (location.hash === r.h) { route(); after(); return; }
@@ -433,7 +448,7 @@ search.addEventListener("focus", () => { Promise.all([loadAllPlayers(), loadStad
 search.addEventListener("input", runSearch);
 search.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !results.hidden && hits.length) openHit(hits[0]);
-  if (e.key === "Escape") results.hidden = true;
+  if (e.key === "Escape") closeSearch();
 });
 results.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-i]");
@@ -441,4 +456,7 @@ results.addEventListener("click", (e) => {
   e.preventDefault();
   openHit(hits[+a.dataset.i]);
 });
-document.addEventListener("click", (e) => { if (!results.contains(e.target) && e.target !== search) results.hidden = true; });
+document.addEventListener("click", (e) => {
+  if (e.target.closest?.("[data-search]")) openSearch();
+  else if (!searchBox.hidden && (e.target.closest?.("[data-search-close]") || !searchBox.contains(e.target))) closeSearch();
+});

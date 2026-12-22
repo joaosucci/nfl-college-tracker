@@ -4,9 +4,9 @@ async function renderDraft(year, team) {
   const st = (state.draft = state.draft || { info: null, years: {}, round: 1, pos: "all" });
   const here = location.hash;
   const lost = () => location.hash !== here;
-  const fail = () => { if (!lost()) app.innerHTML = `<h1>Draft</h1>${nflTabs("draft")}<p class="muted">Não consegui carregar o draft agora.</p>`; };
+  const fail = () => { if (!lost()) app.innerHTML = `${txTabs("draft")}<p class="muted">Não consegui carregar o draft agora.</p>`; };
   if (!st.info) {
-    app.innerHTML = `<h1>Draft</h1>${nflTabs("draft")}<p class="muted">Carregando…</p>`;
+    app.innerHTML = `${txTabs("draft")}<p class="muted">Carregando…</p>`;
     try { st.info = await load("draft/next"); } catch (e) { return fail(); }
     if (lost()) return;
   }
@@ -36,7 +36,7 @@ async function renderDraft(year, team) {
   const card = (html) => `<div class="card tx-day dr-list">${html}</div>`;
   const byRound = () => [...new Set(rows.map((r) => r[0]))].map((r) => `<h3 class="day">${r}ª rodada</h3>${card(rows.filter((x) => x[0] === r).map(pick).join(""))}`).join("");
 
-  app.innerHTML = `<h1>Draft ${y}</h1>${nflTabs("draft")}
+  app.innerHTML = `${txTabs("draft")}
     <div class="tx-filters">
       <select id="dr-year" aria-label="Ano">${prospects.length ? opt(next, `${next}: prospects`, y) : ""}${[...years].reverse().map((v) => opt(v, v, y)).join("")}</select>
       ${isNext ? `<select id="dr-pos" aria-label="Posição">${opt("all", "Todas as posições", st.pos)}${poss.map((v) => opt(v, v, st.pos)).join("")}</select>`
