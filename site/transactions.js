@@ -298,7 +298,7 @@ function txRow(r) {
   return `<div class="tx-row">${txLogo(r.team)}${s.html}<span class="tx-who"><b>${txName(s.id, r.name)}</b><span class="muted small">${esc(sub)}${r.from ? ` · ex-${esc(r.from.short)}` : ""}</span></span><span class="tx-label ${cls}">${esc(r.label)}</span></div>`;
 }
 
-const nflTabs = (on) => `<div class="seg">${[["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["transferencias", "Transferências", "#/transferencias"]]
+const nflTabs = (on) => `<div class="seg">${[["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["transferencias", "Transferências", "#/transferencias"], ["draft", "Draft", "#/draft"]]
   .map(([k, label, href]) => `<a class="${k === on ? "on" : ""}" href="${href}">${label}</a>`).join("")}</div>`;
 
 const txHead = (lg) => `<div class="tx-head"><h1>${lg === "cfb" ? "Transfer portal" : "Transferências"}</h1><div class="seg"><a class="${lg === "nfl" ? "on" : ""}" href="#/transferencias">NFL</a><a class="${lg === "cfb" ? "on" : ""}" href="#/transferencias/cfb">College</a></div></div>`;

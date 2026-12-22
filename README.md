@@ -35,6 +35,11 @@ jogador, posição e tipo. `scripts/update_athletes.py` liga os nomes aos ids da
 
 O transfer portal do college vem do CollegeFootballData (`scripts/update_portal.py`).
 
+## Draft
+
+`scripts/update_draft.py` guarda os drafts da NFL desde 2004 em `site/data/draft/` e os prospects do próximo em `next.json`.
+Ano fechado não é baixado de novo. A tela está em `site/draft.js`.
+
 ## Contratos e salary cap
 
 `scripts/update_contracts.py` lê os contratos do Over The Cap publicados pelo [nflverse](https://github.com/nflverse/nflverse-data)

@@ -280,6 +280,7 @@ function searchPages() {
   // estas páginas só entram na busca quando existem no site
   if (typeof renderPrefs === "function") add("Preferências", "#/preferencias", "configuracoes configuracao ajustes opcoes settings preferences options tema theme claro escuro light dark mode pagina inicial home medidas unidades units altura peso height weight metros quilos pes libras");
   if (typeof renderTransactions === "function") add("Transferências NFL", "#/transferencias", "transferencia transacoes transacao transactions transaction transfers trocas troca trades trade contratacoes contratacao contratados signings signing signed dispensas dispensa dispensados cortes cortados cuts released waivers waiver practice squad ps free agency agent agents fa mercado movimentacoes roster moves ir pup elenco profissional");
+  if (typeof renderDraft === "function") add("Draft da NFL", "#/draft", "draft drafts pick picks escolha escolhas rodada round primeira prospects prospect calouros rookies rookie mock recrutamento");
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   add("Moeda dos salários", "#/preferencias", "moeda currency dolar real euro libra salario salarios salary contrato contratos contract contracts");
   const R = "regra regras rules rule football futebol americano entender aprender learn guia guide";
