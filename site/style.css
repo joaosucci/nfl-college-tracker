@@ -765,3 +765,21 @@ body.no-scroll { overflow: hidden; }
   .sim-btns { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   .sim-btns .btn { flex: none; }
 }
+
+/* ---------- Jogos dos dias que já passaram: card pequeno, 2 por linha no celular ---------- */
+.mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.mini { display: block; min-width: 0; padding: 6px 9px 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); font-size: 14px; line-height: 1.25; }
+.mini:hover { color: inherit; border-color: var(--line-strong); }
+.mini.fav { border-color: var(--gold); }
+.mini-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.mini-row img { width: 18px; height: 18px; object-fit: contain; flex: none; }
+.mini-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-row .score { margin-left: auto; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mini-row.win { font-weight: 700; }
+.mini-row.lose { color: var(--muted); }
+.mini-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.mini-foot .lg-tag { font-size: 9px; }
+@media (max-width: 720px) {
+  .mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .mini { font-size: 13px; }
+}

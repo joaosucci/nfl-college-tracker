@@ -492,6 +492,18 @@ function gameCard(lg, g) {
   return `<div class="match${isFav ? " fav" : ""}${g.state === "in" ? " is-live" : ""}${canOpen ? " clickable" : ""}" ${canOpen ? `data-href="${gameHref(lg, g.id)}" title="${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Ver estatísticas do jogo" : "Ver a prévia"}"` : ""}><div class="note">${tag}${note}${g.state === "in" ? '<span class="live-badge">AO VIVO</span>' : ""}</div>${row(away)}${row(home)}${g.state !== "post" ? brTVHTML(lg, g) : ""}
     <div class="status">${live}${esc(when)}${g.broadcast ? " · EUA: " + esc(g.broadcast) : ""}${g.teams.every((t) => t.id && t.id !== "undefined") ? ` · <a href="${gameHref(lg, g.id)}">${g.state === "in" ? "Acompanhar ao vivo" : g.state === "post" ? "Estatísticas do jogo" : "Prévia"} ›</a>` : ""}</div></div>`;
 }
+// dias que já passaram: card pequeno, só com os times, o placar e a liga; o card todo abre a página do jogo
+function miniCard(lg, g) {
+  const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
+  const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
+  const isFav = g.teams.some((t) => favs.has(lg, t.id));
+  const row = (t) => `<span class="mini-row ${g.completed ? (t.winner ? "win" : "lose") : ""}">${img(t.logo)}<span class="mini-name">${esc(shortName(lg, t))}</span><span class="score">${g.state === "pre" ? "" : esc(t.score)}</span></span>`;
+  const status = isStaleLive(g) ? "atualizando…" : g.status;
+  return `<a class="mini${isFav ? " fav" : ""}" href="${gameHref(lg, g.id)}" title="${esc(g.note || "Ver estatísticas do jogo")}">${row(away)}${row(home)}<span class="mini-foot"><span class="lg-tag ${lg}">${LG_NAME[lg]}</span><span>${esc(status)}</span></span></a>`;
+}
+const shortName = (lg, t) => teamMap(lg)[t.id]?.short || t.name || t.abbr || "A definir";
+// os dados salvos podem ter parado no meio de um jogo que já acabou; vale até a ESPN responder
+const isStaleLive = (g) => g.state === "in" && !state.liveAt && Date.now() - new Date(g.date) > 6 * 36e5;
 function recentCfb() {
   const now = Date.now();
   const byId = {};
@@ -539,7 +551,8 @@ function renderGames() {
     ...(f.nfl ? (state.nfl.games || []).map((g) => ({ lg: "nfl", g })) : []),
     ...(f.cfb ? recentCfb().map((g) => ({ lg: "cfb", g })) : []),
   ];
-  const liveCount = all.filter((x) => x.g.state === "in").length;
+  const isLive = (x) => x.g.state === "in" && !isStaleLive(x.g);
+  const liveCount = all.filter(isLive).length;
   const order = { in: 0, pre: 1, post: 2 };
   const days = {};
   const dayKey = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
@@ -548,16 +561,16 @@ function renderGames() {
     const k = dayKey(x.g.date);
     (days[k] = days[k] || { label: new Date(x.g.date).toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit" }), xs: [] }).xs.push(x);
   });
-  // dias que já passaram ficam recolhidos (a não ser que tenha jogo ao vivo ou que você tenha aberto)
-  const openDays = (state.openDays = state.openDays || new Set());
-  const firstCurrent = Object.keys(days).find((k) => k >= today || days[k].xs.some((x) => x.g.state === "in"));
+  // todos os dias ficam abertos (a não ser que você tenha fechado); os que já passaram usam o card pequeno
+  const closedDays = (state.closedDays = state.closedDays || new Set());
+  const firstCurrent = Object.keys(days).find((k) => k >= today || days[k].xs.some(isLive));
   const body = Object.entries(days)
     .map(([k, { label, xs }]) => {
-      const past = k < today && !xs.some((x) => x.g.state === "in");
-      const open = !past || openDays.has(k);
+      const past = k < today && !xs.some(isLive);
+      const open = !closedDays.has(k);
       const tag = k === today ? ' <span class="today">hoje</span>' : "";
       const summary = past ? `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""} encerrado${xs.length > 1 ? "s" : ""}</span>` : `<span class="muted small"> · ${xs.length} jogo${xs.length > 1 ? "s" : ""}</span>`;
-      return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary><div class="grid three">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => gameCard(x.lg, x.g)).join("")}</div></details>`;
+      return `<details class="day-block" data-day="${k}" ${open ? "open" : ""} ${k === firstCurrent ? 'id="day-now"' : ""}><summary><h3 class="day">${esc(label)}${tag}${summary}</h3></summary><div class="${past ? "mini-grid" : "grid three"}">${xs.sort((a, b) => order[a.g.state] - order[b.g.state]).map((x) => (past ? miniCard : gameCard)(x.lg, x.g)).join("")}</div></details>`;
     })
     .join("");
   paint(`<h1>Jogos</h1>
@@ -574,7 +587,7 @@ function renderGames() {
     renderGames();
   }));
   app.querySelectorAll("details.day-block").forEach((d) => once(d) && d.addEventListener("toggle", () => {
-    if (d.open) openDays.add(d.dataset.day); else openDays.delete(d.dataset.day);
+    if (d.open) closedDays.delete(d.dataset.day); else closedDays.add(d.dataset.day);
   }));
   // ao abrir a aba, vai direto para o dia de hoje (ou o próximo dia com jogo)
   if (!state.gamesScrolled) {
