@@ -126,6 +126,22 @@ def scoreboards() -> dict:
     return out
 
 
+def nfl_next_week(board: dict) -> list:
+    """Jogos da semana seguinte da NFL: o placar da ESPN só traz a atual (a 4 da pós-temporada é o Pro Bowl)."""
+    stype = (board.get("season") or {}).get("type")
+    week = (board.get("week") or {}).get("number")
+    if not week or stype not in (2, 3) or (stype == 3 and week >= 5):
+        return []
+    if stype == 2:
+        stype, week = (2, week + 1) if week < 18 else (3, 1)
+    else:
+        week = 5 if week == 3 else week + 1
+    try:
+        return get_json(f"{SITE}/nfl/scoreboard?seasontype={stype}&week={week}").get("events", [])
+    except RuntimeError:
+        return []
+
+
 def should_update(boards: dict, hours: float) -> bool:
     """True se há jogo em andamento ou se algum terminou nas últimas `hours` horas."""
     now = dt.datetime.now(dt.timezone.utc)
@@ -422,6 +438,7 @@ def game_brief(ev: dict) -> dict:
             "name": t.get("displayName"),
             "logo": t.get("logo"),
             "score": c.get("score"),
+            "ls": [x.get("value") for x in c.get("linescores", [])],
             "winner": c.get("winner", False),
             "homeAway": c.get("homeAway"),
         })
@@ -622,7 +639,7 @@ def main() -> int:
     nfl = build_nfl()
     nfl_ids = [t["id"] for c in nfl["conferences"] for d in c["divisions"] for t in d["teams"]]
     write("players-nfl.json", fetch_players("nfl", nfl["season"]))
-    nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", [])]
+    nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", []) + nfl_next_week(boards["nfl"])]
     nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
     nfl["updated"] = now
     nfl["odds"] = fetch_odds("nfl", nfl["season"])
