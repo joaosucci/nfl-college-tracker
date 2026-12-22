@@ -51,6 +51,12 @@ altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `f
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
 [CollegeFootballData.com](https://collegefootballdata.com) é a alternativa para o college.
 
+## Busca
+
+`site/search.js` procura páginas, times, jogadores, estatísticas, estádios, bowls e regras, em português
+e em inglês, com tolerância a erro de digitação. Página nova no site entra em `searchPages()`; termo novo,
+em `SEARCH_TERMS` (uma linha por termo, com os dois idiomas).
+
 ## Campo animado e simulação
 
 `site/playfield.js` desenha o campo da página do jogo ao vivo e anima a última jogada em repetição.
