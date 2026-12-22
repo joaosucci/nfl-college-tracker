@@ -243,6 +243,8 @@ function searchPages() {
   both("Temporadas passadas", (lg) => `#/temporadas/${lg}`, PAST);
   both("Recordes", (lg) => `#/recordes/${lg}`, "record records recorde historico historicos historia history all-time alltime de todos os tempos maiores marcas");
   both("Mapa dos times", (lg) => `#/mapa/${lg}`, "map maps estadios estadio stadiums stadium arenas localizacao location cidades cidade cities city onde fica where estados states team teams");
+  // a página de preferências pode ainda não estar publicada
+  if (typeof renderPrefs === "function") add("Preferências", "#/preferencias", "configuracoes configuracao ajustes opcoes settings preferences options tema theme claro escuro light dark mode pagina inicial home medidas unidades units altura peso height weight metros quilos pes libras");
   const R = "regra regras rules rule football futebol americano entender aprender learn guia guide";
   add("Regras: como funciona o jogo", "#/regras/jogo", `${R} how it works how to play basico basics iniciante beginner explicacao`);
   add("Penalties (faltas)", "#/regras/faltas", `${R} falta penalty foul fouls flag flags bandeira punicao infracoes`);
