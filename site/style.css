@@ -189,14 +189,21 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
 
 /* Transferências */
+.tx-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.tx-head .seg { flex: none; margin: 0; }
+.tx-to { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 6px; max-width: 38%; font-size: 13px; font-weight: 600; text-align: right; line-height: 1.15; }
+.tx-nologo { width: 28px; height: 28px; border-radius: 50%; border: 1px dashed var(--line-strong); }
+.tx-stars { color: var(--gold); font-size: 11px; letter-spacing: 1px; white-space: nowrap; }
 .tx-filters { display: flex; gap: 8px; margin: 4px 0 8px; }
 .tx-filters select { flex: 0 1 260px; min-width: 0; }
 .tx-day { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 28px; padding: 4px 14px; }
 .tx-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .tx-logo { flex: none; }
 .tx-logo img { width: 28px; height: 28px; object-fit: contain; }
-.tx-shot { flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
-.tx-shot img { width: 100%; height: 100%; object-fit: cover; }
+.tx-shot { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
+.tx-shot i { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 600; font-style: normal; font-size: 13px; color: var(--muted); }
+.tx-shot img { position: relative; width: 100%; height: 100%; object-fit: cover; }
+.tx-shot img.ok { background: var(--panel-2); }
 .tx-who { flex: 1; min-width: 0; line-height: 1.25; }
 .tx-who b, .tx-who > .small { display: block; }
 .tx-label { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -217,6 +224,19 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
   .tx-filters select { flex: 1 1 0; font-size: 16px; }
   .tx-day { padding: 2px 11px; }
 }
+
+/* Contrato e salary cap */
+.contract-years { margin-top: 10px; }
+.contract-years table { margin-top: 6px; max-width: 420px; }
+.cap-top { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.cap-bar { height: 8px; margin: 10px 0 16px; border-radius: 4px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.cap-bar i { display: block; height: 100%; background: var(--accent); }
+.cap-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 28px; }
+.cap-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cap-list .who { flex: 1; min-width: 0; }
+.cap-line { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--panel-2); }
+.cap-line i { display: block; height: 100%; border-radius: 2px; background: var(--gold); }
+.cap-list .val { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Página do time */
 .team-head { display: flex; align-items: center; gap: 18px; padding: 18px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); border-top: 6px solid var(--team, var(--text)); }

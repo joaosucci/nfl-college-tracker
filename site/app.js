@@ -10,9 +10,9 @@ const state = {
 };
 const app = document.getElementById("app");
 // Ligas do site. Para uma liga nova aparecer nas bolinhas de Jogos e do Report, basta incluir aqui.
-// games = jogos da liga que entram na aba Jogos
+// games = jogos da liga que entram na aba Jogos; money = moeda dos salários, se a liga tem contratos no site
 const LEAGUES = {
-  nfl: { name: "NFL", logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png", games: () => state.nfl.games || [] },
+  nfl: { name: "NFL", logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png", money: "USD", games: () => state.nfl.games || [] },
   cfb: { name: "College", logo: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png", games: () => recentCfb() },
 };
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
@@ -279,6 +279,10 @@ const prefs = {
   get theme() { return localStorage.getItem("theme") || "auto"; }, // auto = segue o aparelho
   get units() { return localStorage.getItem("units") || "us"; },
 };
+// Moeda por liga ("cur-nfl"): vale para toda liga do LEAGUES com "money" (a moeda em que ela paga), que é também o padrão.
+for (const [lg, l] of Object.entries(LEAGUES)) {
+  if (l.money) Object.defineProperty(prefs, `cur-${lg}`, { get() { const c = localStorage.getItem(`cur-${lg}`); return CURRENCIES[c] ? c : l.money; } });
+}
 // Altura e peso chegam da ESPN em pés e libras (6' 4", 225 lbs). As jardas do jogo não mudam.
 function fmtHeight(h) {
   const m = prefs.units === "metric" && /^(\d+)'\s*(?:([\d.]+)")?/.exec(h || "");
@@ -315,6 +319,7 @@ function renderPrefs() {
       .map((p) => `<option value="${esc(p.href)}" ${p.href === prefs.home ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
     ${seg("theme", "Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]])}
     ${seg("units", "Altura e peso", [["us", "Pés e libras"], ["metric", "Metros e quilos"]])}
+    ${Object.entries(LEAGUES).filter(([, l]) => l.money).map(([lg, l]) => seg(`cur-${lg}`, `Moeda · ${l.name}`, Object.entries(CURRENCIES).map(([k, [, name]]) => [k, name]))).join("")}
   </div>`;
   document.getElementById("pref-home").addEventListener("change", (e) => localStorage.setItem("home", e.target.value));
   app.querySelectorAll("[data-pref]").forEach((b) => b.addEventListener("click", () => {
@@ -597,7 +602,7 @@ function cfbGuideHTML() {
 
 function renderCFB(sub) {
   const d = state.cfb;
-  const tabs = `<div class="seg"><a class="segl ${sub === "bowls" || sub === "como-funciona" ? "" : "on"}" href="#/cfb">Rankings e conferências</a><a class="segl ${sub === "bowls" ? "on" : ""}" href="#/cfb/bowls">Bowls</a><a class="segl ${sub === "como-funciona" ? "on" : ""}" href="#/cfb/como-funciona">Como funciona</a></div>`;
+  const tabs = `<div class="seg"><a class="segl ${sub === "bowls" || sub === "como-funciona" ? "" : "on"}" href="#/cfb">Rankings e conferências</a><a class="segl ${sub === "bowls" ? "on" : ""}" href="#/cfb/bowls">Bowls</a><a class="segl" href="#/transferencias/cfb">Portal</a><a class="segl ${sub === "como-funciona" ? "on" : ""}" href="#/cfb/como-funciona">Como funciona</a></div>`;
   if (sub === "como-funciona") {
     app.innerHTML = `<h1>College Football ${esc(d.season)}</h1>${tabs}${cfbGuideHTML()}`;
     return;
@@ -1602,12 +1607,13 @@ async function renderTeam(lg, id) {
         </div>
         ${teamOddsLine(lg, id)}
         <div class="stadium" id="stadium"></div>
-        ${lg === "nfl" ? `<a class="btn small tx-link" href="#/transferencias/${esc(id)}">Transferências</a>` : ""}
+        <a class="btn small tx-link" href="#/transferencias/${lg === "cfb" ? "cfb/" : ""}${esc(id)}">${lg === "cfb" ? "Transfer portal" : "Transferências"}</a>
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
     ${secOpen("schedule", "Jogos da temporada")}<div id="schedule"><p class="muted">Carregando jogos…</p></div></details>
     ${secOpen("coaches", "Comissão técnica")}<div id="coaches"><p class="muted">Carregando…</p></div></details>
+    ${lg === "nfl" ? `${secOpen("cap", "Salary cap")}<div id="cap"><p class="muted">Carregando…</p></div></details>` : ""}
     ${secOpen("highlights", "Destaques do elenco")}<div id="highlights"><p class="muted">Carregando jogadores…</p></div></details>
     ${secOpen("roster", "Elenco")}
     <div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
@@ -1624,6 +1630,7 @@ async function renderTeam(lg, id) {
   irPop.querySelector(".x").addEventListener("click", closeIR);
   irPop.addEventListener("click", (e) => e.stopPropagation());
   window.addEventListener("hashchange", closeIR, { once: true });
+  if (lg === "nfl") fillCap(id, location.hash);
   loadTeamSchedule(lg, id, location.hash);
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
@@ -2205,8 +2212,10 @@ async function renderPlayer(lg, id) {
     </div>
     <h2>Perfil</h2>
     <div class="card"><dl class="bio">${bio.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
+    <div id="contract"></div>
     ${gamelog}
     ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
+  if (lg === "nfl") fillContract(String(id), location.hash);
 }
 const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral" };
 
@@ -3237,6 +3246,7 @@ function route(keepScroll = false, force = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [a = "jogos", b, c] = parts;
   let tab = a;
+  const portal = a === "transferencias" && b === "cfb";
   if (a === "nfl" && b === "playoffs") tab = "nfl-playoffs";
   if (a === "cfb" && b === "playoffs") tab = "cfb-playoffs";
   if (a === "time" || a === "jogador") tab = b === "cfb" ? "cfb" : "nfl";
@@ -3245,7 +3255,7 @@ function route(keepScroll = false, force = false) {
   if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   // barra de baixo (celular)
-  const btab = { nfl: "nfl", "nfl-playoffs": "nfl", transferencias: "nfl", cfb: "cfb", "cfb-playoffs": "cfb", jogos: "jogos", estatisticas: "estatisticas" }[tab] || "";
+  const btab = portal ? "cfb" : { nfl: "nfl", "nfl-playoffs": "nfl", transferencias: "nfl", cfb: "cfb", "cfb-playoffs": "cfb", jogos: "jogos", estatisticas: "estatisticas" }[tab] || "";
   document.querySelectorAll(".bottom-bar [data-b]").forEach((x) => x.classList.toggle("active", x.dataset.b === btab));
   // bolinha vermelha na aba Jogos quando tem jogo acontecendo
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
@@ -3265,7 +3275,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches();
-    else if (a === "transferencias") renderTransactions(b);
+    else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else renderTransactions(b); }
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);
