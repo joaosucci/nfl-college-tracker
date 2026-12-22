@@ -19,7 +19,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   const phones = { fan: phone("fan"), other: phone("other"), league: phone("league") };
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { FEED_MS: 1000, SITE: "https://joaosucci.github.io/nfl-college-tracker/" },
-    durableObjects: { VIGIA: { className: "Vigia", useSQLite: true } },
+    durableObjects: { VIGIA: { className: "Vigia", useSQLite: true }, CONTAS: { className: "Contas", useSQLite: true } },
     async outboundService(req) {
       const u = new URL(req.url);
       if (u.hostname === "site.api.espn.com") return Response.json(u.pathname.endsWith("/news") ? { articles } : u.pathname.endsWith("/transactions") ? { transactions: moves } : { events: [now] });

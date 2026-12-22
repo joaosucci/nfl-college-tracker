@@ -51,6 +51,13 @@ com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `C
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
 altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/app.js`).
 
+## Conta do Google
+
+Opcional: quem entra tem os mesmos favoritos, preferências e escolhas de avisos em todos os aparelhos. `site/conta.js` faz a
+sincronização e `avisos/src/contas.js` o login, no mesmo Worker dos avisos. Preferência nova só precisa entrar em `SYNC_KEYS` e `KEYS`.
+O login não usa senha nem segredo: basta o `GOOGLE_CLIENT_ID` (público) no `wrangler.jsonc`; vazio, o login não aparece no site.
+No Google Cloud, o endereço de volta é `https://sport-stats-avisos.joaosucci.workers.dev/conta/volta`.
+
 ## Observação
 
 A API da ESPN não é oficial e pode mudar sem aviso. Se algo quebrar, o
