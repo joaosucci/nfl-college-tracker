@@ -289,10 +289,11 @@ def fetch_players(league_key: str, season: int) -> list:
 
 import re
 
+# a ESPN omite o que é zero: "28/53, 437 YDS, 2 TD" (sem INT), "7 CAR, 35 YDS" (sem TD)
 LINE_PATTERNS = {
-    "passingLeader": (re.compile(r"(\d+)/(\d+), (-?[\d,]+) YDS, (\d+) TD, (\d+) INT"), ("cmp", "att", "pyd", "ptd", "int")),
-    "rushingLeader": (re.compile(r"(\d+) CAR, (-?[\d,]+) YDS, (\d+) TD"), ("car", "ryd", "rtd")),
-    "receivingLeader": (re.compile(r"(\d+) REC, (-?[\d,]+) YDS, (\d+) TD"), ("rec", "recyd", "rectd")),
+    "passingLeader": (re.compile(r"(\d+)/(\d+), (-?[\d,]+) YDS(?:, (\d+) TD)?(?:, (\d+) INT)?"), ("cmp", "att", "pyd", "ptd", "int")),
+    "rushingLeader": (re.compile(r"(\d+) CAR, (-?[\d,]+) YDS(?:, (\d+) TD)?"), ("car", "ryd", "rtd")),
+    "receivingLeader": (re.compile(r"(\d+) REC, (-?[\d,]+) YDS(?:, (\d+) TD)?"), ("rec", "recyd", "rectd")),
 }
 
 
@@ -341,15 +342,23 @@ def enrich_cfb_offense(players: list, season: int, team_ids: list) -> list:
                 if not p:
                     p = by_id[aid] = {"id": aid, "n": person.get("displayName"), "t": str(tid),
                                       "p": (person.get("position") or {}).get("abbreviation"), "j": person.get("jersey")}
-                    if not p["n"]:
-                        continue
                 for key, val in zip(pat[1], m.groups()):
-                    v = int(val.replace(",", ""))
+                    v = int((val or "0").replace(",", ""))
                     if v:
                         p[key] = v
         for aid, v in rtg.items():
             if aid in by_id and v and by_id[aid].get("att"):
                 by_id[aid]["rtg"] = round(v, 1)
+    # o roster da ESPN vem incompleto: quem tem estatística mas não está nele é buscado um a um
+    def fill(p):
+        try:
+            a = get_json(f"{CORE}/college-football/seasons/{season}/athletes/{p['id']}")
+        except RuntimeError:
+            return
+        p.update(n=a.get("displayName"), p=(a.get("position") or {}).get("abbreviation"), j=a.get("jersey"))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(fill, [p for p in by_id.values() if not p.get("n")]))
     for p in by_id.values():
         if not p.get("td"):
             td = (p.get("rtd") or 0) + (p.get("rectd") or 0)
