@@ -840,7 +840,7 @@ body.no-scroll { overflow: hidden; }
 .stats-title { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .stats-burger { display: none; }
 .stats-fold { display: flex; gap: 8px; margin-left: auto; }
-@media (min-width: 721px) { .stats-top .seg { margin-right: 2px; } .stats-top .seg a, .stats-top .seg button { padding-left: 11px; padding-right: 11px; } }
+@media (min-width: 721px) { .stats-top .seg { margin-right: 0; } .stats-top .seg a, .stats-top .seg button { padding-left: 11px; padding-right: 11px; } }
 .drawer { position: fixed; z-index: 71; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); display: flex; flex-direction: column; background: var(--panel); box-shadow: 0 0 30px rgba(0,0,0,.35); padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); animation: drawer-in .2s ease-out; }
 @keyframes drawer-in { from { transform: translateX(-100%); } }
 .drawer .x { min-width: 44px; min-height: 40px; margin-right: -10px; }
