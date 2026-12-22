@@ -767,3 +767,13 @@ body.no-scroll { overflow: hidden; }
   .sim-btns { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   .sim-btns .btn { flex: none; }
 }
+
+/* ---------- Topo sem esfumaçado no iPhone (site na tela de início) ----------
+   Desde o iOS 26 o sistema borra o topo do app, a não ser que exista ali um elemento fixo, de largura
+   total e com cor sólida: aí a barra do relógio fica lisa nessa cor. Esta faixa só declara a cor
+   (background-clip: text não pinta nada). Precisa ter mais de 10px de altura.
+   Regras do WebKit: https://github.com/rexdotsh/ios-pwa-top-blur */
+.status-strip { display: none; }
+@media (display-mode: standalone) {
+  .status-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647; pointer-events: none; background-color: var(--head-bg); -webkit-background-clip: text; background-clip: text; }
+}
