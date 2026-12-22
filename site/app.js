@@ -440,9 +440,9 @@ function renderNFL() {
       })
       .join("")}</div>`;
   }
-  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1>${seg}${body}
+  app.innerHTML = `<h1>NFL ${esc(d.season)}</h1>${nflTabs("tabela")}${seg}${body}
     <p class="legend">z: 1º da conferência · y: campeão da divisão · x: vaga nos playoffs · e: eliminado</p>`;
-  app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
+  app.querySelectorAll(".seg button[data-v]").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
 }
 
 // ------------------------------------------------------------------ chaveamento
@@ -495,6 +495,7 @@ function renderNFLPlayoffs() {
     finalTitle: "Super Bowl",
   });
   app.innerHTML = `<h1>Playoffs da NFL ${esc(d.season)}</h1>
+    ${nflTabs("playoffs")}
     ${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
     ${started ? "" : nflPictureHTML()}
     <h2>Chaveamento</h2>
@@ -1601,6 +1602,7 @@ async function renderTeam(lg, id) {
         </div>
         ${teamOddsLine(lg, id)}
         <div class="stadium" id="stadium"></div>
+        ${lg === "nfl" ? `<a class="btn small tx-link" href="#/transferencias/${esc(id)}">Transferências</a>` : ""}
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
@@ -3288,7 +3290,7 @@ function route(keepScroll = false, force = false) {
   if (a === "comparar" || a === "temporadas" || a === "recordes") tab = "estatisticas";
   document.querySelectorAll(".tabs a").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
   // barra de baixo (celular)
-  const btab = { nfl: "nfl", "nfl-playoffs": "nfl", cfb: "cfb", "cfb-playoffs": "cfb", jogos: "jogos", estatisticas: "estatisticas" }[tab] || "";
+  const btab = { nfl: "nfl", "nfl-playoffs": "nfl", transferencias: "nfl", cfb: "cfb", "cfb-playoffs": "cfb", jogos: "jogos", estatisticas: "estatisticas" }[tab] || "";
   document.querySelectorAll(".bottom-bar [data-b]").forEach((x) => x.classList.toggle("active", x.dataset.b === btab));
   // bolinha vermelha na aba Jogos quando tem jogo acontecendo
   const nLive = [...(state.nfl?.games || []), ...recentCfb()].filter((g) => g.state === "in").length;
@@ -3308,6 +3310,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches();
+    else if (a === "transferencias") renderTransactions(b);
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);

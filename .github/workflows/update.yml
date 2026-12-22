@@ -49,6 +49,7 @@ jobs:
           fi
           python scripts/update_stadiums.py || true
           python scripts/update_depth.py || true
+          python scripts/update_athletes.py || true
       - name: Salvar dados no repositório
         id: commit
         run: |
