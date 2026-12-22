@@ -316,6 +316,7 @@ function renderPrefs() {
   const seg = (key, label, opts) => `<div class="pref"><span id="pref-${key}">${label}</span><div class="seg" role="group" aria-labelledby="pref-${key}">${opts
     .map(([v, t]) => `<button type="button" data-pref="${key}" data-v="${v}" class="${prefs[key] === v ? "on" : ""}" aria-pressed="${prefs[key] === v}">${t}</button>`).join("")}</div></div>`;
   app.innerHTML = `<h1>Preferências</h1><div class="card prefs">
+    <div id="conta"></div>
     <div class="pref"><label for="pref-home">Abrir o site em</label><select id="pref-home" class="btn">${HOME_PAGES
       .map((p) => `<option value="${esc(p.href)}" ${p.href === prefs.home ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
     ${seg("theme", "Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]])}
@@ -323,6 +324,7 @@ function renderPrefs() {
     ${Object.entries(LEAGUES).filter(([, l]) => l.money).map(([lg, l]) => seg(`cur-${lg}`, `Moeda · ${l.name}`, Object.entries(CURRENCIES).map(([k, [, name]]) => [k, name]))).join("")}
     <div id="notices"></div>
   </div>`;
+  paintConta();
   paintNotices();
   document.getElementById("pref-home").addEventListener("change", (e) => localStorage.setItem("home", e.target.value));
   app.querySelectorAll("[data-pref]").forEach((b) => b.addEventListener("click", () => {
@@ -2263,7 +2265,7 @@ async function renderFavorites() {
       ${list.length ? "" : '<p class="lede">Escolha os times que você quer acompanhar.</p>'}
       ${list.length ? '<p><button class="btn primary" id="done">Pronto</button></p>' : ""}
       ${pickerHTML()}
-      <p class="legend">Os favoritos ficam salvos neste navegador.</p>`;
+      ${conta.user ? "" : '<p class="legend">Os favoritos ficam salvos neste navegador.</p>'}`;
     paintNotices();
     app.querySelectorAll(".picker input").forEach((c) => c.addEventListener("change", () => {
       favs.toggle(c.dataset.lg, c.dataset.id);
@@ -3300,6 +3302,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "mapa") renderMap(b);
     else if (a === "favoritos") renderFavorites();
     else if (a === "preferencias") renderPrefs();
+    else if (a === "entrar") renderLogin(b);
     else if (a === "estatisticas") {
       if (b === "nfl" || b === "cfb") state.statsLg = b;
       if (c === "times") renderTeamRank(state.statsLg);

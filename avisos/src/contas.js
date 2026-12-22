@@ -1,0 +1,168 @@
+// Conta do Google: quem é a pessoa, e os favoritos, preferências e avisos dela, iguais em todos os aparelhos.
+//
+// O caminho do login:
+// 1. O site cria um segredo, que fica só no aparelho, e abre /conta/entrar com o resumo (SHA-256) dele.
+// 2. O Google devolve em /conta/volta um documento assinado, que é conferido aqui. Não existe senha nem chave para guardar.
+// 3. O site reabre em #/entrar/<código de 6 números> e troca segredo + código por uma sessão.
+// No app instalado, o iPhone pode abrir o Google numa janela que não enxerga o segredo. Nesse caso ela mostra o código, e a
+// pessoa o digita no app. O segredo impede que um código visto por outra pessoa sirva para ela entrar.
+import { DurableObject } from "cloudflare:workers";
+import { json } from "./http.js";
+
+const CERTS = "https://www.googleapis.com/oauth2/v3/certs";
+const LOGIN_TTL = 10 * 60e3; // tempo para digitar o código
+const TRIES = 5;
+const SESSION_TTL = 180 * 86400e3; // sem abrir o site
+const MAX_USERS = 200; // o site é público, e isto impede estranhos de gastar o plano grátis
+const MAX_SESSIONS = 20; // aparelhos por conta
+const KEYS = /^(favs|favLigas|avisos|home|theme|units|cur-[a-z0-9]{2,8})$/; // o que pode ser guardado (site/conta.js manda)
+const MAX_VALUE = 40e3;
+const HASH = /^[\w-]{43}$/;
+
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const sha = async (s) => b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
+
+export async function accounts(req, env, url) {
+  const db = env.CONTAS.get(env.CONTAS.idFromName("unico"));
+  const path = url.pathname.slice("/conta".length);
+  const redirect = `${url.origin}/conta/volta`;
+  const back = (to) => new Response(null, { status: 303, headers: { Location: `${env.SITE}#/entrar/${to}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  if (req.method === "GET" && !path) return json({ on: !!env.GOOGLE_CLIENT_ID });
+  if (!env.GOOGLE_CLIENT_ID) return json({ error: "login desligado" }, 503);
+
+  if (req.method === "GET" && path === "/entrar") {
+    const id = url.searchParams.get("d") || "";
+    if (!HASH.test(id)) return back("erro");
+    const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: "id_token", response_mode: "form_post", scope: "openid email profile", state: id, nonce: id, prompt: "select_account", hl: "pt-BR" });
+    return new Response(null, { status: 302, headers: { Location: `https://accounts.google.com/o/oauth2/v2/auth?${q}`, "Cache-Control": "no-store" } });
+  }
+  if (req.method !== "POST") return json({ error: "não existe" }, 404);
+  const text = await req.text();
+  if (text.length > 400e3) return json({ error: "grande demais" }, 413);
+
+  if (path === "/volta") {
+    const f = new URLSearchParams(text);
+    if (f.get("error")) return back("cancelado");
+    try {
+      const id = f.get("state") || "";
+      if (!HASH.test(id)) throw new Error("state");
+      const code = await db.login(id, await readToken(f.get("id_token") || "", env.GOOGLE_CLIENT_ID, id));
+      return back(code || "cheio");
+    } catch (e) {
+      console.log("login", String(e));
+      return back("erro");
+    }
+  }
+  let b;
+  try { b = JSON.parse(text); } catch { return json({ error: "JSON inválido" }, 400); }
+  if (path === "/pegar") {
+    if (typeof b?.secret !== "string" || b.secret.length > 100) return json({ error: "pedido inválido" }, 400);
+    const token = random();
+    const user = await db.claim(await sha(b.secret), String(b.code || ""), await sha(token));
+    return user ? json({ token, user }) : json({ error: "código errado ou vencido" }, 403);
+  }
+  if (!["/dados", "/sair", "/apagar"].includes(path)) return json({ error: "não existe" }, 404);
+  const session = typeof b?.token === "string" ? await sha(b.token) : "";
+  const out = path === "/dados" ? await db.sync(session, b.set) : path === "/sair" ? await db.leave(session) : await db.erase(session);
+  return out ? json(out) : json({ error: "sessão encerrada" }, 401);
+}
+
+// Confere a assinatura do Google e devolve a pessoa.
+let certs = { at: 0, keys: [] };
+async function readToken(token, clientId, nonce) {
+  const [h, p, s] = token.split(".");
+  const read = (x) => JSON.parse(new TextDecoder().decode(unb64(x)));
+  const { alg, kid } = read(h);
+  if (alg !== "RS256") throw new Error("algoritmo");
+  // o Google troca as chaves de tempos em tempos: chave desconhecida busca de novo, no máximo uma vez por minuto
+  const age = Date.now() - certs.at;
+  if (age > 3600e3 || (age > 60e3 && !certs.keys.some((k) => k.kid === kid))) {
+    const r = await fetch(CERTS, { signal: AbortSignal.timeout(8e3) });
+    if (!r.ok) throw new Error(`chaves do Google: HTTP ${r.status}`);
+    certs = { at: Date.now(), keys: (await r.json()).keys };
+  }
+  const jwk = certs.keys.find((k) => k.kid === kid);
+  if (!jwk) throw new Error("chave desconhecida");
+  const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e }, rsa, false, ["verify"]);
+  if (!await crypto.subtle.verify(rsa, key, unb64(s), new TextEncoder().encode(`${h}.${p}`))) throw new Error("assinatura");
+  const c = read(p);
+  if (!["https://accounts.google.com", "accounts.google.com"].includes(c.iss) || c.aud !== clientId || c.nonce !== nonce || !(c.exp * 1000 > Date.now()) || !c.sub) throw new Error("documento de outro login");
+  return { id: String(c.sub), email: String(c.email || ""), name: String(c.name || c.email || "").slice(0, 100) };
+}
+
+export class Contas extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT, name TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS data (user TEXT, k TEXT, v TEXT, PRIMARY KEY (user, k));
+      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT, seen INTEGER);
+      CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, user TEXT, code TEXT, tries INTEGER, at INTEGER);`);
+  }
+  one(q, ...a) { return [...this.sql.exec(q, ...a)][0]; }
+
+  // o Google confirmou: guarda a pessoa e devolve o código; null se não cabe mais gente
+  login(id, u) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM logins WHERE at < ?", now - LOGIN_TTL);
+    this.sql.exec("DELETE FROM sessions WHERE seen < ?", now - SESSION_TTL);
+    if (!this.one("SELECT id FROM users WHERE id = ?", u.id) && this.one("SELECT COUNT(*) AS n FROM users").n >= MAX_USERS) return null;
+    this.sql.exec("INSERT INTO users VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email, name = excluded.name", u.id, u.email, u.name, now);
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
+    this.sql.exec("INSERT OR REPLACE INTO logins VALUES (?, ?, ?, 0, ?)", id, u.id, code, now);
+    return code;
+  }
+
+  claim(id, code, hash) {
+    const l = this.one("SELECT * FROM logins WHERE id = ?", id);
+    if (!l) return null;
+    const ok = l.code === code && Date.now() - l.at < LOGIN_TTL;
+    // código certo ou tentativas demais: este login acabou
+    if (ok || l.tries + 1 >= TRIES) this.sql.exec("DELETE FROM logins WHERE id = ?", id);
+    else this.sql.exec("UPDATE logins SET tries = tries + 1 WHERE id = ?", id);
+    const user = ok && this.user(l.user);
+    if (!user) return null;
+    this.sql.exec("INSERT INTO sessions VALUES (?, ?, ?)", hash, l.user, Date.now());
+    this.sql.exec("DELETE FROM sessions WHERE user = ?1 AND hash NOT IN (SELECT hash FROM sessions WHERE user = ?1 ORDER BY seen DESC, rowid DESC LIMIT ?2)", l.user, MAX_SESSIONS);
+    return user;
+  }
+
+  user(id) { return this.one("SELECT id, email, name FROM users WHERE id = ?", id) || null; }
+
+  // de quem é a sessão; null se não vale mais
+  who(hash) {
+    const s = this.one("SELECT * FROM sessions WHERE hash = ?", hash);
+    const now = Date.now();
+    if (!s || now - s.seen > SESSION_TTL) return null;
+    if (now - s.seen > 86400e3) this.sql.exec("UPDATE sessions SET seen = ? WHERE hash = ?", now, hash);
+    return this.user(s.user);
+  }
+
+  // grava o que mudou no aparelho (null apaga) e devolve tudo o que a conta tem
+  sync(hash, set) {
+    const user = this.who(hash);
+    if (!user) return null;
+    const read = () => Object.fromEntries([...this.sql.exec("SELECT k, v FROM data WHERE user = ?", user.id)].map((r) => [r.k, r.v]));
+    let data = read();
+    for (const [k, v] of Object.entries(set && typeof set === "object" ? set : {})) {
+      if (!KEYS.test(k) || (data[k] ?? null) === v) continue;
+      if (v === null) this.sql.exec("DELETE FROM data WHERE user = ? AND k = ?", user.id, k);
+      else if (typeof v === "string" && v.length <= MAX_VALUE && (k in data || Object.keys(data).length < 40)) this.sql.exec("INSERT OR REPLACE INTO data VALUES (?, ?, ?)", user.id, k, v);
+      data = read();
+    }
+    return { user, data };
+  }
+
+  leave(hash) { this.sql.exec("DELETE FROM sessions WHERE hash = ?", hash); return {}; }
+
+  erase(hash) {
+    const user = this.who(hash);
+    if (!user) return null;
+    for (const t of ["data", "sessions", "logins"]) this.sql.exec(`DELETE FROM ${t} WHERE user = ?`, user.id);
+    this.sql.exec("DELETE FROM users WHERE id = ?", user.id);
+    return {};
+  }
+}
