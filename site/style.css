@@ -147,6 +147,14 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .bk-tools .bk-full-btn { margin-left: auto; }
 .bk.full { position: fixed; inset: 0; z-index: 200; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .bk.full .bk-view { flex: 1; min-height: 0; }
+.bk-conf { position: absolute; text-align: center; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 40px; line-height: 1; color: var(--muted); }
+/* celular em pé: a tela cheia aparece deitada, já no sentido de quem vira o aparelho */
+.bk.rot { inset: 0 auto auto 100vw; width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; padding: 0 env(safe-area-inset-bottom) 0 env(safe-area-inset-top); }
+/* na tela cheia do celular os botões ficam sobre o vão de baixo da chave, para ela usar a altura toda */
+@media (max-width: 600px), (max-height: 600px) {
+  .bk.full .bk-tools { position: absolute; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom) / 2); transform: translateX(-50%); padding: 0; border: 0; background: none; }
+  .bk.full .bk-tools button { height: 36px; }
+}
 
 /* Jogos */
 .match { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }

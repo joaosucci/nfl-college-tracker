@@ -1,4 +1,6 @@
-// Chave dos playoffs: uma metade de cada lado e a final no meio, com arrastar, zoom e tela cheia.
+// Chave dos playoffs, com arrastar, zoom e tela cheia. Dois desenhos:
+//   largo: uma metade de cada lado e a final no meio (computador e celular deitado)
+//   empilhado: uma metade em cima da outra e a final à direita (celular em pé)
 // Usada nos playoffs da temporada atual e nas temporadas passadas (NFL e college).
 //
 // Nó da árvore: { match, kids: [de cima, de baixo] }  ou  { bye: lado }
@@ -23,25 +25,29 @@ function brBox(node, x, y, extra = "") {
   const tag = m.href ? "a" : "div";
   return `<${tag} class="bk-box${extra}"${m.href ? ` href="${m.href}" draggable="false"` : ""} style="left:${x}px;top:${top}px">${inner}</${tag}>`;
 }
-const brDepth = (n) => (!n || n.bye ? (n ? 1 : 0) : 1 + Math.max(0, ...(n.kids || []).map(brDepth)));
+const brSpecs = {}; // a chave de cada página, para redesenhar quando o celular vira
+const brPhone = () => Math.min(window.innerWidth, window.innerHeight) < 600;
+const brPortrait = () => window.innerHeight > window.innerWidth;
 
 // spec: { key, left, right, final, heads, leftTitle, rightTitle, finalTitle }; heads vai da 1ª rodada até a semifinal
-function bracketHTML(spec) {
-  const narrow = window.innerWidth < 720;
+function brDraw(spec, stack) {
+  const narrow = brPhone();
   const gap = narrow ? 18 : 34;
-  const pitch = narrow ? 180 : 124;
+  const pitch = 124;
   const cols = spec.heads.length;
   const colX = (i) => 12 + i * (BRK.w + gap);
-  const total = cols * 2 + 1;
+  const total = stack ? cols + 1 : cols * 2 + 1;
   const width = colX(total - 1) + BRK.w + 12;
-  const leaves = Math.max(cols > 1 ? 2 ** (cols - 1) : 1, 1);
-  const bodyH = Math.max(leaves * pitch, 330);
+  const leaves = cols > 1 ? 2 ** (cols - 1) : 1;
+  const split = stack && cols ? 26 : 0; // respiro entre as duas metades
+  const half = Math.max(leaves * pitch, stack && cols ? 150 : 330);
+  const bodyH = stack && cols ? half * 2 + split : half;
   const height = BRK.head + bodyH + 12;
   const mid = BRK.head + bodyH / 2;
   let boxes = "";
   let lines = "";
 
-  const drawSide = (root, mirror) => {
+  const drawSide = (root, mirror, second, top) => {
     if (!root) return;
     // cada nó ocupa uma faixa vertical; os filhos dividem a faixa ao meio
     const place = (n, level, y0, y1) => {
@@ -55,32 +61,36 @@ function bracketHTML(spec) {
         if (k.loose) return;
         const from = mirror ? x + BRK.w + gap : x - gap;
         const to = mirror ? x + BRK.w : x;
-        const half = (from + to) / 2;
+        const turn = (from + to) / 2;
         const ty = y + (i ? 1 : -1) * (BRK.row / 2); // chega na linha do próprio time
-        lines += `<path d="M${from} ${ky}H${half}V${ty}H${to}"${n.match?.[i ? "b" : "a"]?.team ? ' class="on"' : ""}/>`;
+        lines += `<path d="M${from} ${ky}H${turn}V${ty}H${to}"${n.match?.[i ? "b" : "a"]?.team ? ' class="on"' : ""}/>`;
       });
       return y;
     };
-    const y = place(root, cols - 1, BRK.head, BRK.head + bodyH);
+    const y = place(root, cols - 1, top, top + half);
     const x = colX(mirror ? cols + 1 : cols - 1);
     const from = mirror ? x : x + BRK.w;
     const to = mirror ? x - gap : x + BRK.w + gap;
-    const ty = y + (mirror ? 1 : -1) * (BRK.row / 2);
-    lines += `<path d="M${from} ${y}H${(from + to) / 2}V${ty}H${to}"${spec.final.match[mirror ? "b" : "a"]?.team ? ' class="on"' : ""}/>`;
+    const ty = (stack ? mid : y) + (second ? 1 : -1) * (BRK.row / 2);
+    lines += `<path d="M${from} ${y}H${(from + to) / 2}V${ty}H${to}"${spec.final.match[second ? "b" : "a"]?.team ? ' class="on"' : ""}/>`;
   };
-  drawSide(spec.left, false);
-  drawSide(spec.right, true);
+  drawSide(spec.left, false, false, BRK.head);
+  drawSide(spec.right, !stack, true, stack ? BRK.head + half + split : BRK.head);
   boxes += brBox(spec.final, colX(cols), mid, " final");
 
   const champ = [spec.final.match.a, spec.final.match.b].find((s) => s?.res === "win");
   if (champ) boxes += `<div class="bk-champ" style="left:${colX(cols) - gap / 2}px;width:${BRK.w + gap}px;top:${mid - BRK.cap - BRK.row - 112}px">${img(champ.team.logo)}<b>Campeão</b></div>`;
 
   const head = (i, t, sub) => `<div class="bk-head" style="left:${colX(i) - gap / 2}px;width:${BRK.w + gap}px">${sub ? `<small>${esc(sub)}</small>` : ""}${esc(t)}</div>`;
-  const heads = spec.heads.map((t, i) => head(i, t, spec.leftTitle) + head(total - 1 - i, t, spec.rightTitle)).join("") + head(cols, spec.finalTitle);
+  const heads = spec.heads.map((t, i) => (stack ? head(i, t) : head(i, t, spec.leftTitle) + head(total - 1 - i, t, spec.rightTitle))).join("") + head(cols, spec.finalTitle)
+    + (stack ? [spec.leftTitle, spec.rightTitle].map((t, i) => (t ? `<div class="bk-conf" style="left:${colX(cols - 1)}px;width:${BRK.w}px;top:${BRK.head + (i ? half + split : 0) + 24}px">${esc(t)}</div>` : "")).join("") : "");
 
-  return `<div class="bk" data-bk="${esc(spec.key)}" data-w="${width}" data-h="${height}">
-    <div class="bk-view"><div class="bk-canvas" style="width:${width}px;height:${height}px">
-      <svg width="${width}" height="${height}" aria-hidden="true">${lines}</svg>${heads}${boxes}</div></div>
+  return { width, height, html: `<svg width="${width}" height="${height}" aria-hidden="true">${lines}</svg>${heads}${boxes}` };
+}
+function bracketHTML(spec) {
+  brSpecs[spec.key] = spec;
+  return `<div class="bk" data-bk="${esc(spec.key)}">
+    <div class="bk-view"><div class="bk-canvas"></div></div>
     <div class="bk-tools">
       <button type="button" data-z="out" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
       <button type="button" data-z="in" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
@@ -94,8 +104,10 @@ function bindBrackets(root = document) {
   root.querySelectorAll(".bk").forEach((el) => {
     const view = el.querySelector(".bk-view");
     const canvas = el.querySelector(".bk-canvas");
-    const W = +el.dataset.w, H = +el.dataset.h;
-    const v = (brViews[el.dataset.bk] ||= { s: 0, x: 0, y: 0, full: false });
+    const spec = brSpecs[el.dataset.bk];
+    // full: tela cheia; auto: abriu (ou passou a depender) de virar o aparelho, então fecha ao desvirar
+    const v = (brViews[el.dataset.bk] ||= { s: 0, x: 0, y: 0, full: false, auto: false, stack: null });
+    let W = 1, H = 1, rot = false, drawn = null;
     let fit = 1;
     const MAX = 2.5;
 
@@ -112,7 +124,24 @@ function bindBrackets(root = document) {
       el.querySelector('[data-z="out"]').disabled = !zoomed;
       el.querySelector('[data-z="in"]').disabled = v.s >= MAX;
     };
+    // escolhe o desenho e a posição da tela; só refaz o que mudou
+    const draw = () => {
+      rot = v.full && brPhone() && brPortrait(); // aparelho em pé: a chave é que deita
+      const stack = brPhone() && brPortrait() && !v.full;
+      el.classList.toggle("full", v.full);
+      el.classList.toggle("rot", rot);
+      el.querySelector(".bk-full-btn").textContent = v.full ? "Fechar" : brPhone() ? "Virar de lado" : "Tela cheia";
+      if (drawn === stack) return;
+      drawn = stack;
+      const d = brDraw(spec, stack);
+      W = d.width; H = d.height;
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      canvas.innerHTML = d.html;
+      if (v.stack !== stack) { v.stack = stack; v.s = 0; }
+    };
     const measure = () => {
+      draw();
       const wasFit = !v.s || v.s <= fit * 1.01;
       const vw = view.clientWidth;
       if (!vw) return;
@@ -131,9 +160,8 @@ function bindBrackets(root = document) {
     };
     const setFull = (on) => {
       v.full = on;
+      v.auto = false;
       v.s = 0;
-      el.classList.toggle("full", on);
-      el.querySelector(".bk-full-btn").textContent = on ? "Fechar" : "Tela cheia";
       measure();
     };
 
@@ -150,7 +178,10 @@ function bindBrackets(root = document) {
     // dedo e mouse: um ponteiro arrasta, dois fazem pinça
     const pts = new Map();
     let moved = false, start = null, pinch = null;
-    const local = (e) => { const r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const local = (e) => {
+      const r = view.getBoundingClientRect();
+      return rot ? { x: e.clientY - r.top, y: r.right - e.clientX } : { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
     const grip = () => {
       const [a, b] = [...pts.values()];
       return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -208,8 +239,21 @@ function bindBrackets(root = document) {
     // Safari: a pinça não pode dar zoom na página inteira
     view.addEventListener("gesturestart", (e) => e.preventDefault());
 
-    el.classList.toggle("full", v.full);
-    el.querySelector(".bk-full-btn").textContent = v.full ? "Fechar" : "Tela cheia";
+    // virar o celular com a chave na tela abre em tela cheia; desvirar fecha
+    let seen = false, wasPortrait = brPortrait();
+    new IntersectionObserver((es) => { seen = es[es.length - 1].intersectionRatio >= 0.4; }, { threshold: [0, 0.4, 1] }).observe(view);
+    const onTurn = () => {
+      if (!el.isConnected) { window.removeEventListener("resize", onTurn); return; }
+      const p = brPortrait();
+      if (brPhone() && p !== wasPortrait) {
+        if (!p && (seen || v.full)) { v.full = true; v.auto = true; v.s = 0; }
+        else if (p && v.auto) { v.full = false; v.auto = false; v.s = 0; }
+      }
+      wasPortrait = p;
+      measure();
+    };
+    window.addEventListener("resize", onTurn);
+    if (v.auto && brPortrait()) { v.full = false; v.auto = false; }
     measure();
     new ResizeObserver(measure).observe(el);
   });
