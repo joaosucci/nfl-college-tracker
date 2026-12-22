@@ -2,7 +2,7 @@
 """Baixa os dados da API pública da ESPN e gera os JSON usados pelo site.
 
 Uso:
-    python scripts/update_data.py            # só atualiza se há jogo ao vivo ou que acabou há pouco
+    python scripts/update_data.py            # só atualiza se há jogo ao vivo, que acabou há pouco ou que ficou para trás
     python scripts/update_data.py --window 36  # ...ou que acabou nas últimas 36h
     python scripts/update_data.py --force    # atualiza tudo agora
 
@@ -139,6 +139,44 @@ def should_update(boards: dict, hours: float) -> bool:
                 # jogo dura ~3h30; conta a partir do fim aproximado
                 if now - (start + dt.timedelta(hours=3.5)) < dt.timedelta(hours=hours):
                     return True
+    return False
+
+
+GAME_HOURS = 3.5   # duração aproximada de um jogo
+SETTLE_HOURS = 8   # a ESPN ainda corrige estatísticas depois do jogo: atualiza mais uma vez
+
+
+def load_saved(name: str) -> dict:
+    try:
+        with open(os.path.join(DATA_DIR, name), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def missed_game(boards: dict, saved: dict, updated: str | None, now: dt.datetime) -> bool:
+    """True se os dados salvos ficaram para trás: o GitHub atrasa ou pula execuções do cron,
+    e aí o fim de um jogo pode passar sem nenhuma atualização."""
+    if not updated:
+        return True
+    last = dt.datetime.fromisoformat(updated)
+    for lg, sb in boards.items():
+        if not sb.get("events"):
+            continue  # placar não respondeu: melhor manter o que já está salvo
+        old = {g["id"]: g for g in saved.get(lg, {}).get("games", [])}
+        games = {**old, **{ev["id"]: game_brief(ev) for ev in sb["events"]}}
+        current = {ev["id"] for ev in sb["events"]}
+        for gid, g in games.items():
+            end = dt.datetime.fromisoformat(g["date"].replace("Z", "+00:00")) + dt.timedelta(hours=GAME_HOURS)
+            before = old.get(gid, {}).get("state")
+            if g["state"] == "post":
+                # acabou e ainda está salvo como ao vivo ou por começar
+                if before in ("in", "pre"):
+                    return True
+                if g.get("completed") and any(last < mark <= now for mark in (end, end + dt.timedelta(hours=SETTLE_HOURS))):
+                    return True
+            elif gid not in current and end < now:
+                return True  # a semana virou antes de salvar o resultado
     return False
 
 
@@ -573,8 +611,10 @@ def main() -> int:
     args = ap.parse_args()
 
     boards = scoreboards()
-    if not args.force and not should_update(boards, args.window):
-        print(f"Nenhum jogo em andamento nem terminado nas últimas {args.window}h. Nada a atualizar.")
+    saved = {lg: load_saved(f"{lg}.json") for lg in LEAGUES}
+    missed = missed_game(boards, saved, load_saved("meta.json").get("updated"), dt.datetime.now(dt.timezone.utc))
+    if not args.force and not missed and not should_update(boards, args.window):
+        print(f"Nenhum jogo em andamento, terminado nas últimas {args.window}h ou faltando nos dados salvos. Nada a atualizar.")
         return 0
 
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")

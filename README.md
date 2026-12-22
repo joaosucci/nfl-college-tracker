@@ -12,7 +12,8 @@ completo e a formação titular desenhada no campo. Tem modo claro e escuro.
 - `site/` é um site estático (HTML, CSS e JavaScript puro) que lê esses JSON.
 - `.github/workflows/update.yml` roda a cada 30 minutos. Se há jogo ao vivo ou que acabou na
   última hora, atualiza os dados, salva no repositório e publica no GitHub Pages. Fora disso
-  não faz nada. Uma vez por dia (7h15 de Brasília) também confere as últimas 36 horas.
+  não faz nada. O GitHub costuma atrasar ou pular execuções: por isso cada uma também confere se
+  algum jogo acabou desde a última atualização e, se acabou, atualiza. Uma vez por dia (7h15 de Brasília) também confere as últimas 36 horas.
 - A página aberta no navegador recarrega os dados sozinha a cada 5 minutos.
 
 ## Rodar localmente
