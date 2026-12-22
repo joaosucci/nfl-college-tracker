@@ -125,7 +125,8 @@ function applySynced(keys) {
   paintNotices();
   if (!state.nfl || !state.cfb) return; // o site ainda está abrindo e já vai ler os valores novos
   const page = location.hash.split("/")[1];
-  if (page === "preferencias" || page === "favoritos") route(true, true);
+  // Preferências só se redesenha se algum campo dela mudou: redesenhar fecha as ligas e os times abertos
+  if (page === "favoritos" || (page === "preferencias" && keys.some((k) => !/^(favs|favLigas|avisos)$/.test(k)))) route(true, true);
 }
 
 // ------------------------------------------------------------------ desenho
