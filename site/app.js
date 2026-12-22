@@ -1797,13 +1797,12 @@ function statsHead(title, lg, on, lgHref, extra = "") {
     </div>`;
 }
 const boardOk = (b) => (p) => p[b.k] && (!b.min || b.min(p)) && (!b.only || b.only(p));
-const statsMenuHTML = (lg, items = () => true) => Object.entries(SIDE).map(([side, groups]) => {
-  const subs = groups.map((gname) => {
-    const list = BOARD_GROUPS.find((x) => x.g === gname).items.filter(items);
-    return list.length ? `${gname === side ? "" : `<div class="side-sub">${esc(gname)}</div>`}${list.map((b) => `<a href="#/estatisticas/${lg}/${b.k}" data-k="${b.k}">${esc(b.label)}</a>`).join("")}` : "";
-  }).join("");
-  return subs && `<details class="side-group" open><summary>${esc(side)}</summary>${subs}</details>`;
+// lista de estatísticas de um lado (Ataque, Defesa, Special teams), com os subtítulos das categorias
+const sideLinksHTML = (lg, side, items = () => true) => SIDE[side].map((gname) => {
+  const list = BOARD_GROUPS.find((x) => x.g === gname).items.filter(items);
+  return list.length ? `${gname === side ? "" : `<div class="side-sub">${esc(gname)}</div>`}${list.map((b) => `<a href="#/estatisticas/${lg}/${b.k}" data-k="${b.k}">${esc(b.label)}</a>`).join("")}` : "";
 }).join("");
+const statsMenuHTML = (lg) => Object.keys(SIDE).map((side) => `<details class="side-group" open><summary>${esc(side)}</summary>${sideLinksHTML(lg, side)}</details>`).join("");
 // leva até o quadro da estatística, abrindo o que estiver recolhido. Devolve false se a página não tem o quadro
 function jumpToBoard(k) {
   const el = document.getElementById(`board-${k}`);
@@ -1829,7 +1828,17 @@ function openStatsDrawer(btn) {
   box.setAttribute("aria-label", "Estatísticas");
   // o que a ESPN não informa para esta liga fica de fora
   box.innerHTML = `<div class="modal-head"><h3>Estatísticas · ${LG_NAME[lg]}</h3><button type="button" class="x" aria-label="Fechar">×</button></div>
-    <nav class="drawer-body">${statsMenuHTML(lg, (b) => !players || players.some(boardOk(b)))}</nav>`;
+    <div class="seg drawer-tabs">${Object.keys(SIDE).map((side) => `<button type="button" data-side="${esc(side)}">${esc(side)}</button>`).join("")}</div>
+    <nav class="drawer-body"></nav>`;
+  const body = box.querySelector(".drawer-body");
+  const showSide = (side) => {
+    state.statsSide = side;
+    box.querySelectorAll(".drawer-tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.side === side); b.setAttribute("aria-pressed", b.dataset.side === side); });
+    body.innerHTML = sideLinksHTML(lg, side, (b) => !players || players.some(boardOk(b)));
+    body.scrollTop = 0;
+  };
+  box.querySelectorAll(".drawer-tabs button").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
+  showSide(state.statsSide || "Ataque");
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
     undim();
@@ -1842,10 +1851,12 @@ function openStatsDrawer(btn) {
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", close);
   box.querySelector(".x").addEventListener("click", () => { close(); btn.focus(); });
-  box.querySelectorAll("a").forEach((a) => a.addEventListener("click", (e) => {
+  body.addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
     close();
     if (jumpToBoard(a.dataset.k)) e.preventDefault(); // já está na página; senão o link leva até ela
-  }));
+  });
   box.querySelector(".x").focus({ preventScroll: true });
 }
 document.addEventListener("click", (e) => {
