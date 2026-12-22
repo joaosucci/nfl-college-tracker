@@ -654,7 +654,6 @@ table.linescore .l { text-align: left; font-weight: 700; }
 svg.wp { width: 100%; height: 220px; display: block; }
 svg.wp .mid { stroke: var(--line-strong); stroke-dasharray: 4 4; }
 svg.wp .q { stroke: var(--line); }
-svg.wp .qt { fill: var(--muted); font-size: 12px; }
 svg.wp .ln { stroke: var(--text); stroke-width: 2; }
 .drives { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 details.drive { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
@@ -764,7 +763,6 @@ table.past-st { margin-bottom: 10px; }
 .match .slot-team:hover { color: var(--accent); }
 .match.clickable { cursor: pointer; transition: border-color .15s; }
 .match.clickable:hover { border-color: var(--line-strong); }
-svg.wp .now { fill: var(--accent); }
 .rec-bar { display: inline-block; width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 6px; }
 .rec-bar span { display: block; height: 100%; background: var(--accent); }
 table.rec-pace tr.hot td { background: var(--accent-soft); }
@@ -1052,3 +1050,71 @@ body.no-scroll { overflow: hidden; }
   .stats-fold .btn { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+
+/* gráfico de chance de vitória: textos fora do SVG, que estica com a tela */
+.wp-over { position: absolute; left: 8px; right: 8px; top: 18px; height: 220px; pointer-events: none; }
+.wp-over span { position: absolute; top: 2px; padding-left: 5px; font-size: 11px; color: var(--muted); }
+.wp-over i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); }
+
+/* ---------- Natal ---------- */
+.match.xmas, .mini.xmas, .bowl-head.xmas { position: relative; overflow: visible; }
+.match.xmas .note { border-radius: 5px 5px 0 0; }
+.match.xmas .note, .mini.xmas { padding-top: 13px; }
+.xmas-hat { position: absolute; z-index: 2; top: -17px; left: -12px; width: 38px; height: 32px; transform: rotate(-16deg); pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+.mini .xmas-hat { top: -13px; left: -8px; width: 29px; height: 24px; }
+.xmas-lights { position: absolute; z-index: 1; top: 0; left: 26px; right: 8px; height: 10px; display: flex; justify-content: space-around; border-top: 1.5px solid #3c6b47; pointer-events: none; }
+.xmas-lights i { width: 5px; height: 8px; margin-top: 1px; border-radius: 45% 45% 50% 50%; background: var(--c); animation: xmas 2.4s ease-in-out calc(var(--i) * .6s) infinite; }
+@keyframes xmas { 0%, 60%, 100% { opacity: 1; box-shadow: 0 0 5px var(--c); } 30% { opacity: .35; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .xmas-lights i { animation: none; } }
+
+/* selo dos jogos encerrados que valem a pena rever */
+.worth { flex: none; padding: 1px 6px; border-radius: 3px; background: var(--win); color: var(--panel); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.match .note .worth { float: right; }
+.mini-foot .worth { margin-left: 4px; padding: 0 5px; font-size: 10px; }
+
+/* ---------- Página do jogo ---------- */
+.bowl-head { border-top: 0; position: relative; }
+.bowl-head::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; border-radius: 6px 6px 0 0; background: linear-gradient(90deg, var(--ac) 50%, var(--hc) 50%); }
+.bowl-head .bowl-team { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 24%, transparent), transparent 75%); }
+.gs-bar { position: fixed; z-index: 17; left: 0; right: 0; top: var(--gtop, 0px); padding-top: env(safe-area-inset-top); background: var(--panel); visibility: hidden; }
+.gs-on .gs-bar { visibility: visible; }
+.gs-in { max-width: 1200px; height: 46px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 28%, transparent), transparent 42%, transparent 58%, color-mix(in srgb, var(--hc) 28%, transparent)); }
+.gs-team { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.gs-team:last-child { flex-direction: row-reverse; }
+.gs-team img { width: 28px; height: 28px; object-fit: contain; }
+.gs-team.lose { opacity: .65; }
+.gs-mid { text-align: center; line-height: 1.1; font-size: 11px; color: var(--muted); }
+.gs-mid > b { display: block; font: 700 22px/1 "Barlow Condensed", sans-serif; color: var(--text); font-variant-numeric: tabular-nums; }
+.gtabs { position: sticky; z-index: 16; top: calc(var(--gtop, 0px) + env(safe-area-inset-top) + 46px); display: flex; margin: 12px -16px 14px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line-strong); }
+.gtabs button { flex: 1 0 auto; padding: 11px 6px 9px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
+.gtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.gpanel { display: none; }
+.gpanel.on { display: block; }
+.gpanel > .sec:first-child h2, .gpanel > .pv:first-child > h3:first-child { margin-top: 6px; }
+.sc-row { display: grid; grid-template-columns: 46px 22px 1fr; gap: 10px; align-items: center; }
+.sc-row .rep-score { margin: 0; }
+
+/* no escuro, cores como o preto e o azul-marinho sumiriam: clareia um pouco */
+[data-theme="dark"] .bowl-head::before { background: linear-gradient(90deg, color-mix(in srgb, var(--ac) 72%, #fff) 50%, color-mix(in srgb, var(--hc) 72%, #fff) 50%); }
+[data-theme="dark"] .bowl-head .bowl-team { background: linear-gradient(90deg, color-mix(in srgb, color-mix(in srgb, var(--tc) 72%, #fff) 30%, transparent), transparent 75%); }
+[data-theme="dark"] .gs-in { background: linear-gradient(90deg, color-mix(in srgb, color-mix(in srgb, var(--ac) 72%, #fff) 32%, transparent), transparent 42%, transparent 58%, color-mix(in srgb, color-mix(in srgb, var(--hc) 72%, #fff) 32%, transparent)); }
+
+/* cor do time no cabeçalho das páginas de time e de jogador */
+.team-head { background: linear-gradient(120deg, color-mix(in srgb, var(--team, transparent) 22%, var(--panel)), var(--panel) 65%); }
+[data-theme="dark"] .team-head { border-top-color: color-mix(in srgb, var(--team) 72%, #fff); background: linear-gradient(120deg, color-mix(in srgb, color-mix(in srgb, var(--team) 72%, #fff) 26%, var(--panel)), var(--panel) 65%); }
+
+/* página do jogador e campo do elenco no celular */
+.cmp-btn { display: inline-block; margin-top: 8px; }
+.inj-line { margin-top: 4px; }
+@media (max-width: 760px) {
+  .team-head .cmp-btn { grid-column: 3; grid-row: 1; margin: 0; }
+  .team-head .line, .team-head .inj-line { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .field { min-height: 600px; }
+  .field::after { content: none; }
+  .field .dot { width: 46px; }
+  .field .dot .ring { width: 34px; height: 34px; }
+  .field .dot .plabel { padding: 0 3px; font-size: 9px; letter-spacing: 0; white-space: nowrap; }
+  .field .dot .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
+}
