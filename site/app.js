@@ -1247,7 +1247,95 @@ function bindField(lg, container, info) {
   document.addEventListener("click", (e) => { if (pop && !pop.contains(e.target)) close(); });
 }
 
+
+// ------------------------------------------------------------------ Calendário do time
+// Todos os jogos da temporada (regular + pós-temporada). Mostra poucos antes e depois do jogo atual;
+// os botões abrem o resto. O placar ao vivo vem do placar que o site já atualiza sozinho.
+async function loadTeamSchedule(lg, id, here) {
+  const slug = lg === "cfb" ? "college-football" : "nfl";
+  const season = state[lg].season;
+  const base = `${ESPN_SITE}/${slug}/teams/${encodeURIComponent(id)}/schedule?season=${encodeURIComponent(season)}`;
+  const [reg, post] = await Promise.all([espn(`${base}&seasontype=2`).catch(() => null), espn(`${base}&seasontype=3`).catch(() => null)]);
+  if (location.hash !== here) return;
+  const el = document.getElementById("schedule");
+  if (!el) return;
+  const seen = new Set();
+  const events = [...(reg?.events || []), ...(post?.events || [])].filter((e) => !seen.has(e.id) && seen.add(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  if (!events.length) { el.innerHTML = '<p class="muted">Não consegui carregar os jogos agora.</p>'; return; }
+  state.teamSched = { lg, id, events };
+  drawTeamSchedule();
+}
+function drawTeamSchedule() {
+  const el = document.getElementById("schedule");
+  const S = state.teamSched;
+  if (!el || !S) return;
+  const { lg, id, events } = S;
+  // placar mais novo (ao vivo) do placar geral do site
+  const live = {};
+  [...(state.nfl?.games || []), ...(lg === "cfb" ? recentCfb() : [])].forEach((g) => (live[g.id] = g));
+  const sc = (x) => (x == null ? "" : typeof x === "object" ? x.displayValue ?? "" : x);
+  const rows = events.map((e) => {
+    const c = e.competitions?.[0] || {};
+    const me = c.competitors?.find((x) => x.team?.id === id) || {};
+    const op = c.competitors?.find((x) => x.team?.id !== id) || {};
+    const g = live[e.id];
+    const st = g?.state || c.status?.type?.state || "pre";
+    let myScore = sc(me.score), opScore = sc(op.score), win = me.winner;
+    if (g) {
+      const gm = g.teams.find((t) => t.id === id), go = g.teams.find((t) => t.id !== id);
+      if (gm && go) { myScore = gm.score; opScore = go.score; win = gm.winner; }
+    }
+    return { e, c, me, op, st, myScore, opScore, win, status: g?.status || c.status?.type?.shortDetail || "" };
+  });
+  const liveIdx = rows.findIndex((r) => r.st === "in");
+  const nextIdx = rows.findIndex((r) => r.st === "pre");
+  const pivot = liveIdx >= 0 ? liveIdx : nextIdx >= 0 ? nextIdx : rows.length;
+  S.before = S.before ?? 3;
+  S.after = S.after ?? 3;
+  const from = Math.max(0, pivot - S.before);
+  const to = Math.min(rows.length, pivot + (liveIdx >= 0 ? 1 : 0) + S.after);
+  let rec = { w: 0, l: 0, t: 0 };
+  const line = (r, i) => {
+    const { e, c, op, st } = r;
+    const d = new Date(e.date);
+    const when = d.toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
+    const tag = e.seasonType?.type === 3 ? (c.notes?.[0]?.headline || "Pós-temporada").replace(/ Presented by .*/, "") : lg === "nfl" && e.week?.number ? `Semana ${e.week.number}` : e.week?.number ? `Semana ${e.week.number}` : "";
+    const where = op.homeAway === "home" ? "@" : c.neutralSite ? "x" : "vs";
+    const opT = op.team || {};
+    const logo = opT.logos?.[0]?.href || opT.logo || "";
+    const rank = op.curatedRank?.current && op.curatedRank.current < 99 ? `<span class="muted small">#${op.curatedRank.current}</span> ` : "";
+    let res;
+    if (st === "post") {
+      const r2 = r.win ? "V" : r.win === false && r.myScore !== r.opScore ? "D" : "E";
+      res = `<span class="res ${r2 === "V" ? "w" : r2 === "D" ? "l" : ""}">${r2}</span> <b>${esc(r.myScore)}-${esc(r.opScore)}</b>`;
+    } else if (st === "in") {
+      res = `<span class="live">AO VIVO</span> <b>${esc(r.myScore)}-${esc(r.opScore)}</b> <span class="muted small">${esc(r.status)}</span>`;
+    } else {
+      const tbd = c.status?.type?.detail?.includes("TBD") || e.timeValid === false;
+      res = `<span class="muted">${tbd ? "horário a definir" : esc(d.toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }))}</span>${c.broadcasts?.[0]?.media?.shortName ? ` <span class="muted small">· ${esc(c.broadcasts[0].media.shortName)}</span>` : ""}`;
+    }
+    return `<a class="sched-row ${st === "in" ? "is-live" : ""} ${i === pivot && st === "pre" ? "is-next" : ""}" href="${gameHref(lg, e.id)}">
+      <span class="sd"><span class="small muted">${esc(tag)}</span><span>${esc(when)}</span></span>
+      <span class="so"><span class="muted small">${where}</span> ${logo ? `<img src="${esc(logo)}" alt="" loading="lazy">` : ""}${rank}${esc(opT.shortDisplayName || opT.displayName || opT.abbreviation || "")}</span>
+      <span class="sr">${res}</span></a>`;
+  };
+  rows.forEach((r) => { if (r.st === "post") { if (r.win) rec.w++; else if (r.myScore === r.opScore) rec.t++; else rec.l++; } });
+  const hidBefore = from, hidAfter = rows.length - to;
+  el.innerHTML = `<div class="card sched">
+    <p class="muted small sched-sum">${rows.length} jogos · campanha nestes jogos ${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""} · toque num jogo para ver as estatísticas${liveIdx >= 0 ? " ou acompanhar ao vivo" : " ou a prévia"}</p>
+    ${hidBefore ? `<button class="btn small sched-more" data-m="before">Mostrar jogos anteriores (${hidBefore})</button>` : S.before > 3 ? `<button class="btn small sched-more" data-m="before-less">Esconder jogos anteriores</button>` : ""}
+    ${rows.slice(from, to).map((r, k) => line(r, from + k)).join("") || '<p class="muted">Nenhum jogo.</p>'}
+    ${hidAfter ? `<button class="btn small sched-more" data-m="after">Mostrar próximos jogos (${hidAfter})</button>` : S.after > 3 ? `<button class="btn small sched-more" data-m="after-less">Esconder próximos jogos</button>` : ""}
+  </div>`;
+  el.querySelectorAll(".sched-more").forEach((b) => b.addEventListener("click", () => {
+    const m = b.dataset.m;
+    if (m === "before") S.before = 99; else if (m === "after") S.after = 99; else if (m === "before-less") S.before = 3; else S.after = 3;
+    drawTeamSchedule();
+  }));
+}
+
 async function renderTeam(lg, id) {
+  if (state.teamSched?.id !== id) state.teamSched = null;
   const d = state[lg];
   const t = allTeams(lg).find((x) => x.id === id);
   if (!t) {
@@ -1283,6 +1371,7 @@ async function renderTeam(lg, id) {
       </div>
       <button class="btn fav-btn ${isFav ? "on" : ""}" id="fav-toggle">${isFav ? "★ Favorito" : "☆ Seguir time"}</button>
     </div>
+    ${secOpen("schedule", "Jogos da temporada")}<div id="schedule"><p class="muted">Carregando jogos…</p></div></details>
     ${secOpen("coaches", "Comissão técnica")}<div id="coaches"><p class="muted">Carregando…</p></div></details>
     ${secOpen("highlights", "Destaques do elenco")}<div id="highlights"><p class="muted">Carregando jogadores…</p></div></details>
     ${secOpen("roster", "Elenco")}
@@ -1300,6 +1389,7 @@ async function renderTeam(lg, id) {
   irPop.querySelector(".x").addEventListener("click", closeIR);
   irPop.addEventListener("click", (e) => e.stopPropagation());
   window.addEventListener("hashchange", closeIR, { once: true });
+  loadTeamSchedule(lg, id, location.hash);
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
     const el = document.getElementById("stadium");
@@ -2819,6 +2909,7 @@ function route(keepScroll = false, force = false) {
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
   // atualização automática: só a lista de jogos é redesenhada (e só o que mudou). A página do jogo tem o próprio relógio;
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
+  if (keepScroll && a === "time") drawTeamSchedule(); // placar ao vivo no calendário do time
   if (keepScroll && !force && !(a === "jogos" || !parts.length)) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {

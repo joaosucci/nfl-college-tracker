@@ -696,3 +696,27 @@ body.no-scroll { overflow: hidden; }
   .bottom-bar .lg-logo { width: 25px; height: 25px; object-fit: contain; filter: grayscale(1) brightness(1.6); opacity: .8; }
   .bottom-bar .active .lg-logo { filter: none; opacity: 1; }
 }
+
+/* ---------- Calendário do time ---------- */
+.sched { padding: 6px 12px 10px; }
+.sched-sum { margin: 6px 0 8px; }
+.sched-more { display: block; width: 100%; margin: 6px 0; }
+.sched-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; border-radius: 4px; }
+.sched-row:hover { background: var(--bg); }
+.sched-row:last-of-type { border-bottom: 0; }
+.sched-row .sd { display: flex; flex-direction: column; line-height: 1.2; font-size: 14px; }
+.sched-row .sd .small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-row .so { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-row .so img { width: 22px; height: 22px; object-fit: contain; flex: none; }
+.sched-row .sr { text-align: right; white-space: nowrap; font-size: 14px; }
+.sched-row .res { display: inline-block; width: 20px; text-align: center; font-weight: 700; border-radius: 3px; font-size: 12px; color: #fff; background: var(--muted); }
+.sched-row .res.w { background: #2e7d32; }
+.sched-row .res.l { background: var(--accent); }
+.sched-row.is-live { background: var(--accent-soft); }
+.sched-row.is-next { box-shadow: inset 3px 0 0 var(--accent); }
+@media (max-width: 720px) {
+  .sched-row { grid-template-columns: 78px minmax(0, 1fr) auto; gap: 8px; padding: 7px 4px; }
+  .sched-row .sd { font-size: 12.5px; }
+  .sched-row .sr { font-size: 13px; }
+  .sched-row .sr .small { display: none; }
+}
