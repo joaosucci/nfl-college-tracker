@@ -53,9 +53,9 @@ function teamHighlights(players, teamId) {
 function playerCard(lg, p, label) {
   if (!p) return "";
   return `<div class="card"><div class="player">
-    <img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+    <img class="shot" src="${headshot(lg, esc(p.id))}" alt="" data-n="${esc(p.n)}" loading="lazy" onerror="photoFail(this)">
     <div><div class="cat">${esc(label)}</div>
-    <div class="name"><a href="${playerHref(lg, p.id)}">${esc(p.n)}</a> <span class="muted small">${esc(p.p || "")}</span></div>
+    <div class="name"><a href="${playerHref(lg, p.id)}">${esc(p.n)}</a> ${kit(lg).soccer ? "" : `<span class="muted small">${esc(p.p || "")}</span>`}</div>
     <div class="line">${esc(kit(lg).line(p))}</div></div></div></div>`;
 }
 
@@ -65,7 +65,7 @@ async function renderPlayer(lg, id) {
   const base = `${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`;
   let info, stats, log;
   try {
-    [info, stats, log] = await Promise.all([espn(base), espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog`).catch(() => null)]);
+    [info, stats, log] = await Promise.all([espn(base), kit(lg).soccer ? null : espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog`).catch(() => null)]);
   } catch (e) {
     app.innerHTML = '<p class="muted">Não consegui carregar este jogador agora.</p>';
     return;
@@ -77,14 +77,16 @@ async function renderPlayer(lg, id) {
   const t = teams[String(team.id)];
   let mine = null;
   try { mine = (await loadPlayers(lg)).find((p) => String(p.id) === String(id)); } catch (e) { /* ok */ }
+  const sc = kit(lg).soccer, posOf = kit(lg).posShort || ((x) => x || "");
   const bio = [
-    ["Posição", kit(lg).pos?.[a.position?.abbreviation] || a.position?.displayName],
+    ["Posição", kit(lg).pos?.[posOf(a.position?.abbreviation)] || a.position?.displayName],
     ["Número", a.displayJersey],
     ["Idade", a.age ? `${a.age} anos` : ""],
     ["Altura", fmtHeight(a.displayHeight)],
     ["Peso", fmtWeight(a.displayWeight)],
-    ["Nascimento", [a.displayDOB, a.displayBirthPlace].filter(Boolean).join(" · ")],
-    [LEAGUES[lg].pro ? "Experiência" : "Ano", String(a.displayExperience || "").replace(/^(\d+)\w+ Season$/, "$1ª temporada").replace(/^Rookie$/, "Novato")],
+    ["Nascimento", [a.displayDOB, sc ? String(a.displayBirthPlace || "").replace(/[^,]+$/, (c) => ` ${natPT(c.trim())}`).trim() : a.displayBirthPlace].filter(Boolean).join(" · ")],
+    ["Nacionalidade", sc ? natPT(a.citizenship) : ""],
+    [LEAGUES[lg].pro ? "Experiência" : "Ano", String(sc ? "" : a.displayExperience || "").replace(/^(\d+)\w+ Season$/, "$1ª temporada").replace(/^Rookie$/, "Novato")],
     ["Draft", String(a.displayDraft || "").replace(/^(\d+): Rd (\d+), Pk (\d+)/, "$1 · $2ª rodada, pick $3")],
     ["College", LEAGUES[lg].pro ? a.college?.name : ""],
   ].filter(([, v]) => v);
@@ -113,29 +115,31 @@ async function renderPlayer(lg, id) {
         const opp = ev.opponent || {};
         const res = ev.gameResult ? `<span class="${ev.gameResult === "W" ? "pos" : ev.gameResult === "L" ? "neg" : ""}">${ev.gameResult === "W" ? "V" : ev.gameResult === "L" ? "D" : "E"}</span> ${esc(ev.score || "")}` : "";
         const date = ev.gameDate ? new Date(ev.gameDate).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "";
-        return `<tr><td>${esc(date)}</td><td class="l"><span class="team">${esc(ev.atVs || "")} ${img(opp.logo)}<span>${esc(opp.abbreviation || "")}</span></span></td><td class="l">${res}</td>${e.stats.map((v) => `<td>${esc(brNum(v))}</td>`).join("")}</tr>`;
+        return `<tr><td>${esc(date)}</td><td class="l"><span class="team">${sc ? (ev.atVs === "@" ? "fora" : "casa") : esc(ev.atVs || "")} ${img(opp.logo)}<span>${esc(opp.abbreviation || "")}</span></span></td><td class="l">${res}</td>${e.stats.map((v) => `<td>${esc(brNum(v))}</td>`).join("")}</tr>`;
       })
       .join("");
     if (rows) {
-      gamelog = `<h2>Jogo a jogo · ${esc(st0.displayName.replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => `<th title="${esc(log.displayNames?.[i] || "")}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      gamelog = `<h2>Jogo a jogo · ${esc(st0.displayName.replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs").replace(/^(\d{4}) Brasileiro.*/, "$1"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => (sc && SC_LOG[l]) || [l, log.displayNames?.[i] || ""]).map(([l, name]) => `<th title="${esc(name)}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
     }
   }
 
   app.innerHTML = `
     <div class="team-head" style="--team:${teamColor(lg, t)}">
-      <img class="player-photo" src="${headshot(lg, esc(id))}" alt="" onerror="this.style.visibility='hidden'">
+      <img class="player-photo" src="${headshot(lg, esc(id))}" alt="" data-n="${esc(a.displayName || "")}" onerror="photoFail(this)">
       <div><h1>${esc(a.displayName || mine?.n || "")} ${status}</h1>
-        <div class="muted">${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name)}</a> · ` : team.displayName ? esc(team.displayName) + " · " : ""}${esc(a.position?.abbreviation || "")} ${esc(a.displayJersey || "")}</div>
+        <div class="muted">${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name)}</a> · ` : team.displayName ? esc(team.displayName) + " · " : ""}${sc ? esc(kit(lg).pos[posOf(a.position?.abbreviation)] || "") : esc(a.position?.abbreviation || "")} ${esc(a.displayJersey || "")}</div>
         ${mine ? `<div class="line" style="margin-top:6px">${esc(kit(lg).line(mine))}</div>` : ""}
         ${mine ? `<a class="btn small cmp-btn" href="#/comparar/${lg}/j/${encodeURIComponent(id)}/-">Comparar</a>` : ""}
         ${inj ? `<div class="small neg inj-line">Lesão: ${esc(inj.status || "")} ${esc(inj.details?.type || "")}</div>` : ""}
       </div>
     </div>
+    ${sc ? scSeasonHTML(lg, mine) : ""}
     <h2>Perfil</h2>
     <div class="card"><dl class="bio">${bio.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
-    <div id="contract"></div>
+    <div id="contract"></div>${sc ? '<div id="clubs"></div>' : ""}
     ${gamelog}
     ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
+  if (sc) fillClubs(lg, id, location.hash);
   if (LEAGUES[lg].has.salary) fillContract(String(id), location.hash);
 }
 const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral", averages: "Médias por jogo", totals: "Totais", miscellaneous: "Outros" };

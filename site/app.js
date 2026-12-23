@@ -53,7 +53,7 @@ function route(keepScroll = false, force = false) {
     return;
   }
   // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
-  if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["temporadas", "recordes", "mapa", "simular"].includes(a) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
+  if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["recordes", "mapa", "simular"].includes(a) || (a === "temporadas" && !kit(b).past) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
   const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
   document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   // aviso no item Jogos quando tem jogo acontecendo
@@ -86,7 +86,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);
-    else if (a === "temporadas") renderSeasons(b, c);
+    else if (a === "temporadas") { if (LEAGUES[b] && kit(b).past) kit(b).past(b, c); else renderSeasons(b, c); }
     else if (a === "recordes") renderRecords(b);
     else if (a === "mapa") renderMap(b);
     else if (a === "favoritos") renderFavorites();

@@ -1,5 +1,6 @@
 // Lê o placar da ESPN e descobre o que mudou entre duas consultas. Nada aqui usa rede: dá para testar com dados salvos.
 import { LEAGUES } from "./leagues.js";
+import { readGoals } from "./soccer.js";
 
 export const SOON = 30 * 60e3; // lembrete antes do jogo
 const STATES = { pre: 0, in: 1, post: 2 };
@@ -20,7 +21,7 @@ export function readGame(lg, e) {
   const c = e.competitions[0];
   const st = c.status || e.status;
   const start = Date.parse(e.date), left = start - Date.now();
-  const lp = c.situation?.lastPlay;
+  const lp = c.situation?.lastPlay, { soccer } = LEAGUES[lg];
   return {
     lg, id: String(e.id), date: e.date, state: st.type.state, off: OFF[st.type.name] || "",
     soon: st.type.state === "pre" && c.timeValid !== false && left > 0 && left <= SOON,
@@ -31,8 +32,9 @@ export function readGame(lg, e) {
     teams: c.competitors.map((t) => ({
       id: String(t.team?.id ?? t.id), abbr: t.team?.abbreviation || "", home: t.homeAway === "home",
       name: t.team?.shortDisplayName || t.team?.displayName || t.team?.abbreviation || "", score: +t.score || 0,
-    })).sort((a, b) => a.home - b.home), // visitante primeiro, como no site
+    })).sort((a, b) => (soccer ? b.home - a.home : a.home - b.home)), // na ordem do site: visitante primeiro, menos no futebol
     last: lp ? { text: lp.text || "", type: lp.type?.text || "" } : null,
+    ...(soccer ? { goals: readGoals(c) } : {}),
   };
 }
 
@@ -42,7 +44,7 @@ const secs = (clock) => { const [m, s] = String(clock).split(":"); return s == n
 const isTight = (g) => g.state === "in" && g.period >= 4 && g.ended < g.period && secs(g.clock) <= TIGHT.left && Math.abs(g.teams[0].score - g.teams[1].score) <= TIGHT.margin;
 
 const line = (g) => { const [a, b] = g.teams; return `${a.abbr} ${a.score} x ${b.score} ${b.abbr}`; };
-const when = (g) => (g.period > 4 ? "prorrogação" : g.period ? `${g.period}º quarto` : "");
+const when = (g) => (LEAGUES[g.lg].soccer ? g.clock : g.period > 4 ? "prorrogação" : g.period ? `${g.period}º quarto` : "");
 
 // o placar "voltou no tempo"? Os servidores da ESPN às vezes devolvem uma cópia mais velha que a anterior.
 // Também acontece de verdade, quando a revisão tira os pontos: quem chama espera a queda se repetir.
@@ -63,7 +65,7 @@ export function diff(prev, g) {
     add("soon", "soon", `Começa em ${Math.max(1, Math.round((Date.parse(g.date) - Date.now()) / 60e3))} min`, `${a.name} x ${b.name} · ${at}`);
   }
   if (prev.state === "pre" && g.state === "in") add("start", "start", "Começou o jogo", `${a.name} x ${b.name}`);
-  const { score } = LEAGUES[g.lg];
+  const { score, soccer } = LEAGUES[g.lg];
   const d = g.teams.map((t, i) => (score ? t.score - prev.teams[i].score : 0));
   g.afterTd = prev.afterTd ?? null;
   if (!score) {
@@ -73,11 +75,11 @@ export function diff(prev, g) {
   }
   if (d.some((x) => x < 0)) {
     g.afterTd = null;
-    add("score", `fix-${a.score}-${b.score}`, "Placar corrigido", [line(g), when(g)].filter(Boolean).join(" · "));
+    add("score", `fix-${a.score}-${b.score}`, soccer ? "Gol anulado" : "Placar corrigido", [line(g), when(g)].filter(Boolean).join(" · "));
   } else if (d.some((x) => x > 0)) {
     const i = d[0] > 0 ? 0 : 1;
     const team = g.teams[i];
-    const s = score({ team, delta: d[i], both: d[0] > 0 && d[1] > 0, afterTd: prev.afterTd === team.id, last: g.last });
+    const s = score({ team, delta: d[i], both: d[0] > 0 && d[1] > 0, afterTd: prev.afterTd === team.id, last: g.last, goals: g.goals, total: team.score });
     // depois de um touchdown de 6 pontos, o próximo +1 ou +2 do mesmo time é a conversão
     g.afterTd = s?.kind === "td" && d[i] === 6 ? team.id : null;
     if (s) add("score", `${a.score}-${b.score}`, s.title, [line(g), when(g), s.detail].filter(Boolean).join(" · "));
@@ -85,7 +87,10 @@ export function diff(prev, g) {
   if (g.state === "in" && prev.state === "in") {
     const p = g.ended;
     if (prev.ended != null && p > prev.ended) {
-      if (p < 4) add("quarter", `q${p}`, p === 2 ? "Intervalo" : `Fim do ${p}º quarto`, line(g));
+      if (soccer) { // 1 = intervalo; 2 com empate, e o jogo ainda aberto = prorrogação
+        if (p === 1) add("quarter", "q1", "Intervalo", line(g));
+        else if (p === 2 && a.score === b.score) add("quarter", "q2", "Prorrogação", line(g));
+      } else if (p < 4) add("quarter", `q${p}`, p === 2 ? "Intervalo" : `Fim do ${p}º quarto`, line(g));
       // empate no 4º: vem prorrogação; sem empate, o aviso é o de fim de jogo
       else if (p === 4 && a.score === b.score) add("quarter", "q4", "Prorrogação", line(g));
     }

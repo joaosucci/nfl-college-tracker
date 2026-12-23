@@ -80,15 +80,16 @@ async function renderLeagueHome(lg) {
   const items = (rep[lg]?.items || []).filter((it, i, xs) => xs.findIndex((x) => x.event === it.event) === i).slice(0, 3);
   const boards = Object.fromEntries(kit(lg).boards.flatMap((g) => g.items).map((b) => [b.k, b]));
   const top3 = (k) => players.filter(boardOk(boards[k], lg)).sort((a, b) => b[k] - a[k]).slice(0, 3)
-    .map((p, i) => row(i + 1, img(tm[p.t]?.logo), p.n, `${p.p || ""} · ${tm[p.t]?.short || ""}`, kit(lg).val(boards[k], p[k]), playerHref(lg, p.id))).join("");
+    .map((p, i) => row(i + 1, img(tm[p.t]?.logo), p.n, `${p.p ? `${p.p} · ` : ""}${tm[p.t]?.short || ""}`, kit(lg).val(boards[k], p[k]), playerHref(lg, p.id))).join("");
   const title = Object.entries(state[lg].odds?.teams || {}).filter(([id, o]) => o.title && tm[id]).sort((a, b) => b[1].title - a[1].title).slice(0, 3)
     .map(([id, o], i) => row(i + 1, img(tm[id].logo), tm[id].short, tm[id].record, `${num(o.title)}%`, `#/time/${lg}/${id}`)).join("");
   const rk = state[lg].rankings?.cfp || state[lg].rankings?.ap;
   const ranking = (rk?.teams || []).slice(0, 3).map((t) => row(t.rank, img(t.logo), t.short || t.name, "", esc(t.record || ""), `#/time/${lg}/${t.id}`)).join("");
   paint(`<div class="gl-all home">
     ${card("Próximos jogos", `#/${lg}/jogos`, "Todos os jogos", next.length ? `<div class="gl-list">${next.map((x) => gameRow(lg, x.g, true)).join("")}</div>` : "")}
+    ${kit(lg).homeCard ? card("Classificação", `#/${lg}`, "Tabela completa", kit(lg).homeCard(lg)) : ""}
     ${card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : "")}
-    ${card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.length ? leadersHTML(kit(lg).leaders, top3) : "")}
+    ${card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.some((p) => kit(lg).boards[0].items.some((b) => p[b.k])) ? leadersHTML(kit(lg).leaders, top3) : "")}
     ${rk ? card(rk === state[lg].rankings.cfp ? "Ranking CFP" : "Ranking AP", `#/${lg}/rankings`, "Rankings completos", ranking) : ""}
     ${card("Chance de título", oddsHref(lg), LEAGUES[lg].pages.playoffs ? "Playoffs" : "Classificação", title)}
   </div>`);

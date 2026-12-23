@@ -14,7 +14,7 @@ async function renderCompare(lg, mode, a, b) {
   if (mode === "j") {
     app.innerHTML = `${seg}<p class="muted">Carregando jogadores…</p>`;
     const ps = await loadPlayers(lg);
-    if (!location.hash.startsWith(`#/comparar/${lg}/j`)) return;
+    if (!location.hash.startsWith(`#/comparar/${lg}`)) return;
     const byId = Object.fromEntries(ps.map((p) => [p.id, p]));
     const label = (p) => `${p.n} (${p.p || "?"}, ${tm[p.t]?.abbr || ""})`;
     const opts = ps.slice().sort((x, y) => x.n.localeCompare(y.n)).map((p) => `<option value="${esc(label(p))}">`).join("");
@@ -26,7 +26,7 @@ async function renderCompare(lg, mode, a, b) {
       return ok(p) ? ps.filter((q) => ok(q) && (K.lower.has(it.k) ? q[it.k] < v : q[it.k] > v)).length + 1 : null;
     };
     const fmt = (it, v) => (v == null ? "—" : K.val(it, v));
-    const head = (p) => (p ? `<a class="cmp-head" href="${playerHref(lg, p.id)}"><img class="rep-pic" src="${headshot(lg, p.id)}" alt="" onerror="this.style.visibility='hidden'"><span><b>${esc(p.n)}</b><span class="muted small">${esc(p.p || "")} · ${esc(tm[p.t]?.short || "")} · ${p.gp || 0} jogos</span></span></a>` : '<span class="muted">Escolha um jogador</span>');
+    const head = (p) => (p ? `<a class="cmp-head" href="${playerHref(lg, p.id)}"><img class="rep-pic" src="${headshot(lg, p.id)}" alt="" data-n="${esc(p.n)}" onerror="photoFail(this)"><span><b>${esc(p.n)}</b><span class="muted small">${esc(p.p || "")} · ${esc(tm[p.t]?.short || "")} · ${p.gp || 0} jogos</span></span></a>` : '<span class="muted">Escolha um jogador</span>');
     const table = P[0] && P[1] ? keys.map((g) => `<h3>${esc(g.g)}</h3><table class="cmp2"><tbody>${g.items.map((it) => {
       const [x, y] = P.map((p) => p[it.k] ?? null);
       const better = x == null || y == null || x === y ? 0 : (K.lower.has(it.k) ? x < y : x > y) ? 1 : 2;
@@ -50,7 +50,7 @@ async function renderCompare(lg, mode, a, b) {
   const teams = allTeams(lg).slice().sort((x, y) => x.name.localeCompare(y.name));
   const ts = state[lg].teamStats || {};
   const odds = state[lg].odds?.teams || {};
-  const power = powerRows(lg);
+  const power = K.soccer ? [] : powerRows(lg);
   const pIdx = Object.fromEntries(power.map((r, i) => [r.t.id, i + 1]));
   const T = [tm[a], tm[b]];
   const sel = (id, cur) => `<select id="${id}"><option value="">Escolha um time</option>${teams.map((t) => `<option value="${esc(t.id)}" ${cur?.id === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>`;
@@ -69,15 +69,16 @@ async function renderCompare(lg, mode, a, b) {
     const sec = (side, title) => `<h3>${title}</h3><table class="cmp2"><tbody>${K.cols[side].map(([k, label, dir]) => line(label, ts[A.id]?.[side]?.[k], ts[B.id]?.[side]?.[k], dir, (v) => teamFmt(k, v), [rk(side, k, dir, A.id), rk(side, k, dir, B.id)])).join("")}</tbody></table>`;
     const pc = (k) => line(k === "playoffs" ? "Chance de playoff" : "Chance de título", odds[A.id]?.[k], odds[B.id]?.[k], 1, k === "playoffs" && lg !== "cfb" ? picPct : pctTxt);
     body = `<h3>Geral</h3><table class="cmp2"><tbody>
-      <tr><td>${esc(A.record)}</td><td class="mid"><div class="cmp-lab">Campanha</div></td><td>${esc(B.record)}</td></tr>
+      <tr><td>${esc(recText(lg, A.record))}</td><td class="mid"><div class="cmp-lab">Campanha</div></td><td>${esc(recText(lg, B.record))}</td></tr>
+      ${K.soccer ? line("Posição", +A.seed, +B.seed, -1, (v) => `${v}º`) + line("Pontos", +A.pts, +B.pts, 1) + line("Saldo de gols", +A.diff, +B.diff, 1, (v) => (v > 0 ? `+${v}` : v)) : ""}
       ${power.length ? line("Power ranking do site", pIdx[A.id], pIdx[B.id], -1, (v) => (v ? `${v}º` : "—")) : ""}
       ${odds[A.id]?.fpi == null ? "" : line("ESPN FPI", odds[A.id]?.fpi, odds[B.id]?.fpi, 1, (v) => (v == null ? "—" : v.toFixed(1).replace(".", ",")))}
-      ${pc("playoffs")}${pc("title")}</tbody></table>
+      ${K.soccer ? "" : pc("playoffs") + pc("title")}</tbody></table>
       ${sec("off", "Ataque")}${sec("def", "Defesa")}`;
   }
   app.innerHTML = `${seg}
     <div class="cmp-pick">${sel("cmp-a", T[0])}<span>x</span>${sel("cmp-b", T[1])}</div>
-    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(t.division || t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
+    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(K.soccer ? K.place(t) : t.division || t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
     ${body}`;
   ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => go(i === 0 ? e.target.value : T[0]?.id, i === 1 ? e.target.value : T[1]?.id)));
 }

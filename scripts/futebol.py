@@ -6,7 +6,9 @@ import datetime as dt
 import json
 import re
 import statistics
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,7 @@ LEAGUES = {
 WIKI_TEAM = {"atleticomineiro": "atleticomg"}
 SHOW_NEXT = dt.timedelta(days=14)  # a temporada nova só entra no lugar da que acabou quando falta isto para o primeiro jogo
 
+POS = {"G": "GOL", "D": "DEF", "M": "MEI", "F": "ATA"}
 PLAYER_KEYS = {
     "gp": "appearances", "sub": "subIns", "g": "totalGoals", "a": "goalAssists", "sh": "totalShots", "sot": "shotsOnTarget", "off": "offsides", "fc": "foulsCommitted",
     "fs": "foulsSuffered", "yc": "yellowCards", "rc": "redCards", "og": "ownGoals", "sv": "saves", "sf": "shotsFaced", "gc": "goalsConceded",
@@ -92,14 +95,16 @@ def _splits(d: dict) -> dict:
 def players(lg: str, get_json, year: int, teams: list) -> list:
     """Elencos com os números da temporada. Quem saiu do clube no meio do ano some do elenco: os artilheiros e garçons que faltam vêm da lista da liga."""
     def one(tid):
-        return tid, get_json(f"{site(lg)}/teams/{tid}/roster?season={year}").get("athletes", [])
+        now = get_json(f"{site(lg)}/teams/{tid}/roster?season={year}").get("athletes", [])
+        # antes do primeiro jogo a ESPN ainda não montou o elenco do ano: vale o do ano passado, sem os números
+        return tid, now or [{**a, "statistics": None} for a in get_json(f"{site(lg)}/teams/{tid}/roster?season={year - 1}").get("athletes", [])]
 
     out = {}
     with ThreadPoolExecutor(max_workers=6) as pool:
         for tid, roster in pool.map(one, teams):
             for a in roster:
                 v = _splits(a.get("statistics"))
-                p = {"id": str(a["id"]), "n": a.get("displayName"), "t": tid, "p": (a.get("position") or {}).get("abbreviation"), "j": a.get("jersey"), "age": a.get("age"),
+                p = {"id": str(a["id"]), "n": a.get("displayName"), "t": tid, "p": POS.get((a.get("position") or {}).get("abbreviation")), "j": a.get("jersey"), "age": a.get("age"),
                      "nat": a.get("citizenship")}
                 p.update({k: _short(v[n]) for k, n in PLAYER_KEYS.items() if v.get(n)})
                 p = {k: x for k, x in p.items() if x is not None}
@@ -112,11 +117,13 @@ def players(lg: str, get_json, year: int, teams: list) -> list:
             if str(a["id"]) in out or not a.get("team"):
                 continue
             v = {s["name"]: s.get("value") for s in a.get("statistics", [])}
-            out[str(a["id"])] = {"id": str(a["id"]), "n": a["displayName"], "t": str(a["team"]["id"]), "p": (a.get("position") or {}).get("abbreviation"), "j": a.get("jersey"),
+            out[str(a["id"])] = {"id": str(a["id"]), "n": a["displayName"], "t": str(a["team"]["id"]), "p": POS.get((a.get("position") or {}).get("abbreviation")), "j": a.get("jersey"),
                                  **{k: _short(v[n]) for k, n in PLAYER_KEYS.items() if v.get(n)}}
     for p in out.values():
         if p.get("g") or p.get("a"):
             p["ga"] = p.get("g", 0) + p.get("a", 0)
+        if p.get("p") == "GOL" and p.get("sv"):
+            p["svp"] = _short(100 * p["sv"] / (p["sv"] + p.get("gc", 0)))
     return list(out.values())
 
 
@@ -170,12 +177,18 @@ def rounds(games: list) -> list | None:
 def wiki(lg: str, year: int) -> str:
     """Texto do artigo da temporada, ou "" se não existe ou não respondeu."""
     title = urllib.parse.quote(LEAGUES[lg]["wiki"].format(y=year))
-    req = urllib.request.Request(f"https://en.wikipedia.org/w/index.php?title={title}&action=raw", headers={"User-Agent": "nfl-college-tracker (GitHub Actions)"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.read().decode("utf-8")
-    except OSError:
-        return ""
+    req = urllib.request.Request(f"https://en.wikipedia.org/w/index.php?title={title}&action=raw", headers={"User-Agent": "Mozilla/5.0 (compatible; sports-site)"})
+    for wait in (2, 8, 0):  # a Wikipedia às vezes recusa por alguns segundos
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return ""
+        except OSError:
+            pass
+        time.sleep(wait)
+    return ""
 
 
 ZONE_WORDS = ((r"relegat", "reb"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
@@ -267,4 +280,4 @@ def build(lg: str, get_json, now: dt.datetime, saved: dict) -> tuple[dict, list,
     raws = [wiki(lg, year + 1), wiki(lg, year)]
     z = zones(raws[1]) or (saved.get("zones") if saved.get("season") == year else None) or LEAGUES[lg]["zones"]
     d = {"season": year, "conferences": groups, "zones": z, "teamStats": team_stats(lg, get_json, year, ids)}
-    return d, players(lg, get_json, year, ids), coaches(raws, teams)
+    return d, players(lg, get_json, year, ids), coaches([*raws, wiki(lg, year - 1)], teams)

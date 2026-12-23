@@ -2,6 +2,7 @@
 // (esporte novo escreve a sua função no lugar de footballScore). Sem "score", a liga não tem aviso de pontuação, e sim o de
 // final apertado: no basquete sai uma cesta a cada 20 segundos.
 import { footballScore } from "./football.js";
+import { soccerScore } from "./soccer.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 // Conferências do college: sigla no cfb.json do site -> id na ESPN. O avisos.js do site tem a mesma tabela.
@@ -10,4 +11,6 @@ export const LEAGUES = {
   nfl: { url: `${ESPN}/football/nfl/scoreboard`, score: footballScore },
   cfb: { url: `${ESPN}/football/college-football/scoreboard?groups=80&limit=300`, score: footballScore },
   nba: { url: `${ESPN}/basketball/nba/scoreboard` },
+  // soccer: mandante primeiro, dois tempos e o relógio que sobe
+  bra: { url: `${ESPN}/soccer/bra.1/scoreboard`, score: soccerScore, soccer: true },
 };

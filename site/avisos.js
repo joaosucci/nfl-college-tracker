@@ -7,7 +7,8 @@
 // tipo novo: uma linha aqui, o nome em TYPES (avisos/src/worker.js) e quem o detecta: diff (avisos/src/games.js) ou FEEDS (avisos/src/feeds.js)
 
 const NOTICE_TYPES = [["soon", "30 minutos antes"], ["start", "Início do jogo"], ["score", "Pontuação"], ["quarter", "Fim de cada quarto"], ["close", "Final apertado"], ["final", "Fim de jogo"], ["moves", "Transferências"], ["news", "Notícias"]];
-const noticeTypes = (lg) => NOTICE_TYPES.filter(([t]) => (LEAGUES[lg].notices ? LEAGUES[lg].notices.includes(t) : t !== "close"));
+const SOCCER_NAMES = { score: "Gols", quarter: "Intervalo" };
+const noticeTypes = (lg) => NOTICE_TYPES.filter(([t]) => (LEAGUES[lg].notices ? LEAGUES[lg].notices.includes(t) : t !== "close")).map(([t, name]) => [t, (kit(lg).soccer && SOCCER_NAMES[t]) || name]);
 const favLeagues = {
   list() { try { return JSON.parse(localStorage.getItem("favLigas")) || []; } catch { return []; } },
   has(lg) { return this.list().includes(lg); },

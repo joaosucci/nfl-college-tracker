@@ -264,6 +264,7 @@ const LIVE = {
     }));
     return got.some(Boolean);
   },
+  bra: () => liveSoccer("bra"),
 };
 async function refreshLive() {
   const ok = await settle(loadedLeagues().filter((lg) => LIVE[lg]).map((lg) => LIVE[lg]()));

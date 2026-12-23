@@ -12,7 +12,7 @@ function pickerHTML() {
   const confs = state[lg]?.conferences || [];
   const groups = confs[0]?.divisions
     ? `<div class="pick-divs">${confs.flatMap((c) => c.divisions).map((dv) => `<section><h4>${esc(dv.name)}</h4>${grid(dv.teams)}</section>`).join("")}</div>`
-    : confs.map(conf).map((c) => `<details class="pick-conf" ${state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
+    : confs.map(conf).map((c) => `<details class="pick-conf" ${confs.length === 1 || state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
   return `<div class="card picker">
     <input id="pick-filter" class="btn" type="search" placeholder="Procurar time" aria-label="Procurar time" autocomplete="off">
     <div id="pick-hits" hidden></div>
@@ -54,12 +54,12 @@ function nextAndLast(lg, id) {
   const mine = leagueGames(lg).filter((g) => g.teams.some((t) => t.id === id)); // a temporada inteira, em ordem de data
   return { live: mine.find((g) => g.state === "in"), next: mine.find((g) => g.state === "pre"), last: [...mine].reverse().find((g) => g.completed) };
 }
-function gameText(g, id) {
+function gameText(g, id, lg) {
   if (!g) return "—";
   const me = g.teams.find((t) => t.id === id);
   const op = g.teams.find((t) => t.id !== id);
-  const where = me?.homeAway === "home" ? "x" : "@";
-  if (g.state === "pre") return `${where} ${esc(op?.name || "A definir")} · ${esc(fmtDate(g.date))}`;
+  const where = me?.homeAway === "home" ? "x" : kit(lg).soccer ? "x (fora)" : "@";
+  if (g.state === "pre") return `${where} ${esc(op?.name || "A definir")} · ${esc(g.status === "Adiado" ? "adiado" : g.tbd && kit(lg).soccer ? shortDay(dayOf(g.date)) : fmtDate(g.date))}`;
   const res = g.completed ? (me?.winner ? "V" : op?.winner ? "D" : "E") + " " : "";
   return `${res}${esc(me?.score)}–${esc(op?.score)} ${where} ${esc(op?.name || "")}`;
 }
@@ -95,13 +95,13 @@ async function renderFavorites() {
     const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
     const pos = kit(lg).place ? kit(lg).place(t) : t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
-      <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record)}</span></span></a>
+      <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(recText(lg, t.record))}</span></span></a>
       <div class="fav-alerts">${followHTML(`${lg}:${id}`)}</div>${panelHTML(`${lg}:${id}`)}
       <dl>
-        <dt>Posição</dt><dd>${pos}</dd>
-        ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id)}</dd>` : ""}
-        <dt>Último jogo</dt><dd>${gameText(g.last, id)}</dd>
-        <dt>Próximo</dt><dd>${gameText(g.next, id)}</dd>
+        <dt>Posição</dt><dd>${pos || "—"}</dd>
+        ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id, lg)}</dd>` : ""}
+        <dt>Último jogo</dt><dd>${gameText(g.last, id, lg)}</dd>
+        <dt>Próximo</dt><dd>${gameText(g.next, id, lg)}</dd>
         ${lg === "nfl" && !nflPlayoffsStarted() ? `<dt>Torcer para</dt><dd data-root="${esc(id)}">…</dd>` : ""}
         ${best.map(([name, ps]) => `<dt>${name}</dt><dd>${star(ps[0]?.[0])}</dd>`).join("\n        ")}
       </dl></div>`);

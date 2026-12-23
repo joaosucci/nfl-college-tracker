@@ -86,3 +86,23 @@ test("NBA: cesta não avisa; final apertado avisa uma vez", () => {
   assert.deepEqual(run(nba("in", 99, 88, 4, "4:00"), nba("in", 99, 88, 4, "30.1"), nba("post", 99, 88, 4, "0.0")), ["Final: vitória de Seahawks"]);
   assert.deepEqual(run(nba("in", 90, 80, 4, "6:00"), nba("in", 99, 99, 4, "0.0", "STATUS_END_PERIOD"), nba("in", 99, 99, 5, "5:00")), ["Prorrogação", "Final apertado"]);
 });
+
+test("futebol: gols, intervalo, gol anulado e fim", () => {
+  // o mandante (Eagles) vem primeiro
+  const g = (state, away, home, { period = 1, name, clock = "10'", goals = [] } = {}) => {
+    const e = event(state, away, home, { period, name });
+    e.status.displayClock = clock;
+    if (e.competitions[0].status) e.competitions[0].status.displayClock = clock;
+    const id = Object.fromEntries(e.competitions[0].competitors.map((t) => [t.homeAway, String(t.team?.id ?? t.id)]));
+    e.competitions[0].details = goals.map(([side, who, x = {}]) => ({ scoringPlay: true, team: { id: id[side] }, clock: { displayValue: clock }, athletesInvolved: [{ displayName: who }], ...x }));
+    return readGame("bra", e);
+  };
+  const run = (...gs) => gs.slice(1).flatMap((x, i) => diff(gs[i], x).map((n) => [n.title, n.body]));
+  const [abbrH, abbrA] = g("in", 0, 0).teams.map((t) => t.abbr);
+  assert.deepEqual(g("in", 0, 0).teams.map((t) => t.home), [true, false]);
+  assert.deepEqual(run(g("in", 0, 0), g("in", 0, 1, { clock: "23'", goals: [["home", "Pedro", { penaltyKick: true }]] })), [["Gol: Eagles", `${abbrH} 1 x 0 ${abbrA} · 23' · Pedro (pênalti)`]]);
+  // a ESPN ainda não disse quem marcou o segundo
+  assert.deepEqual(run(g("in", 0, 1, { goals: [["home", "Pedro"]] }), g("in", 0, 2, { clock: "30'", goals: [["home", "Pedro"]] })), [["Gol: Eagles", `${abbrH} 2 x 0 ${abbrA} · 30'`]]);
+  assert.deepEqual(run(g("in", 0, 1), g("in", 0, 0, { clock: "31'" })), [["Gol anulado", `${abbrH} 0 x 0 ${abbrA} · 31'`]]);
+  assert.deepEqual(run(g("in", 0, 0), g("in", 0, 0, { name: "STATUS_HALFTIME" }), g("in", 0, 0, { period: 2 }), g("post", 0, 0, { period: 2 })).map((x) => x[0]), ["Intervalo", "Final: empate"]);
+});

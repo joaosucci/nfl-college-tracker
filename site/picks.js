@@ -41,6 +41,6 @@ function picksHTML(xs) {
     const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1], home = g.teams.find((t) => t !== away);
     const fav = g.teams.some((t) => favs.has(lg, t.id));
     const time = g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }));
-    return `<a class="pick" href="${gameHref(lg, g.id)}"><span class="pick-t">${time}</span><span class="pick-g">${img(away.logo)}<b>${esc(shortName(lg, away))}</b><span class="muted">x</span>${img(home.logo)}<b>${esc(shortName(lg, home))}</b>${fav ? ' <span class="pick-f">★</span>' : ""}</span><span class="pick-tv">${esc(pickTV(lg, g))}</span></a>`;
+    return `<a class="pick" href="${gameHref(lg, g.id)}"><span class="pick-t">${time}</span><span class="pick-g">${sides(lg, away, home).map((t) => `${img(t.logo)}<b>${esc(shortName(lg, t))}</b>`).join('<span class="muted">x</span>')}${fav ? ' <span class="pick-f">★</span>' : ""}</span><span class="pick-tv">${esc(pickTV(lg, g))}</span></a>`;
   }).join("")}</div>`;
 }
