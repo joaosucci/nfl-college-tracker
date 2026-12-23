@@ -560,15 +560,17 @@ def build_nfl() -> dict:
     if season is None:
         season = dt.date.today().year if dt.date.today().month >= 8 else dt.date.today().year - 1
 
-    # jogos de playoff (rodadas 1 a 5 da pós-temporada)
+    # jogos de playoff; o Super Bowl vem na semana 4 ou 5, conforme o ano, e a outra traz o Pro Bowl ou nada
     playoff_games = []
-    for week in (1, 2, 3, 5):
+    for week in (1, 2, 3, 4, 5):
         try:
             sb = get_json(f"{SITE}/nfl/scoreboard?seasontype=3&week={week}")
         except RuntimeError:
             continue
         for ev in sb.get("events", []):
             g = game_brief(ev)
+            if week > 3 and "Super Bowl" not in (g["note"] or ""):
+                continue
             g["round"] = week
             playoff_games.append(g)
 
