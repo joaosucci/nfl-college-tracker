@@ -1602,6 +1602,7 @@ async function renderTeam(lg, id) {
       <div id="roster"><p class="muted">Carregando elenco…</p></div>`],
     ["comissao", "Comissão", '<div id="coaches"><p class="muted">Carregando…</p></div>'],
     ...(lg === "nfl" ? [["cap", "Salary cap", '<div id="cap"><p class="muted">Carregando…</p></div>']] : []),
+    ["retro", "", ""], // o nome e o conteúdo entram em addRetroTab(), se a temporada do time acabou
   ];
   if (state.teamTab?.id !== `${lg}:${id}`) state.teamTab = { id: `${lg}:${id}`, k: "resumo" };
   app.innerHTML = `<div class="team-page">
@@ -1613,7 +1614,7 @@ async function renderTeam(lg, id) {
     ${panelHTML(`${lg}:${id}`)}
     ${tabsHTML(tabs, state.teamTab.k)}</div>`;
   bindTabs(state.teamTab);
-  loadSchedule().then(drawTeamNext);
+  loadSchedule().then(() => { drawTeamNext(); addRetroTab(lg, id); });
   const irBtn = document.getElementById("ir-btn");
   const irPop = document.getElementById("ir-pop");
   let undim = null;
@@ -3364,7 +3365,13 @@ function route(keepScroll = false, force = false) {
   if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos")) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
-    if (a === "time") renderTeam(b, c);
+    if (a === "time") {
+      if (parts[3] === "retrospectiva") { // endereço direto: abre a página do time já nessa aba
+        state.teamTab = { id: `${b}:${c}`, k: "retro" };
+        history.replaceState(history.state, "", `#/time/${b}/${c}`);
+      }
+      renderTeam(b, c);
+    }
     else if (a === "jogador") renderPlayer(b, c);
     else if (a === "bowl") renderGame("cfb", b);
     else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
