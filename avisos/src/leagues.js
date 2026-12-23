@@ -6,10 +6,12 @@
 //     page = id do evento no site, se for diferente do id; part = parte de um evento (uma luta): o fim dela não pede a atualização do site
 //   diff(antes, depois) = lista de { type, key, title, body, minor }; minor = só para quem segue o atleta, não para quem segue a liga toda
 //   line(jogo) = o resultado em uma linha, no Resumo da manhã
+// Placar em outro formato ou endereço: urls(agora) = os endereços a consultar; events(json) = a lista de eventos, ou null se a resposta não servir
 import { footballScore } from "./football.js";
 import { soccerScore } from "./soccer.js";
 import { readUfc, diffUfc, ufcLine } from "./ufc.js";
 import { readF1, diffF1, f1Line } from "./f1.js";
+import { readTennis, diffTennis, tennisLine, tennisUrls, tennisEvents } from "./tennis.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 // Conferências do college: sigla no cfb.json do site -> id na ESPN. O avisos.js do site tem a mesma tabela.
@@ -27,4 +29,12 @@ export const LEAGUES = {
   ucl: { url: `${ESPN}/soccer/uefa.champions/scoreboard`, score: soccerScore, soccer: true, cup: true, extra: true },
   ufc: { url: `${ESPN}/mma/ufc/scoreboard`, read: readUfc, diff: diffUfc, line: ufcLine },
   f1: { url: `${ESPN}/racing/f1/scoreboard`, read: readF1, diff: diffF1, line: f1Line },
+  ten: { url: "https://site.web.api.espn.com/apis/v2/scoreboard/header?sport=tennis", urls: tennisUrls, events: tennisEvents, read: readTennis, diff: diffTennis, line: tennisLine },
 };
+
+// lista de eventos da resposta da ESPN
+export function eventsOf(lg, json) {
+  const events = LEAGUES[lg].events ? LEAGUES[lg].events(json) : json.events;
+  if (!Array.isArray(events)) throw new Error("sem jogos na resposta");
+  return events;
+}

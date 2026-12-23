@@ -1,4 +1,4 @@
-"""Ligas de esportes em que o evento não é um jogo entre dois times (Fórmula 1, UFC).
+"""Ligas de esportes em que o evento não é um jogo entre dois times (Fórmula 1, UFC, tênis).
 
 Cada uma tem um módulo próprio, com:
     PATH                    endereço na ESPN ("racing/f1")
@@ -11,9 +11,11 @@ Cada uma tem um módulo próprio, com:
                             data/schedule-<liga>.json: {season, weeks: [{k, n, games}]}
     report(get_json, d, prev)
                             destaques da página Notícias: {label, events, items, clinched, recaps}
+    board(get_json)         opcional: o placar, quando o endereço comum da ESPN não serve
     due(saved, now)         opcional: True para atualizar mesmo sem evento recente
 """
 import f1
+import tennis
 import ufc
 
-LEAGUES: dict = {"ufc": ufc, "f1": f1}
+LEAGUES: dict = {"ufc": ufc, "f1": f1, "ten": tennis}
