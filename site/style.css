@@ -1754,7 +1754,8 @@ table.lead td.small { white-space: nowrap; }
 .mf-who { min-width: 0; display: grid; line-height: 1.2; }
 .mf-who b { font-weight: 600; font-size: 14.5px; overflow-wrap: break-word; }
 .mf-who b .ic { width: 12px; height: 12px; margin-right: 3px; color: var(--gold); fill: currentColor; vertical-align: -1px; }
-.mf-who small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mf-who small { color: var(--muted); font-size: 12px; }
+.mf-who small span { white-space: nowrap; }
 .mf-side.lose b { color: var(--muted); font-weight: 500; }
 .mf-side.lose .mma-pic { filter: grayscale(1); opacity: .7; }
 .mf-mid { display: grid; gap: 1px; justify-items: center; text-align: center; line-height: 1.15; }
