@@ -22,7 +22,7 @@ function worthWatching(g) {
 const worthTag = (g, lg) => (kit(lg).worth(g) ? '<span class="worth">Vale ver</span>' : "");
 const shortName = (lg, t) => teamMap(lg)[t.id]?.short || t.name || t.abbr || "A definir";
 // os dados salvos podem ter parado no meio de um jogo que já acabou; vale até a ESPN responder
-const isStaleLive = (g) => g.state === "in" && !state.liveAt && Date.now() - new Date(g.date) > 6 * 36e5;
+const isStaleLive = (g) => g.state === "in" && !state.liveAt && Date.now() > (g.end ? +new Date(g.end) + 2 * 36e5 : +new Date(g.date) + 6 * 36e5);
 
 // ------------------------------------------------------------------ Página do jogo (ao vivo, drives, chance de vitória, box score)
 const DRIVE_RESULT = { TD: "Touchdown", FG: "Field goal", "MISSED FG": "FG errado", PUNT: "Punt", DOWNS: "Turnover on downs", INT: "Interception", FUMBLE: "Fumble", "FUMBLE RETURN TD": "Fumble (TD da defesa)", "INT TD": "Pick-six", SAFETY: "Safety", "END OF HALF": "Fim do 1º tempo", "END OF GAME": "Fim de jogo", "BLOCKED FG": "FG bloqueado", "BLOCKED PUNT": "Punt bloqueado", "BLOCKED FG, DOWNS": "FG bloqueado" };

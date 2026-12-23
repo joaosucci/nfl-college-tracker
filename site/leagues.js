@@ -121,9 +121,16 @@ const LEAGUES = {
    homeFirst = mandante antes do visitante; record(campanha) = campanha por extenso; status, game(jogo) = situação do jogo em português; posShort = sigla da posição
    game recebe (jogo, liga); place recebe (time, liga)
    preview, h2h, lineups = prévia, confrontos e escalações, quando o esporte tem os seus; homeCard(liga) = quadro no resumo da liga; past(liga, ano) = temporada passada
+   solo = esporte em que o evento não é um jogo entre dois times (F1, UFC): as páginas comuns chamam estas funções no lugar das delas:
+     row(liga, evento, comDia), count(n), unit = linha na aba Jogos, "2 sessões" e o nome do período nas setas ("Etapa"); mine(liga, evento) = se é de algum favorito
+     fromFile(calendário), fromBoard(placar da ESPN) = lista de eventos { id, date, end, week, state, status, completed, teams: [] }; end = fim previsto
+     home(liga), games(liga) = resumo e aba Jogos da liga (games é opcional); page(liga, id) = "#/jogo/..."; who(liga, id) = "#/time/..." e "#/jogador/..."
+     card(liga, atleta) = cartão em Favoritos; search(add) = páginas na busca; tags, notices = nomes dos destaques e dos avisos do esporte
+     Atletas (e equipes) ficam em state[liga].conferences, como os times: { name, teams: [{ id, name, short, abbr, logo }] }. Assim a estrela, a escolha de favoritos, os avisos e a busca servem para eles.
    duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
 const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
+const solo = (lg) => kit(lg)?.solo;
 // campanha como o esporte mostra: "24-10-4" ou "24V 10E 4D"
 const recText = (lg, r) => (kit(lg).record ? kit(lg).record(r) : r || "");
 const seasonName = (lg, y) => { const { split } = LEAGUES[lg], a = split === "start" ? +y : y - 1; return split ? `${a}-${String(a + 1).slice(2)}` : String(y); };

@@ -15,7 +15,7 @@ function pickerHTML() {
     ? `<div class="pick-divs">${confs.flatMap((c) => c.divisions).map((dv) => `<section><h4>${esc(dv.name)}</h4>${grid(dv.teams)}</section>`).join("")}</div>`
     : confs.map(conf).map((c) => `<details class="pick-conf" ${confs.length === 1 || state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
   return `<div class="card picker">
-    <input id="pick-filter" class="btn" type="search" placeholder="Procurar time" aria-label="Procurar time" autocomplete="off">
+    <input id="pick-filter" class="btn" type="search" placeholder="Procurar time ou atleta" aria-label="Procurar time ou atleta" autocomplete="off">
     <div id="pick-hits" hidden></div>
     <div id="pick-all"><div class="seg fill" id="pick-lg">${Object.keys(LEAGUES).map((k) => `<button type="button" data-v="${k}" class="${k === lg ? "on" : ""}">${LG_NAME[k]}</button>`).join("")}</div>${groups}</div></div>`;
 }
@@ -73,7 +73,7 @@ async function renderFavorites() {
   const list = favs.list().map((k) => k.split(":"));
   if (!list.length || state.editFavs) {
     app.innerHTML = `<h1>Favoritos</h1>${leagues}
-      <div class="pick-top"><p class="lede">Escolha os times que você quer acompanhar.</p><button class="btn primary" id="done" ${list.length ? "" : "hidden"}>Pronto</button></div>
+      <div class="pick-top"><p class="lede">Escolha os times e atletas que você quer acompanhar.</p><button class="btn primary" id="done" ${list.length ? "" : "hidden"}>Pronto</button></div>
       ${pickerHTML()}
       ${conta.user ? "" : '<p class="legend">Os favoritos ficam salvos neste navegador.</p>'}`;
     paintNotices();
@@ -93,6 +93,7 @@ async function renderFavorites() {
     const plays = LEAGUES[key] ? clubLeagues(key).filter((x) => state[x] && allTeams(x).some((t) => t.id === id)) : [], lg = plays[0];
     if (!lg) continue;
     const t = allTeams(lg).find((x) => x.id === id);
+    if (solo(lg)) { cards.push(solo(lg).card(lg, t)); continue; }
     const g = nextAndLast(lg, id, plays);
     let players = [];
     try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
@@ -113,7 +114,7 @@ async function renderFavorites() {
   }
   if (location.hash !== "#/favoritos") return;
   app.innerHTML = `<h1>Favoritos</h1>${leagues}
-    <p class="lede">Seus times favoritos. <a href="#/favoritos" id="edit" style="color:var(--accent);font-weight:600">Editar lista</a></p>
+    <p class="lede">Seus favoritos. <a href="#/favoritos" id="edit" style="color:var(--accent);font-weight:600">Editar lista</a></p>
     <div class="grid three">${cards.join("")}</div>`;
   paintNotices();
   fillRooting();

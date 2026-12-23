@@ -54,6 +54,7 @@ function route(keepScroll = false, force = false) {
   }
   // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
   if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["recordes", "mapa", "simular"].includes(a) || (a === "temporadas" && !kit(b).past) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
+  if (LEAGUES[b] && solo(b) && !["jogo", "time", "jogador", "temporadas", "report"].includes(a)) { location.replace(`#/${b}/resumo`); return; }
   const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
   document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   // aviso no item Jogos quando tem jogo acontecendo
@@ -64,12 +65,14 @@ function route(keepScroll = false, force = false) {
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
   // atualização automática: só a lista de jogos é redesenhada (e só o que mudou). A página do jogo tem o próprio relógio;
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
-  if (keepScroll && a === "time") { drawTeamSchedule(); drawTeamNext(); } // placar ao vivo na página do time
+  if (keepScroll && a === "time" && !(LEAGUES[b] && solo(b))) { drawTeamSchedule(); drawTeamNext(); } // placar ao vivo na página do time
   if (keepScroll && a === "nfl" && b === "palpites") { updateBolao(); return; }
   if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos")) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
-    if (a === "time") {
+    if ((a === "time" || a === "jogador") && LEAGUES[b] && solo(b)) solo(b).who(b, c);
+    else if (a === "jogo" && LEAGUES[b] && solo(b)) solo(b).page(b, c);
+    else if (a === "time") {
       if (parts[3] === "retrospectiva") { // endereço direto: abre a página do time já nessa aba
         state.teamTab = { id: `${b}:${c}`, k: "retro" };
         history.replaceState(history.state, "", `#/time/${b}/${c}`);
@@ -101,8 +104,8 @@ function route(keepScroll = false, force = false) {
         renderStats();
       }
     }
-    else if (LEAGUES[a] && b === "resumo") renderLeagueHome(a);
-    else if (LEAGUES[a] && b === "jogos") renderLeagueGames(a);
+    else if (LEAGUES[a] && b === "resumo") (solo(a)?.home || renderLeagueHome)(a);
+    else if (LEAGUES[a] && b === "jogos") (solo(a)?.games || renderLeagueGames)(a);
     else if (LEAGUES[a] && b === "mais") renderLeagueMore(a);
     else if (LEAGUES[a]) (LEAGUES[a].pages[b] || LEAGUES[a].pages[""])(c, b);
     else renderGames();

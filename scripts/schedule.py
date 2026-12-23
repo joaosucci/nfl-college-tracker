@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 
 import futebol
+import solo
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
 LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400"), "nba": ("basketball/nba", ""),
@@ -185,9 +186,9 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
 
 def run(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     try:
-        out = (build_months if lg in BY_MONTH else build)(lg, get_json, saved, now)
+        out = solo.LEAGUES[lg].schedule(get_json, saved, now) if lg in solo.LEAGUES else (build_months if lg in BY_MONTH else build)(lg, get_json, saved, now)
     except (RuntimeError, KeyError, IndexError) as e:
         print(f"Calendário {lg}: {e}")
         out = saved or {"season": None, "teams": {}, "weeks": []}
-    print(f"Calendário {lg}: {sum(len(w['games']) for w in out['weeks'])} jogos")
+    print(f"Calendário {lg}: {sum(len(w['games']) for w in out['weeks'])} {'eventos' if lg in solo.LEAGUES else 'jogos'}")
     return out

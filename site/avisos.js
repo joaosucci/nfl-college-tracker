@@ -8,7 +8,7 @@
 
 const NOTICE_TYPES = [["soon", "30 minutos antes"], ["start", "Início do jogo"], ["score", "Pontuação"], ["quarter", "Fim de cada quarto"], ["close", "Final apertado"], ["final", "Fim de jogo"], ["moves", "Transferências"], ["news", "Notícias"]];
 const SOCCER_NAMES = { score: "Gols", quarter: "Intervalo" };
-const noticeTypes = (lg) => NOTICE_TYPES.filter(([t]) => (LEAGUES[lg].notices ? LEAGUES[lg].notices.includes(t) : t !== "close")).map(([t, name]) => [t, (kit(lg).soccer && SOCCER_NAMES[t]) || name]);
+const noticeTypes = (lg) => NOTICE_TYPES.filter(([t]) => (LEAGUES[lg].notices ? LEAGUES[lg].notices.includes(t) : t !== "close")).map(([t, name]) => [t, (kit(lg).soccer && SOCCER_NAMES[t]) || solo(lg)?.notices?.[t] || name]);
 const favLeagues = {
   list() { try { return JSON.parse(localStorage.getItem("favLigas")) || []; } catch { return []; } },
   has(lg) { return this.list().includes(lg); },
@@ -161,7 +161,7 @@ function openLeague(box) {
   const all = (name, key) => `<div class="nt-all"><b>${name}</b>${switchesHTML(key)}</div>`;
   const groups = lg === "cfb" ? collegeGroups(teams, row, teamRow, all) : [];
   body.innerHTML = `${all("Toda a liga", lg)}
-    <input type="search" class="btn nt-find" placeholder="Procurar time" aria-label="Procurar time">
+    <input type="search" class="btn nt-find" placeholder="Procurar${solo(lg) ? "" : " time"}" aria-label="Procurar${solo(lg) ? "" : " time"}">
     <div class="nt-hits" hidden></div>
     <div class="nt-list">${groups.length ? groups.map((g, i) => `<details class="nt-group" data-group="${i}" data-keys="${esc(g.keys.join(" "))}"><summary><b>${esc(g.name)}</b><i data-litany>${BELL}</i></summary></details>`).join("") : teams.map(teamRow).join("")}</div>`;
   body.addEventListener("toggle", (e) => {

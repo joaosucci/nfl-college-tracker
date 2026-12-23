@@ -12,10 +12,12 @@ import os
 import re
 
 import futebol
+import solo
 import translate
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
-SLUG = {"nfl": "football/nfl", "cfb": "football/college-football", "nba": "basketball/nba", **{lg: x["path"] for lg, x in futebol.LEAGUES.items()}}
+SLUG = {"nfl": "football/nfl", "cfb": "football/college-football", "nba": "basketball/nba", **{lg: x["path"] for lg, x in futebol.LEAGUES.items()}, **{lg: m.PATH for lg, m in solo.LEAGUES.items()}}
+NATIVE = {*futebol.LEAGUES, *(lg for lg, m in solo.LEAGUES.items() if m.NEWS_PT)}  # ligas com notícias da ESPN do Brasil
 PT = "lang=pt&region=br"  # no futebol a ESPN manda as notícias e os lances em português
 
 
@@ -237,7 +239,7 @@ def _short(txt, n=160):
 
 def news(get_json, lg, n=8):
     try:
-        d = get_json(f"{SITE}/{SLUG[lg]}/news?limit=60{'&' + PT if lg in futebol.LEAGUES else ''}")
+        d = get_json(f"{SITE}/{SLUG[lg]}/news?limit=60{'&' + PT if lg in NATIVE else ''}")
     except Exception:  # noqa: BLE001
         return []
     out = []
@@ -245,10 +247,10 @@ def news(get_json, lg, n=8):
         url = ((a.get("links") or {}).get("web") or {}).get("href", "")
         if not a.get("headline") or not url or "/betting/" in url or "/fantasy/" in url:
             continue
-        if lg in futebol.LEAGUES and a.get("type") == "Media":
+        if lg in NATIVE and a.get("type") == "Media":
             continue  # vídeo
         out.append({"headline": a["headline"], "desc": _short(a.get("description")), "url": url.replace("http://", "https://"),
-                    "published": a.get("published"), "kind": (_news_kind_pt if lg in futebol.LEAGUES else _news_kind)(a)})
+                    "published": a.get("published"), "kind": (_news_kind_pt if lg in NATIVE else _news_kind)(a)})
     # até n de cada tipo
     res, cnt = [], {}
     for a in out:
@@ -492,7 +494,8 @@ def run(get_json, boards, data, data_dir):
             old = {}
     make = {"nfl": lambda: nfl_report(get_json, boards, data["nfl"], old.get("nfl")), "cfb": lambda: cfb_report(get_json, data["cfb"], old.get("cfb")),
             "nba": lambda: nba_report(get_json, data["nba"], old.get("nba")),
-            **{lg: lambda lg=lg: soccer_report(get_json, lg, data[lg], data_dir, old.get(lg)) for lg in futebol.LEAGUES}}
+            **{lg: lambda lg=lg: soccer_report(get_json, lg, data[lg], data_dir, old.get(lg)) for lg in futebol.LEAGUES},
+            **{lg: lambda lg=lg: {**solo.LEAGUES[lg].report(get_json, data[lg], old.get(lg)), "native": lg in NATIVE} for lg in solo.LEAGUES}}
     out = {}
     for lg in make:
         out[lg] = old.get(lg)
