@@ -60,11 +60,14 @@ function cupTies(games) {
     t.agg = played.length ? [0, 1].map((i) => played.reduce((a, x) => a + x[i], 0)) : null;
     t.pens = last.pens ? of(last, (x, g) => g.pens[g.teams.indexOf(x)]) : null;
     t.live = t.legs.some(isLiveNow);
-    t.over = t.legs.every((g) => g.completed) && (last.leg !== 1);
     const next = CUP_CHAIN[CUP_CHAIN.indexOf(t.k) + 1], went = CUP_CHAIN.includes(t.k) && next ? ids.filter((id) => fresh(id, next)) : [];
+    t.won = last.won; // desistência
+    t.why = t.legs.map((g) => g.why).filter(Boolean).join(" · ");
+    t.over = !!t.won || went.length === 1 || (t.legs.every((g) => g.completed) && last.leg !== 1); // passou de fase, mesmo com o jogo suspenso
     const away = () => t.legs.reduce((a, g) => of(g, (x) => (x.homeAway === "away" ? +x.score : 0)).map((v, i) => v + a[i]), [0, 0]);
     const more = ([a, b]) => (a > b ? ids[0] : b > a ? ids[1] : null);
-    t.w = !t.over ? null : went.length === 1 ? went[0] : more(t.agg) || (t.pens ? more(t.pens) : more(away()));
+    t.w = !t.over ? null : t.won ? t.won : went.length === 1 ? went[0] : more(t.agg) || (t.pens ? more(t.pens) : more(away()));
+    if (t.w && !t.why && !t.pens && t.agg && t.agg[0] === t.agg[1]) t.why = "Gols fora de casa";
     return t;
   });
 }
@@ -118,15 +121,15 @@ function cupBracketHTML(lg, ties, order, key) {
 // ------------------------------------------------------------------ lista de confrontos
 function cupTieHTML(lg, t, links = true) {
   const cols = t.legs.length > 1 || t.legs[0].leg ? [0, 1] : [0];
-  const next = !t.live && t.legs.find((g) => g.state === "pre");
+  const next = !t.live && !t.why && t.legs.find((g) => g.state === "pre");
   const row = (i) => {
     const x = t.teams[i], cls = t.w ? (t.w === x.id ? "win" : "lose") : "";
     const team = `${img(x.logo)}<span>${esc(shortName(lg, x))}</span>`;
     const leg = (n) => { const v = t.goals[n]?.[i] ?? "–"; return t.legs[n] && links ? `<a href="${gameHref(lg, t.legs[n].id)}">${v}</a>` : `<span>${v}</span>`; };
     return `<div class="ct-row ${cls}">${teamMap(lg)[x.id] ? `<a class="ct-team" href="#/time/${lg}/${esc(x.id)}">${team}</a>` : `<span class="ct-team">${team}</span>`}${cols.length > 1 ? cols.map(leg).join("") : ""}<b>${t.agg ? t.agg[i] : ""}${t.pens ? `<small>(${t.pens[i]})</small>` : ""}</b></div>`;
   };
-  const when = t.live ? '<span class="live">Ao vivo</span>' : next ? `${{ 1: "Ida · ", 2: "Volta · " }[next.leg] || ""}${esc(next.tbd ? shortDay(dayOf(next.date)) : fmtDate(next.date))}` : "";
-  return `<div class="ct${cols.length > 1 ? "" : " one"}">${row(0)}${row(1)}${when ? `<div class="ct-when">${links ? `<a href="${gameHref(lg, (next || t.legs.find(isLiveNow)).id)}">${when}</a>` : when}</div>` : ""}</div>`;
+  const when = t.why ? esc(t.why) : t.live ? '<span class="live">Ao vivo</span>' : next ? `${{ 1: "Ida · ", 2: "Volta · " }[next.leg] || ""}${esc(next.tbd ? shortDay(dayOf(next.date)) : fmtDate(next.date))}` : "";
+  return `<div class="ct${cols.length > 1 ? "" : " one"}">${row(0)}${row(1)}${when ? `<div class="ct-when">${links && !t.why ? `<a href="${gameHref(lg, (next || t.legs.find(isLiveNow)).id)}">${when}</a>` : when}</div>` : ""}</div>`;
 }
 const cupPhaseHTML = (lg, ties) => `<div class="card ct-list">${ties.some((t) => t.legs.length > 1 || t.legs[0].leg) ? '<div class="ct-head" aria-hidden="true"><span></span><span>Ida</span><span>Volta</span><span>Total</span></div>' : ""}<div class="ct-grid">${ties.map((t) => cupTieHTML(lg, t)).join("")}</div></div>`;
 // as fases que já têm confronto definido, da mais nova para a mais velha

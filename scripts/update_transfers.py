@@ -98,6 +98,7 @@ def table_rows(body: str) -> list:
 
 def words(cell: str) -> str:
     """Só o texto, com o que importa das predefinições."""
+    cell = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]", r"\1", cell)
     cell = re.sub(r"\{\{\s*(?:#invoke:\s*flag|flag|fba|fbicon)[^{}]*\}\}", "", cell, flags=re.I)
     cell = re.sub(r"\{\{\s*(?:sort|nts|small|nowrap|abbr|tooltip|dts)\s*\|([^{}]*)\}\}", lambda m: next((x for x in reversed(m[1].split("|")) if x.strip()), ""), cell, flags=re.I)
     return re.sub(r"\s+", " ", futebol._plain(cell).replace("''", "").replace("&nbsp;", " ")).strip()

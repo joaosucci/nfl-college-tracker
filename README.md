@@ -71,7 +71,8 @@ para o outro: quadros de estatísticas, líderes, tabela da classificação, box
 
 Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e
 volta, o placar da ida e os pênaltis; as temporadas passadas ficam em `cup-<liga>.json`. O mesmo clube tem o mesmo id em todas as ligas de
-futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/prefs.js`).
+futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/prefs.js`). Fase de liga com tabela única (Champions):
+`oneTable`, em `site/cup.js`, e `extra: true` em `avisos/src/leagues.js`, porque o empate no agregado tem prorrogação antes dos pênaltis.
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
 e as telas de `site/soccer.js`. Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
