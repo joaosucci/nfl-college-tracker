@@ -63,11 +63,11 @@ function route(keepScroll = false, force = false) {
   if (!keepScroll) paintLeagueBar();
   if (!keepScroll) { window.scrollTo(0, 0); delete app.dataset.view; }
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
-  // atualização automática: só a lista de jogos é redesenhada (e só o que mudou). A página do jogo tem o próprio relógio;
+  // atualização automática: só a lista de jogos, o resumo e o mata-mata das copas são redesenhados (e só o que mudou). A página do jogo tem o próprio relógio;
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
   if (keepScroll && a === "time" && !(LEAGUES[b] && solo(b))) { drawTeamSchedule(); drawTeamNext(); } // placar ao vivo na página do time
   if (keepScroll && a === "nfl" && b === "palpites") { updateBolao(); return; }
-  if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos")) return;
+  if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos" || (LEAGUES[a]?.cup && (b === "playoffs" || b === "resumo")))) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
     if ((a === "time" || a === "jogador") && LEAGUES[b] && solo(b)) solo(b).who(b, c);

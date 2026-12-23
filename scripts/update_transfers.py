@@ -128,12 +128,15 @@ def money(text: str) -> str:
     return ""
 
 
+OPTION = re.compile(r"(?:option|obligation) to buy for\b.*", re.I | re.S)  # o preço da opção não é o que foi pago
+
+
 def kind(text: str, loan: bool) -> str:
     """volta (fim de empréstimo), emprestimo, fim (de contrato), livre ou compra."""
-    t = text.lower()
-    if re.search(r"loan (return|end|spell end)|return(ed|ing)? (from|to|of)|end of (the )?loan|loans? (ended|expired|returns?)|back from loan", t):
+    t = re.sub(r"after return from loan", "", text.lower())  # vendido depois de voltar
+    if re.search(r"loan (return|end|spell end)|return(ed|ing)? (from|to|of)|end of (the )?loan|loans? (ended|expired|returns?)|back from loan|loan (cancell?ed|rescinded)", t):
         return "volta"
-    if re.search(r"permanent|exercised|activated|triggered|bought|purchased|loan to buy", t):
+    if re.search(r"permanent|definitive|loan fee.*obligation to buy|exercised|activated|triggered|bought|purchased|loan to buy", t):
         return "compra"
     if loan or "loan" in t:
         return "emprestimo"
@@ -213,14 +216,17 @@ def transfer_table(path: list, body: str, linked: bool) -> list:
             continue
         pound = lambda c: re.sub(r"\{\{\s*abbr\s*\|([^{}|]*£[^{}|]*)\|[^{}]*\}\}", r"\1", c, flags=re.I)  # {{abbr|£60m|€70m}}: vale a libra  # noqa: E731
         terms = " ".join(words(re.sub(r"\x03\d+\x04", "", pound(get(k)))) for k in ("v", "k", "k2"))
+        paid = money(OPTION.sub("", terms))
         free_agent = re.search(r"unattached|contract|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
         what = " ".join([h for h in path[-2:-1] if not re.search(r"transfer", h, re.I)] + [path[-1], club_head])
         gone = re.search(r"released|out of contract", what, re.I)
         k = "volta" if re.search(r"loan(?:s|ed)? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
+        if free_agent and k == "compra" and not paid:
+            k = "livre" if came else "fim"
         seen = [cites[int(n)] for n in re.findall(r"\x03(\d+)\x04", "".join(cs)) if cites[int(n)]]
-        youth = (young or linked and not LINK.search(get("n"))) and not money(terms)  # só completa a linha do outro clube
+        youth = (young or linked and not LINK.search(get("n"))) and not paid  # só completa a linha do outro clube
         out.append((came, {"d": day_of(get("d")) if "d" in cols else min(seen, default=None), "n": name, "p": position(words(get("p"))),
-                           "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": money(terms), "w": link(get("n")), "cw": link(get("c")), "base": youth}))
+                           "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": paid, "w": link(get("n")), "cw": link(get("c")), "base": youth}))
     return out
 
 
@@ -301,12 +307,12 @@ def from_rosters(lg: str, year: int, teams: list, players: list, seen: dict, tod
     return rows
 
 
-ALIAS = {"abdul fatawu": "fatawu issahaku"}  # Wikipedia -> ESPN, quando não há como deduzir
+ALIAS = {"abdul fatawu": "fatawu issahaku", "alex grimaldo": "alejandro grimaldo", "oleksandr karavayev": "oleksandr karavaev", "aleksey batrakov": "alexey batrakov", "joane gadou": "kouakou gadou"}  # Wikipedia -> ESPN, quando não há como deduzir
 
 
 def similar(name: str, p: dict, pos: str) -> bool:
     """O mesmo jogador escrito de outro jeito: "Dan Bentley" e "Daniel Bentley", "Florentino Luís" e "Florentino"."""
-    a, b = ([norm(w) for w in re.split(r"[\s-]+", n.replace("ø", "o").replace("Ø", "O"))] for n in (name, p["n"]))
+    a, b = ([norm(w) for w in re.split(r"[\s-]+", n)] for n in (name, p["n"]))
     if ALIAS.get(" ".join(a)) == " ".join(b):
         return True
     if pos and p.get("p") and pos != p["p"]:
@@ -363,6 +369,27 @@ def finish(groups: list, teams: list, players: list) -> list:
             if len(near) == 1:
                 r["id"], found = near.pop(), True
     return out
+
+
+def same_names(rows: list, teams: list) -> None:
+    """Um nome só para cada clube: o artigo de um diz "Milan" e o de outro, "AC Milan"; o de uma liga daqui fica como o site escreve."""
+    mine = {norm(n): t for t in teams for n in (t["name"], t["short"])}
+    known = {norm(n): t["short"] for x in futebol.LEAGUES for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] for n in (t["name"], t["short"])}
+    bare = lambda n: norm(re.sub(r"\b(FC|AC|SC|CF|AFC|FK|SK|Calcio)\b", "", n)) or norm(n)  # noqa: E731
+    used = {}
+    for n in (r[k] for r in rows for k in "ft" if r[k] and f"{k}i" not in r):
+        used.setdefault(bare(n), []).append(n)
+    for r in rows:
+        for k in "ft":
+            if not r[k] or f"{k}i" in r:
+                continue
+            key = futebol.WIKI_TEAM.get(norm(r[k]), norm(r[k]))
+            if key in mine:
+                r[k], r[f"{k}i"] = mine[key]["short"], mine[key]["id"]
+                r.pop(f"{k}c", None)
+            else:
+                same = used[bare(r[k])]
+                r[k] = known.get(key) or max(sorted(set(same)), key=same.count)
 
 
 def merge(rows: list) -> list:
@@ -428,7 +455,7 @@ def update(lg: str, now: dt.datetime) -> None:
     since = f"{year - 1}-11-01"
     if futebol.LEAGUES[lg].get("split"):  # um artigo só cobre a janela do verão europeu e a de janeiro
         year = now.year if now.month >= 6 else now.year - 1
-        years, since = [year], f"{year}-06-01"
+        years, since = [year], f"{year}-05-01"
     groups = [g for y in years for g in from_wikipedia(lg, y, alone, seen)]
     rows = finish(groups, teams, players)
     # artigo que não respondeu: valem as linhas da última vez
@@ -440,6 +467,10 @@ def update(lg: str, now: dt.datetime) -> None:
             if shared.get(r.get("fi")) or shared.get(r.get("ti")):
                 # o id só vale para clube que está na copa: é ele que tem página lá
                 rows.append({**{k: v for k, v in r.items() if k not in ("fi", "ti") or v in ids}, "o": x})
+    same_names(rows, teams)
+    if futebol.LEAGUES[lg].get("split"):  # o contrato acabou no meio do ano, mas ele renovou: já jogou pelo clube nesta temporada
+        played = {(p["id"], p["t"]) for p in players if p.get("gp")}
+        rows = [r for r in rows if r["t"] or r["k"] != "fim" or (r["d"] or "9") >= f"{year}-08" or (r.get("id"), r.get("fi")) not in played]
     rows = [r for r in merge(rows) if not r["d"] or r["d"] >= since]
     rows = [{k: v for k, v in r.items() if k not in ("w", "base")} for r in rows]
     rows.sort(key=lambda r: r["d"] or "", reverse=True)

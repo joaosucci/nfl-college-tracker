@@ -92,8 +92,11 @@ def phase(slug: str) -> tuple:
     return next(((k, n) for pattern, k, n in PHASES if re.fullmatch(pattern, slug or "")), ("x", "Outros jogos"))
 
 
+LETTERS = str.maketrans("ıøØłŁđĐ", "ioOlLdD")  # as que não perdem o acento sozinhas
+
+
 def norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower())
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", (s or "").translate(LETTERS)).encode("ascii", "ignore").decode().lower())
 
 
 def _short(v):

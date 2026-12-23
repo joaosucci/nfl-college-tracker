@@ -17,7 +17,7 @@ const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ec
 const natPT = (s) => { const [, c, u] = /^(.*?)(?: U-?(\d+))?$/.exec(s || ""); return (NAT_PT[c] || c) + (u ? ` sub-${u}` : ""); }; // "Brazil U20" vira "Brasil sub-20"
 const scWDL = (r) => String(r || "").split("-").map(Number); // vitórias, empates e derrotas
 const scRecord = (r) => (r ? scWDL(r).map((n, i) => `${n}${"VED"[i]}`).join(" ") : "");
-const scStatus = (s) => ({ FT: "Encerrado", F: "Encerrado", AET: "Prorrogação", "FT-Pens": "Pênaltis", "Final - Pen": "Encerrado (pênaltis)", "Final - AET": "Encerrado (prorrogação)", HT: "Intervalo", Halftime: "Intervalo", Postponed: "Adiado", Canceled: "Cancelado", Abandoned: "Suspenso", Suspended: "Suspenso", Delayed: "Atrasado" }[s] || s || "");
+const scStatus = (s) => ({ FT: "Encerrado", F: "Encerrado", AET: "Encerrado (prorrogação)", "FT-Pens": "Encerrado (pênaltis)", "Final - Pen": "Encerrado (pênaltis)", "Final - AET": "Encerrado (prorrogação)", HT: "Intervalo", Halftime: "Intervalo", Postponed: "Adiado", Canceled: "Cancelado", Abandoned: "Suspenso", Suspended: "Suspenso", Delayed: "Atrasado" }[s] || s || "");
 
 SPORT_KIT.fut = {
   homeFirst: true,
