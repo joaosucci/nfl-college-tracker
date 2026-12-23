@@ -9,6 +9,7 @@ import datetime as dt
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from zoneinfo import ZoneInfo
 
 PATH = "mma/ufc"
 SITE = f"https://site.api.espn.com/apis/site/v2/sports/{PATH}"
@@ -234,12 +235,26 @@ def schedule(get_json, saved: dict, now: dt.datetime) -> dict:
     return LAST.get("plan") or saved
 
 
+ABROAD = [(r"NSW|VIC", "Australia/Sydney"), (r"QLD", "Australia/Brisbane"), (r"SA", "Australia/Adelaide"), (r"Perth, WA", "Australia/Perth"), (r"New Zealand", "Pacific/Auckland"), (r"Japan", "Asia/Tokyo"),
+          (r"Singapore", "Asia/Singapore"), (r"United Arab Emirates", "Asia/Dubai")]
+
+# a hora da ESPN está errada e leva ao dia vizinho (conferido na lista de eventos da Wikipedia)
+DAYS = {"400252266": "2010-04-10", "400513115": "2014-01-04", "400551477": "2014-06-28", "400543518": "2014-09-20", "400944285": "2017-06-17", "401025730": "2018-06-23", "401053588": "2018-12-02"}
+
+
+def local_day(event: str, date: str, city: str) -> str:
+    """Dia do evento no lugar, ao meio-dia de Brasília: em UTC ou no nosso horário, a noite nos Estados Unidos já é o dia seguinte.
+    Antes de 2010 a ESPN põe a noite americana em todos, até nos do Japão."""
+    zone = next((z for r, z in ABROAD if re.search(rf"(^|, )({r})$", city)), None) if date >= "2010" else None
+    return f"{DAYS.get(event) or when(date).astimezone(ZoneInfo(zone or 'America/New_York')).date()}T15:00Z"
+
+
 def past(get_json, saved: dict, season: int) -> dict:
     """Eventos dos anos anteriores, só com a luta principal. Ano fechado não é baixado de novo."""
     out = {}
     for y in range(FIRST, season):
-        out[str(y)] = saved.get(str(y)) or [{k: v for k, v in brief(e).items() if k in ("i", "d", "n", "c", "f", "o")}
-                                             for e in years(get_json, y)[y] if ended(e)]
+        out[str(y)] = saved.get(str(y)) or [{**{k: v for k, v in b.items() if k in ("i", "d", "n", "c", "f", "o")}, "d": local_day(b["i"], b["d"], b["c"])}
+                                             for b in map(brief, (e for e in years(get_json, y)[y] if ended(e)))]
     return out
 
 
