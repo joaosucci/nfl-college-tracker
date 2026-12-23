@@ -935,11 +935,23 @@ body.no-scroll { overflow: hidden; }
 .pf-ctl { display: flex; flex-wrap: wrap; gap: 6px; }
 .pf-ctl [data-a="prev"], .pf-ctl [data-a="next"] { min-width: 44px; font-size: 18px; line-height: 1; }
 .pf-ctl .btn:disabled { opacity: .4; cursor: default; }
+/* melhores momentos: uma faixa por jogada, que enche enquanto ela passa */
+.reel { margin-top: 6px; } .reel .pf-stage { position: relative; } .reel .pf-top { margin: 8px 0 0; } .reel .pf-cap { margin: 6px 0 10px; min-height: 72px; }
+.reel.idle .pf-top, .reel.idle .pf-cap, .reel.idle .pf-ctl, .reel.idle .pf-ball, .reel.idle .pf-sh, .reel.idle .pf-los, .reel.idle .pf-fd, .reel:not(.idle) .hl-play { display: none; }
+.hl-segs { display: flex; gap: 5px; margin-bottom: 6px; }
+.hl-segs button { flex: 1 1 0; min-width: 0; padding: 4px 0 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.hl-segs button[aria-current="true"] { color: var(--text); font-weight: 700; }
+.hl-segs i { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+.hl-segs b { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.hl-play { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: rgba(0,0,0,.18); cursor: pointer; }
+.hl-play svg { width: 56px; height: 56px; padding: 12px; border-radius: 50%; background: var(--accent); fill: #fff; }
+.hl-res { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .sim-panel { padding: 12px; margin: 12px 0; } .sim-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .sim-link { margin: 12px 0 0; }
 @media (max-width: 720px) {
   .pf { padding: 10px; }
   .pf-cap { min-height: 68px; }
+  .reel .pf-cap { min-height: 112px; } /* cabe a legenda maior: os botões não pulam de uma jogada para outra */
   .pf-ctl .btn, .sim-btns .btn { min-height: 38px; }
   .sim-btns { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   .sim-btns .btn { flex: none; }

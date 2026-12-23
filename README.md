@@ -37,6 +37,11 @@ faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada ender
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
 
+## Melhores momentos
+
+`site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
+sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, completa com as pontuações.
+
 ## Transferências
 
 `site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa

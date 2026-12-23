@@ -232,14 +232,19 @@ function pfScript(p, ctx, parts, before) {
   }
 
   // --- kickoff e punt
-  const punt = /punt/i.test(type), kick = /kickoff/i.test(type);
+  // fumble no retorno: o tipo que a ESPN manda é só "Fumble Recovery", então vale também o texto
+  const fi = s.search(/ FUMBLES| fumbled? by/);
+  const kickText = /fumble/i.test(type) ? (s.match(/^\S+ ?\S* (punts?|kicks|kickoff)(?: onside)? \d+ yards/) || [])[1] || "" : "";
+  const punt = /punt/i.test(type + kickText), kick = !punt && /kick/i.test(kickText || (/kickoff/i.test(type) ? type : ""));
+  const kickFum = (punt || kick) && fi >= 0 && !/muff|blocked/i.test(T.full);
+  let t = 0, spot, carrier = null, carrierSide = off;
   if (punt || kick) {
-    const kn = pfNm(s, punt ? "^@" : "^@").replace(/ (punts?|kicks?|kickoff)\b.*$/i, "");
+    const kn = pfNm(s, punt ? "^@" : "^@").replace(/ (onside )?(punts?|kicks?|kickoff)\b.*$/i, "");
     const dist = +(s.match(/(?:punts?|kicks?|kickoff)(?: onside)? (-?\d+) yards/i) || [])[1] || p.statYardage || (punt ? 42 : 62);
     const from = punt ? at(-13, 0) : at(0, 0);
     const back = punt ? at(-14, 0) : at(-8, -3);
     const tb = /touchback/i.test(T.full), blocked = /blocked/i.test(T.full);
-    const spots = pfSpots(ctx, s, "to");
+    const spots = pfSpots(ctx, kickFum ? s.slice(0, fi + 1) : s, "to");
     const endZ = /to end zone/i.test(s);
     let land = spots.length && !endZ ? spots[0] : p.start.yardLine + dir * dist;
     if (blocked) land = p.start.yardLine - dir * 5;
@@ -248,23 +253,32 @@ function pfScript(p, ctx, parts, before) {
     const k = actor(off, /^(PENALTY|.* Yd)/.test(kn) ? "" : kn, [punt ? "punter" : "kicker"], [{ t: 0, ...back }, { t: 0.7, ...back }, { t: 1.2, ...from }], { small: false });
     if (punt) { S.ball.push({ k: "fly", t0: 0.3, t1: 0.8, from: at(0, 0), to: back, h: 0.8, b: k }); carry(0.8, 1.2, k, from); }
     const t1 = 1.2 + (blocked ? 0.6 : Math.max(1.2, Math.min(2.3, Math.abs(dist) / 28)));
+    const rec = T.full.match(/recovered by ([A-Z&]{2,6})[- ]((?:#\d+ )?.+?) at (?:the )?([A-Z&]{2,6}) ?(\d{1,2})/i);
     const fair = /fair catch/i.test(s), muff = /muff/i.test(T.full), down = /downed by/i.test(s);
-    let rn = pfNm(s, "fair catch by @") || (s.match(/(?:^|\. )([A-Z][a-z']{0,2}\.[^.()]+?) MUFFS/) || [])[1] || "";
-    if (!rn) rn = (s.match(/ (#\d+ [^#()]+?) return -?\d+ yards/) || [])[1] || "";
+    let rn = pfNm(s, "fair catch by @") || (s.match(/(?:^|\. )([A-Z][a-z']{0,2}\.[^.()]+?) MUFFS/) || s.match(/muffed by (#\d+ .+?) at /) || [])[1] || "";
+    if (!rn) rn = (s.match(/ (#\d+ [^#()]+?) return (?:-?\d+ yards|for loss of)/) || [])[1] || "";
     if (!rn && !tb && !down) rn = (s.match(/(?:\d|zone|Center-[^.]+\.[^.]+|field goal)\. ((?:[A-Z][a-z']{0,2}\.)[^.()]+?(?:\. [A-Z][a-z]+)?) (?:to|for|pushed|ran|MUFFS) /) || [])[1] || "";
     const wait = { x: lp.x + dir * 5, y: pfClampY(lp.y - flip * 2) };
-    const r = tb || down ? null : actor(def, rn, ["returner", ...(muff ? [] : ["scorer"])], [{ t: 0, ...wait }, { t: 1.4, ...wait }, { t: t1, ...lp }], { main: true });
+    const r = tb || down || blocked ? null : actor(def, rn, ["returner", ...(muff ? [] : ["scorer"])], [{ t: 0, ...wait }, { t: 1.4, ...wait }, { t: t1, ...lp }], { main: true });
     fly(1.2, t1, from, lp, blocked ? 1.5 : punt ? 12 : 13, punt ? k : null, r);
     trail(1.2, t1, "kick");
-    let t = t1;
+    t = t1;
     S.tag = punt ? "Punt" : /onside/i.test(s) ? "Onside kick" : "Kickoff";
     S.text = `${nice(k, kn) || ctx[off].abbr}: ${punt ? "punt" : "kickoff"} de ${yds(dist)}`;
-    if (blocked) { mark(t1, "BLOCKED", "bad"); S.sub = "Bloqueado."; }
+    if (blocked) { mark(t1, "BLOCKED", "bad"); S.text = `${punt ? "Punt" : "Kickoff"} de ${nice(k, kn) || ctx[off].abbr} bloqueado`;
+      const sd = rec ? pfSide(ctx, rec[1]) || def : def;
+      if (rec) {
+        const lo = abs(pfYard(ctx, rec[3], rec[4]) ?? land, lp.y - 5 * flip);
+        const a = actor(sd, rec[2], ["recoverer", "returner"], [{ t: 0.6, x: lo.x + dir * 9, y: lo.y }, { t: t1 + 0.6, ...lo }], { main: true });
+        fly(t1, t1 + 0.6, lp, lo, 1.2, null, a); trail(t1, t1 + 0.6, "loose");
+        t = isTD ? run(a, t1 + 0.6, lo, { ...tdAt(endY), y: lo.y }, "run", " d") : t1 + 0.6;
+        S.sub = isTD ? `${nice(a, rec[2])} levou até a end zone.` : `Recuperado por ${nice(a, rec[2])} (${ctx[sd].abbr}).`;
+      }
+    }
     else if (tb) { mark(t1, "TOUCHBACK"); S.sub = "Touchback."; }
     else if (fair) { mark(t1, "FAIR CATCH"); S.sub = `Fair catch de ${nice(r, rn)}.`; }
     else if (muff) {
       mark(t1, "MUFFED", "bad");
-      const rec = T.full.match(/recovered by ([A-Z]{2,4})-(.+?) at ([A-Z]{2,4}) (\d+)/i);
       const y2 = rec ? pfYard(ctx, rec[3], rec[4]) : endY;
       const lo = abs(y2 ?? land, lp.y + 4 * flip);
       fly(t1, t1 + 0.7, lp, lo, 1.2, r, null);
@@ -272,25 +286,31 @@ function pfScript(p, ctx, parts, before) {
       const a = actor(sd, rec?.[2] || "", ["recoverer"], [{ t: t1 - 0.8, x: lo.x - dir * 9, y: lo.y }, { t: t1 + 0.7, ...lo }], { main: true });
       carry(t1 + 0.7, t1 + 0.8, a, lo);
       t = t1 + 0.8;
-      S.sub = `${nice(r, rn)} deixou cair e ${nice(a, rec?.[2]) || ctx[sd].abbr} recuperou.`;
+      const by = nice(a, rec?.[2]) || ctx[sd].abbr;
+      S.sub = `${nice(r, rn)} deixou cair e ${by === nice(r, rn) ? "" : `${by} `}recuperou.`;
     } else if (r) {
-      let e = isTD ? null : spots.length > 1 ? spots[spots.length - 1] : T.pen ? null : endY;
-      if (isTD || e != null) {
-        const to = isTD ? { ...tdAt(endY), y: pfClampY(lp.y + 5 * flip) } : abs(e, ob ? (lp.y > PF_CY ? 52 : 1) : lp.y - 6 * flip);
+      let e = isTD && !kickFum ? null : spots.length > 1 ? spots[spots.length - 1] : T.pen ? null : endY;
+      if ((isTD && !kickFum) || e != null) {
+        const to = isTD && !kickFum ? { ...tdAt(endY), y: pfClampY(lp.y + 5 * flip) } : abs(e, ob ? (lp.y > PF_CY ? 52 : 1) : lp.y - 6 * flip);
         t = run(r, t1, lp, to, "run", " d");
         tackle(off, pfTackler(s), t, to, dir);
-        const ry = Math.round(Math.abs(to.x - lp.x));
-        S.sub = isTD ? `${nice(r, rn)} retornou até a end zone.` : ry ? `${nice(r, rn)} retornou ${yds(ry)}.` : `Sem retorno de ${nice(r, rn)}.`;
+        const ry = Math.round((lp.x - to.x) * dir);
+        spot = to;
+        S.sub = isTD ? `${nice(r, rn)} retornou até a end zone.` : ry ? `${nice(r, rn)} ${ry > 0 ? "retornou" : "perdeu"} ${yds(ry)}${ry > 0 ? "" : " no retorno"}.` : `Sem retorno de ${nice(r, rn)}.`;
       } else S.sub = `Retorno de ${nice(r, rn)}.`;
     } else if (down) S.sub = "O próprio time parou a bola.";
     else if (/out of bounds/i.test(s)) S.sub = "Saiu pela lateral.";
-    if (isTD) score(t, def);
-    finish(t);
-    return S;
+    if (kickFum && r) {
+      spot = spot || lp; carrier = r; carrierSide = def;
+      S.text = `${nice(r, rn)} perdeu a bola no retorno do ${punt ? "punt" : "kickoff"}`;
+    } else {
+      if (isTD) score(t, def);
+      finish(t);
+      return S;
+    }
   }
 
   // --- jogadas do ataque: passe, sack, corrida (e fumble depois)
-  const fi = s.search(/ FUMBLES| fumbled? by/);
   const abort = /FUMBLES \(Aborted\)/.test(s);
   const base = fi >= 0 ? s.slice(0, fi + 1) : s;
   const after = fi >= 0 ? s.slice(fi) : "";
@@ -298,11 +318,10 @@ function pfScript(p, ctx, parts, before) {
   const isSack = /sacked/i.test(base) || (/^sack/i.test(type) && !abort && !/ pass /.test(base));
   const scoreTxt = s.match(/^(.+?) (-?\d+) Yd (?:pass from (.+?)|Run|Rush)(?= \(|$)/i); // texto curto das pontuações
   const isPass = isInt || / pass /.test(base) || /^pass/i.test(type) || !!scoreTxt?.[3];
-  let t = 0, spot, carrier = null, carrierSide = off;
 
   const qbStart = at(T.gun ? -5 : -1.4, 0);
   const snap = (qb, to) => fly(0.35, 0.65, at(0, 0), to, 0.4, null, qb);
-  if (isSack || abort) {
+  if (kickFum) { /* já desenhado acima: falta só o fumble */ } else if (isSack || abort) {
     const qn = (abort ? s.match(/^(.+?) FUMBLES/) : base.match(/^(.+?) sacked/) || [])?.[1] || "";
     const loss = p.statYardage && !fi ? p.statYardage : null;
     const ys = pfSpots(ctx, base, "at").concat(pfSpots(ctx, base, "to"));
@@ -473,7 +492,7 @@ function pfScript(p, ctx, parts, before) {
     if (isTD) { t = run(a, t, lo, { ...tdAt(endY), y: lo.y }, "run", sd === off ? "" : " d"); score(t, sd); }
     else if (ends.length && Math.abs(10 + ends[ends.length - 1] - lo.x) > 0.6) t = run(a, t, lo, abs(ends[ends.length - 1], lo.y), "run", sd === off ? "" : " d");
     else carry(t, t + 0.1, a, lo);
-    S.tag = isTD ? "TOUCHDOWN" : "Fumble"; S.turnover = sd !== off;
+    S.tag = isTD ? "TOUCHDOWN" : "Fumble"; S.turnover = kickFum ? sd === off : sd !== off;
     S.sub = sameGuy ? "Ele mesmo recuperou." : `Recuperado por ${nice(a, rec?.[2]) || ctx[sd].abbr} (${ctx[sd].abbr}).`;
     if (abort) S.text = `Fumble de ${nice(carrier)}`;
   }

@@ -917,9 +917,10 @@ async function renderGame(lg, id, sim = null) {
   const drives = drivesHTML(d, lg, home, away);
   const teams = sim ? "" : lineupsHTML(lg, away, home);
   const replay = status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : "";
+  const reel = status.state === "post" && pickHighlights(d, pfPlays(d).filter(pfAnimatable), lg).length > 0;
   // só entram as abas que têm conteúdo
   const tabs = [
-    ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}<div id="pf-host"></div>
+    ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}${reel ? '<details class="sec" open><summary><h2>Melhores momentos</h2></summary><div id="hl-host"></div></details>' : '<div id="pf-host"></div>'}
       ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
       ${pv ? pv.main : ""}${winProbSVG(d, home, away, lg)}
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
@@ -944,6 +945,7 @@ async function renderGame(lg, id, sim = null) {
     ${["resumo", "confrontos", "jogadas", "estatisticas", "times"].map((k) => `<section class="gpanel${k === cur ? " on" : ""}" data-gp="${k}">${tabs.find((t) => t[0] === k)?.[2] || ""}</section>`).join("")}</div>`);
   bindGameTabs();
   if (live) mountPlayField(d, lg, sim?.jump);
+  else if (reel) mountHighlights(d, lg);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
     if (x.dataset.bound) return;
