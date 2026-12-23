@@ -150,7 +150,10 @@ async function renderCup(lg) {
   const here = location.hash;
   if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; }
   const ties = cupTies(leagueGames(lg));
-  app.innerHTML = ties.length ? `${cupBracketHTML(lg, ties, state[lg].bracket, lg)}${cupListHTML(lg, ties)}` : cupForecastHTML(lg) || '<p class="muted">Os confrontos ainda não foram definidos.</p>';
+  const html = ties.length ? `${cupBracketHTML(lg, ties, state[lg].bracket, lg)}${cupListHTML(lg, ties)}` : cupForecastHTML(lg) || '<p class="muted">Os confrontos ainda não foram definidos.</p>';
+  if (app.dataset.view === here && renderCup.html === html) return; // atualização automática sem novidade
+  app.innerHTML = renderCup.html = html;
+  app.dataset.view = here;
   bindBrackets(app);
 }
 

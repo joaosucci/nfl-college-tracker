@@ -49,7 +49,11 @@ const scheduleGames = (s) => s.weeks.flatMap((w) => w.games.map((g) => {
 // todos os jogos da liga, em ordem de data, com o placar mais novo de cada um
 function leagueGames(lg) {
   const byId = new Map((schedule.base[lg] || []).map((g) => [g.id, g]));
-  LEAGUES[lg].games().forEach((g) => byId.set(g.id, { ...byId.get(g.id), ...g }));
+  LEAGUES[lg].games().forEach((g) => {
+    const old = byId.get(g.id), turn = old?.teams?.[0] && old.teams[0].id === g.teams?.[1]?.id; // o placar da ESPN traz o mandante primeiro; o calendário, o visitante
+    const pair = (k) => (turn && old[k] ? { [k]: [...old[k]].reverse() } : {});
+    byId.set(g.id, { ...old, ...pair("first"), ...pair("pens"), ...g });
+  });
   const fix = kit(lg).game || ((g) => g);
   return [...byId.values()].map((g) => ({ ...fix(g, lg), day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
@@ -62,7 +66,7 @@ const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const sides = (lg, away, home) => (kit(lg).homeFirst ? [home, away] : [away, home]); // quem aparece primeiro
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
-const ROW_STATUS = { Encerrado: "Fim", Prorrogação: "Fim (prorr.)", Pênaltis: "Fim (pên.)" }; // a coluna do horário é estreita
+const ROW_STATUS = { Encerrado: "Fim", "Encerrado (prorrogação)": "Fim (prorr.)", "Encerrado (pênaltis)": "Fim (pên.)" }; // a coluna do horário é estreita
 function gameRow(lg, g, withDay = false) {
   if (solo(lg)) return solo(lg).row(lg, g, withDay);
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
