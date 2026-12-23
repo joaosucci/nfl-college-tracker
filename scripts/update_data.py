@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfbd  # noqa: E402  (complemento do college via CollegeFootballData)
 import report  # noqa: E402  (report automático da rodada)
+import schedule  # noqa: E402  (calendário da temporada inteira)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "site", "data")
@@ -127,15 +128,15 @@ def scoreboards() -> dict:
 
 
 def nfl_next_week(board: dict) -> list:
-    """Jogos da semana seguinte da NFL: o placar da ESPN só traz a atual (a 4 da pós-temporada é o Pro Bowl)."""
+    """Jogos da semana seguinte da NFL: o placar da ESPN só traz a atual."""
     stype = (board.get("season") or {}).get("type")
     week = (board.get("week") or {}).get("number")
-    if not week or stype not in (2, 3) or (stype == 3 and week >= 5):
+    if not week or stype not in (2, 3) or (stype == 3 and week >= 4):
         return []
     if stype == 2:
         stype, week = (2, week + 1) if week < 18 else (3, 1)
     else:
-        week = 5 if week == 3 else week + 1
+        week += 1
     try:
         return get_json(f"{SITE}/nfl/scoreboard?seasontype={stype}&week={week}").get("events", [])
     except RuntimeError:
@@ -452,6 +453,7 @@ def game_brief(ev: dict) -> dict:
         "state": comp["status"]["type"].get("state"),
         "broadcast": (comp.get("broadcasts") or [{}])[0].get("names", [None])[0] if comp.get("broadcasts") else None,
         "completed": comp["status"]["type"].get("completed", False),
+        "tbd": comp.get("timeValid") is False,
         "teams": teams,
     }
 
@@ -662,6 +664,7 @@ def main() -> int:
 
     write("coaches.json", build_coaches(nfl, cfb))
     report.run(get_json, boards, nfl, cfb, DATA_DIR)
+    write("schedule.json", schedule.run(get_json, load_saved("schedule.json"), dt.datetime.now(dt.timezone.utc)))
     write("meta.json", {"updated": now})
     return 0
 

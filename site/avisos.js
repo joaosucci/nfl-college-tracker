@@ -30,7 +30,7 @@ const CFB_GROUPS = [["cfb:cfp", "Playoff do college"], ["cfb:ccg", "Finais de co
 function followInfo(key) {
   const [lg, tag] = key.split(":");
   if (!LEAGUES[lg]) return null;
-  if (!tag) return { name: LG_NAME[lg], href: `#/${lg}`, logo: LEAGUES[lg].logo };
+  if (!tag) return { name: LG_NAME[lg], href: `#/${lg}/resumo`, logo: LEAGUES[lg].logo };
   const c = lg === "cfb" && state.cfb.conferences.find((x) => confKey(x) === key);
   return c ? { name: confName(c), href: "#/cfb", logo: LEAGUES.cfb.logo } : null;
 }
