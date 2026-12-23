@@ -55,6 +55,12 @@ faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada ender
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
 
+## Simulador de playoffs
+
+`site/seeding.js` calcula os seeds da NFL com os critérios oficiais de desempate (dá os mesmos 16 lugares por conferência que a ESPN
+nas temporadas de 2021 a 2025). `site/simulator.js` tem as duas telas: o simulador, em que a pessoa escolhe os vencedores que faltam
+(guardados no navegador), e "Para quem torcer", que joga o resto da temporada 20 mil vezes com o ESPN FPI e compara os resultados da rodada.
+
 ## Melhores momentos
 
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
