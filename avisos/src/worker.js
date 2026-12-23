@@ -6,6 +6,7 @@ import { readGame, diff, isBackwards, SOON } from "./games.js";
 import { FEEDS } from "./feeds.js";
 import { CORS, json } from "./http.js";
 import { accounts, accountOf, Contas } from "./contas.js";
+import { Rotina, GAME_EVERY } from "./rotina.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -76,6 +77,7 @@ export class Vigia extends DurableObject {
     this.counted = new Set(); // aviso já descontado do limite: em dois aparelhos da mesma conta, conta uma vez
     this.hits = new Map(); // limite de uso, só na memória
     this.back = new Map(); // jogo -> desde quando o placar está menor
+    this.rotina = new Rotina(env, this);
   }
 
   get(k) { const r = [...this.sql.exec("SELECT v FROM kv WHERE k = ?", k)][0]; return r ? JSON.parse(r.v) : null; }
@@ -95,8 +97,8 @@ export class Vigia extends DurableObject {
   async status() {
     let alarm = await this.ctx.storage.getAlarm();
     // a vigia parou (limite do dia estourado, por exemplo): religa
-    if (this.subs.length && (!alarm || alarm < Date.now() - 60e3)) await this.ctx.storage.setAlarm(alarm = Date.now());
-    return { agora: new Date().toISOString(), aparelhos: this.subs.length, proxima: alarm && new Date(alarm).toISOString(), ligas: this.info, avisos: this.log };
+    if ((this.subs.length || this.rotina.on) && (!alarm || alarm < Date.now() - 60e3)) await this.ctx.storage.setAlarm(alarm = Date.now());
+    return { agora: new Date().toISOString(), aparelhos: this.subs.length, proxima: alarm && new Date(alarm).toISOString(), ligas: this.info, rotina: this.rotina.status(), avisos: this.log };
   }
 
   // dono e uso do dia de um aparelho; "change" grava
@@ -260,15 +262,21 @@ export class Vigia extends DurableObject {
     return g.state === "in" ? now - start < 12 * 3600e3 : now > start - EARLY && now < start + LATE;
   }
 
+  // de quanto em quanto tempo olhar uma liga sem jogo seguido por alguém
+  every(lg, now) {
+    return this.rotina.on && [...this.games.values()].some((g) => g.lg === lg && this.isOn(g, now)) ? this.rotina.ms(GAME_EVERY) : SLOW;
+  }
+
   async alarm() {
     const now = Date.now();
     // marca a próxima antes de tudo: se algo falhar no meio, a vigia continua
     await this.ctx.storage.setAlarm(now + FAST);
-    const leagues = Object.keys(LEAGUES).filter((lg) => this.asked(lg, GAME_TYPES));
+    const leagues = Object.keys(LEAGUES).filter((lg) => this.rotina.on || this.asked(lg, GAME_TYPES)); // a rotina vigia todos os jogos
     const feeds = FEEDS.filter((f) => this.asked(f.lg, [f.type])).map((f) => ({ ...f, every: this.env.FEED_MS || f.every })); // FEED_MS: só nos testes
     const live = new Set([...this.games.values()].filter((g) => (this.isOn(g, now) || this.isDue(g, now)) && this.watched(g)).map((g) => g.lg));
     // alarme extra só para esvaziar a fila de envio não precisa consultar de novo
-    await Promise.all(leagues.filter((lg) => now - (this.tried[lg] || 0) > FAST - 1500 && (live.has(lg) || now - (this.polled[lg] || 0) >= SLOW)).map((lg) => this.poll(lg)));
+    await Promise.all(leagues.filter((lg) => now - (this.tried[lg] || 0) > FAST - 1500 && (live.has(lg) || now - (this.polled[lg] || 0) >= this.every(lg, now))).map((lg) => this.poll(lg)));
+    await this.rotina.run(now);
     await Promise.all(feeds.filter((f) => now - Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) >= f.every).map((f) => this.feed(f)));
     await this.flush();
     if (!leagues.length && !feeds.length) return this.ctx.storage.deleteAlarm();
@@ -280,8 +288,9 @@ export class Vigia extends DurableObject {
     const starts = mine.filter((g) => g.state === "pre" && !g.off).flatMap((g) => [Date.parse(g.date) - SOON + 1, Date.parse(g.date) - EARLY + 1]).filter((t) => t > now);
     if (mine.some((g) => this.isDue(g, Date.now()))) starts.push(now + 60e3); // a ESPN falhou: tenta em 1 minuto
     // liga que falhou tenta de novo em 1 minuto
-    const checks = leagues.map((lg) => Math.max((this.polled[lg] || 0) + SLOW, now + 60e3));
+    const checks = leagues.map((lg) => Math.max((this.polled[lg] || 0) + this.every(lg, now), now + Math.min(60e3, this.every(lg, now))));
     checks.push(...feeds.map((f) => Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) + f.every));
+    checks.push(this.rotina.next());
     await this.ctx.storage.setAlarm(Math.max(Math.min(...starts, ...checks), Date.now() + FAST));
   }
 
@@ -369,6 +378,7 @@ export class Vigia extends DurableObject {
     const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
     // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim
     if (!same) this.sql.exec("INSERT OR REPLACE INTO games VALUES (?, ?)", key, JSON.stringify(g));
+    if (prev && prev.state !== "post" && g.state === "post") this.rotina.ended(now);
     for (const n of news) this.notify(g, n, now);
   }
 
