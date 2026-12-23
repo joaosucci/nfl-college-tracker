@@ -40,6 +40,7 @@ export function yesterdayUrl(lg, t) {
 }
 
 const result = (g) => {
+  if (LEAGUES[g.lg].line) return LEAGUES[g.lg].line(g);
   const [a, b] = g.teams;
   if (g.off) return `${a.name} x ${b.name}: ${g.off.toLowerCase()}`;
   return `${a.name} ${a.score} x ${b.score} ${b.name}${g.state === "in" ? " (em andamento)" : ""}`;

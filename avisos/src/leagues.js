@@ -1,8 +1,14 @@
 // Ligas vigiadas. Liga nova: a chave é a mesma do LEAGUES do site e "events" traduz a mudança de placar
 // (esporte novo escreve a sua função no lugar de footballScore). Sem "score", a liga não tem aviso de pontuação, e sim o de
 // final apertado: no basquete sai uma cesta a cada 20 segundos.
+// Esporte sem jogo entre dois times escreve o seu leitor, no lugar do readGame e do diff de games.js:
+//   read(evento) = lista de { id, date, state, off, soon, teams: [{ id, name }] }, sem nada que mude a cada consulta (o relógio, por exemplo).
+//     page = id do evento no site, se for diferente do id; part = parte de um evento (uma luta): o fim dela não pede a atualização do site
+//   diff(antes, depois) = lista de { type, key, title, body, minor }; minor = só para quem segue o atleta, não para quem segue a liga toda
+//   line(jogo) = o resultado em uma linha, no Resumo da manhã
 import { footballScore } from "./football.js";
 import { soccerScore } from "./soccer.js";
+import { readUfc, diffUfc, ufcLine } from "./ufc.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 // Conferências do college: sigla no cfb.json do site -> id na ESPN. O avisos.js do site tem a mesma tabela.
@@ -18,4 +24,5 @@ export const LEAGUES = {
   lib: { url: `${ESPN}/soccer/conmebol.libertadores/scoreboard`, score: soccerScore, soccer: true, cup: true },
   // extra: o empate no agregado tem prorrogação antes dos pênaltis
   ucl: { url: `${ESPN}/soccer/uefa.champions/scoreboard`, score: soccerScore, soccer: true, cup: true, extra: true },
+  ufc: { url: `${ESPN}/mma/ufc/scoreboard`, read: readUfc, diff: diffUfc, line: ufcLine },
 };
