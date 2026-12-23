@@ -367,7 +367,7 @@ const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Pro
 const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
-  teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster".split(" ")),
+  teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),
   players: new Set("jogador jogadores player players estatistica estatisticas stats".split(" ")),
   stats: new Set("estatistica estatisticas stats stat lider lideres leader leaders ranking mais most melhores best".split(" ")),
 };
@@ -389,7 +389,7 @@ function runSearch() {
 
   const secs = [
     { title: "Páginas", hits: pick(pages, words, 5), row: (p) => ({ h: p.h, html: `<span>${esc(p.t)}</span>`, r: p.s, go: p.go, find: p.find }) },
-    { title: "Times", hits: pick(inLg(searchTeams()), only("teams"), 6), row: (t) => ({ h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
+    { title: "Times", hits: pick(inLg(searchTeams()), only("teams"), 6), row: (t) => (words.includes("retrospectiva") && retroReady(t.lg, t.id) ? { h: retroHref(t.lg, t.id), html: `${img(t.logo)}<span>Retrospectiva: ${esc(t.name)}</span>`, r: LG_NAME[t.lg] } : { h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
     { title: "Estádios", hits: pick(inLg(searchStadiums()), only("stadiums"), 5), row: ({ id, v, lg, t }) => ({ h: `#/time/${lg}/${esc(id)}`, html: `${t ? img(t.logo) : ""}<span>${esc(v.name)}</span>`, r: t?.short || "" }) },
     { title: "Jogadores", hits: pick(inLg([...searchPlayers("nfl"), ...searchPlayers("cfb")]), only("players"), 8), row: (p) => { const t = allTeams(p.lg).find((x) => x.id === p.t); return { h: playerHref(p.lg, p.id), html: `${t ? img(t.logo) : ""}<span>${esc(p.n)} <span class="muted small">${esc(p.p || "")}</span></span>`, r: `${t?.short || ""} · ${LG_NAME[p.lg]}` }; } },
     { title: "Estatísticas", hits: pick(statEntries(lgw || "nfl"), only("stats"), 5), row: (b) => ({ h: `#/estatisticas/${b.lg}/${b.k}`, html: `<span>${esc(b.label)}</span>`, r: lgw === "cfb" ? `${b.g} · ${LG_NAME.cfb}` : b.g }) },

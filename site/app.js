@@ -1595,6 +1595,7 @@ async function renderTeam(lg, id) {
       ${followHTML(`${lg}:${id}`)}
     </div>
     ${panelHTML(`${lg}:${id}`)}
+    <div id="retro-link"></div>
     ${secOpen("schedule", "Jogos da temporada")}<div id="schedule"><p class="muted">Carregando jogos…</p></div></details>
     ${secOpen("coaches", "Comissão técnica")}<div id="coaches"><p class="muted">Carregando…</p></div></details>
     ${lg === "nfl" ? `${secOpen("cap", "Salary cap")}<div id="cap"><p class="muted">Carregando…</p></div></details>` : ""}
@@ -1615,6 +1616,7 @@ async function renderTeam(lg, id) {
   irPop.addEventListener("click", (e) => e.stopPropagation());
   window.addEventListener("hashchange", closeIR, { once: true });
   if (lg === "nfl") fillCap(id, location.hash);
+  fillRetroLink(lg, id);
   loadTeamSchedule(lg, id, location.hash);
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
@@ -3299,7 +3301,8 @@ function route(keepScroll = false, force = false) {
   if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos")) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
-    if (a === "time") renderTeam(b, c);
+    if (a === "time" && parts[3] === "retrospectiva") renderRetro(b, c);
+    else if (a === "time") renderTeam(b, c);
     else if (a === "jogador") renderPlayer(b, c);
     else if (a === "bowl") renderGame("cfb", b);
     else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
