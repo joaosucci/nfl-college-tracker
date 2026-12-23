@@ -61,7 +61,7 @@ function areasSVG(groups, placed, lg) {
   }).join("");
 }
 async function renderMap(lg) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
+  lg = LEAGUES[lg] ? lg : "nfl";
   app.innerHTML = `<p class="muted">Carregando o mapa…</p>`;
   let m;
   try { m = await loadMap(); } catch (e) { app.innerHTML = `<p class="muted">Não consegui carregar o mapa.</p>`; return; }

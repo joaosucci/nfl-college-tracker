@@ -250,7 +250,7 @@ function txSource(team, type) {
   return { limit: team !== "all" || type !== "all" ? 1000 : 100, year: new Date().getUTCFullYear(), page: 1, recs: [], done: false };
 }
 async function txNext(src) {
-  const url = `${ESPN_SITE}/nfl/transactions?limit=${src.limit}&page=${src.page}&season=${src.year}`;
+  const url = `${espnSite("nfl")}/transactions?limit=${src.limit}&page=${src.page}&season=${src.year}`;
   const d = await espn(url);
   const teams = teamMap("nfl");
   for (const t of d.transactions || []) {

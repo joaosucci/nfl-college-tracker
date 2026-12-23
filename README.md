@@ -52,10 +52,19 @@ Cada página tem o seu arquivo em `site/` (`game.js`, `team.js`, `player.js`, `s
 
 O menu tem só o que é geral: Jogos, Favoritos, Notícias e Buscar. Todo o resto fica dentro da liga: `site/league.js` desenha a
 faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada endereço pertence. Página nova de uma liga entra em
-`LEAGUE_TABS` ou `LEAGUE_MORE` e em `leagueAt()`.
+`tabs` ou `more` da ficha dela e em `leagueAt()`.
+
+`site/leagues.js` tem as fichas: `SPORTS` (esportes) e `LEAGUES` (ligas), com nome, logo, endereço na ESPN, abas, páginas e as partes
+que só algumas ligas têm (`has`: depth chart, draft, salários, coordenadores). As páginas comuns leem a ficha em vez de perguntar se é a NFL.
+
+Liga nova:
+1. uma entrada em `LEAGUES` (e, se o esporte for novo, em `SPORTS`). Sem `start: true`, os dados dela só são baixados quando fazem falta;
+2. quem busca o placar e a classificação em `LIVE` (`site/live.js`);
+3. `data/<liga>.json`: uma função em `UPDATES` (`scripts/update_data.py`). Se uma liga falhar, ela fica com os dados que tinha e as outras seguem;
+4. `data/schedule-<liga>.json`: uma linha em `LEAGUES` (`scripts/schedule.py`).
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
-de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
+de `site/data/schedule-<liga>.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
 
 ## Simulador de playoffs
 

@@ -137,7 +137,7 @@ async function renderGame(lg, id, sim = null) {
   if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
   let d;
   try {
-    d = sim ? sim.d : await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(id)}`);
+    d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}`);
   } catch (e) {
     if (first) app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
     return;
@@ -293,9 +293,8 @@ function previewHTML(d, lg, home, away) {
   };
 }
 async function loadH2H(lg, home, away, season, here) {
-  const slug = lg === "cfb" ? "college-football" : "nfl";
   const years = Array.from({ length: 6 }, (_, i) => season - i);
-  const all = await Promise.all(years.map((y) => espn(`${ESPN_SITE}/${slug}/teams/${encodeURIComponent(home.team.id)}/schedule?season=${y}`).catch(() => null)));
+  const all = await Promise.all(years.map((y) => espn(`${espnSite(lg)}/teams/${encodeURIComponent(home.team.id)}/schedule?season=${y}`).catch(() => null)));
   if (location.hash !== here) return;
   const games = all.flatMap((d) => d?.events || []).filter((e) => {
     const c = e.competitions?.[0];
@@ -328,7 +327,7 @@ const BR = {
 };
 const NETFLIX_GAMES = [["2026-12-25", ["9", "3"]], ["2026-12-25", ["2", "7"]]]; // Natal: Packers x Bears, Bills x Broncos
 function brTV(lg, g) {
-  if (!g?.date) return null;
+  if (!g?.date || LEAGUES[lg].sport !== "fa") return null;
   const et = new Date(new Date(g.date).toLocaleString("en-US", { timeZone: "America/New_York" }));
   const dow = et.getDay(), hr = et.getHours();
   const ymd = new Date(g.date).toLocaleDateString("en-CA", { timeZone: "America/New_York" });

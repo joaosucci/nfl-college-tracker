@@ -1,5 +1,5 @@
 /* Jogos: calendário da temporada, aba Jogos (dia a dia, por liga) e a aba Jogos de cada liga (semana a semana).
-   data/schedule.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o live.js mantém em state, entra por cima. */
+   data/schedule-<liga>.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o live.js mantém em state, entra por cima. */
 "use strict";
 
 const ICON = {
@@ -16,10 +16,6 @@ const ICON = {
   book: '<path d="M5 4h14v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12"/>',
   reload: '<path d="M20 11a8 8 0 1 0-2.3 6.300M20 4v7h-7"/>',
 };
-// Bolinhas da aba Jogos. Esporte novo: uma linha aqui, com as ligas dele (as mesmas chaves do LEAGUES).
-const SPORTS = [
-  { id: "fa", name: "Futebol americano", leagues: ["nfl", "cfb"], icon: "football" },
-];
 const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
 // ------------------------------------------------------------------ calendário da temporada
@@ -30,21 +26,20 @@ const dayText = (day, opts) => new Date(`${day}T12:00Z`).toLocaleDateString("pt-
 const longDay = (day) => dayText(day, { weekday: "short", day: "numeric", month: "long" });
 const shortDay = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
 
-const schedule = { base: {}, loading: null };
-const loadSchedule = () => (schedule.loading = schedule.loading || load("schedule").then((all) => {
-  for (const [lg, s] of Object.entries(all)) {
-    schedule.base[lg] = s.weeks.flatMap((w) => w.games.map((g) => {
-      const [as, hs] = (g.s || ["0", "0"]).map(Number);
-      return {
-        id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
-        teams: g.t.map((id, i) => {
-          const [abbr, name, logo] = s.teams[id] || [];
-          return { id, abbr, name, logo, score: g.s?.[i] ?? "0", ls: g.l?.[i] || [], winner: !!g.c && (i ? hs > as : as > hs), homeAway: i ? "home" : "away" };
-        }),
-      };
-    }));
-  }
-}).catch((e) => { console.error(e); schedule.loading = null; }));
+const schedule = { base: {}, loading: {} };
+// sem dizer quais, o calendário das ligas que já estão no site
+const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (schedule.loading[lg] = schedule.loading[lg] || load(`schedule-${lg}`).then((s) => {
+  schedule.base[lg] = s.weeks.flatMap((w) => w.games.map((g) => {
+    const [as, hs] = (g.s || ["0", "0"]).map(Number);
+    return {
+      id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
+      teams: g.t.map((id, i) => {
+        const [abbr, name, logo] = s.teams[id] || [];
+        return { id, abbr, name, logo, score: g.s?.[i] ?? "0", ls: g.l?.[i] || [], winner: !!g.c && (i ? hs > as : as > hs), homeAway: i ? "home" : "away" };
+      }),
+    };
+  }));
+}).catch((e) => { console.error(e); delete schedule.loading[lg]; }))));
 // todos os jogos da liga, em ordem de data, com o placar mais novo de cada um
 function leagueGames(lg) {
   const byId = new Map((schedule.base[lg] || []).map((g) => [g.id, g]));
@@ -57,7 +52,7 @@ function leagueGames(lg) {
 const gameNote = (g) => (g.note || "").replace(/ Pres(ented|\.) by .*/i, "");
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
-const rowTV = (lg, g) => `<span class="br-tv">🇧🇷 ${esc(pickTV(lg, g))}</span>`;
+const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
 function gameRow(lg, g, withDay = false) {
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
@@ -84,7 +79,7 @@ const nGames = (n) => `${n} jogo${n === 1 ? "" : "s"}`;
 // ------------------------------------------------------------------ aba Jogos
 // Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro.
 const gamesView = { sport: "all", day: null }; // day null = hoje ou o próximo dia com jogo
-const viewLeagues = () => SPORTS.filter((x) => gamesView.sport === "all" || x.id === gamesView.sport).flatMap((x) => x.leagues).filter((lg) => lgOn(state.gamesFilter, lg));
+const viewLeagues = () => SPORTS.filter((x) => gamesView.sport === "all" || x.id === gamesView.sport).flatMap((x) => leaguesOf(x.id)).filter((lg) => lgOn(state.gamesFilter, lg));
 function gamesByDay(lgs) {
   const days = new Map();
   lgs.forEach((lg) => leagueGames(lg).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ lg, g }); }));
@@ -169,7 +164,7 @@ function openCalendar(month) {
     <div class="month">${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>`, `<button type="button" class="btn primary" data-day="${today}">Ir para hoje</button>`);
 }
 function openGamesFilter() {
-  openSheet("Ligas na aba Jogos", SPORTS.map((x) => `<h3>${x.name}</h3>${x.leagues.map((lg) => [lg, LEAGUES[lg]]).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join("")}`).join(""), '<button type="button" class="btn primary" data-sheet-close>Pronto</button>');
+  openSheet("Ligas na aba Jogos", SPORTS.map((x) => `<h3>${x.name}</h3>${leaguesOf(x.id).map((lg) => [lg, LEAGUES[lg]]).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join("")}`).join(""), '<button type="button" class="btn primary" data-sheet-close>Pronto</button>');
 }
 
 document.addEventListener("click", (e) => {
@@ -191,6 +186,7 @@ document.addEventListener("click", (e) => {
     state.gamesFilter[lg] = on;
     localStorage.setItem("gamesFilter", JSON.stringify(state.gamesFilter));
     b.setAttribute("aria-checked", on);
+    if (on) bringLeagues();
     redrawGames();
   } else if (week) pickWeek(week);
   else if ("gamesCal" in b.dataset) openCalendar();
@@ -208,7 +204,7 @@ async function renderLeagueGames(lg) {
   if (!schedule.base[lg]) {
     app.innerHTML = '<p class="muted">Carregando…</p>';
     const here = location.hash;
-    await loadSchedule();
+    await loadSchedule([lg]);
     if (location.hash !== here) return;
     delete app.dataset.view;
   }

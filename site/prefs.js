@@ -21,7 +21,7 @@ const favs = {
 // ------------------------------------------------------------------ preferências (salvas no aparelho, como os favoritos)
 // Página em que o site abre: as do menu e as abas de cada liga
 const HOME_PAGES = [["#/jogos", "Jogos"], ["#/favoritos", "Favoritos"], ["#/report", "Notícias"],
-  ...Object.keys(LEAGUE_TABS).flatMap((lg) => LEAGUE_TABS[lg].map(([k, name, href]) => [href, k === "resumo" ? LG_NAME[lg] : `${LG_NAME[lg]} · ${name}`])),
+  ...Object.entries(LEAGUES).flatMap(([lg, l]) => l.tabs.map(([k, name, href]) => [href, k === "resumo" ? LG_NAME[lg] : `${LG_NAME[lg]} · ${name}`])),
 ].map(([href, name]) => ({ href, name }));
 const OLD_HOME = { "#/estatisticas": "#/estatisticas/nfl", "#/mapa": "#/nfl/mais", "#/regras": "#/nfl/mais" }; // abas do menu antigo
 const prefs = {
