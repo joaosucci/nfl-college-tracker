@@ -489,48 +489,62 @@ function advance(a, b, games) {
   return a.team.id === w ? a : b;
 }
 
-function renderNFLPlayoffs() {
-  const d = state.nfl;
-  const games = d.playoffGames || [];
-  const started = games.some((g) => g.completed);
-  const confs = d.conferences.map((c) => {
-    const s = {};
-    c.seeds.forEach((t) => (s[+t.seed] = { team: t, seed: +t.seed }));
+// Chave da NFL. confs: [{ abbr, seeds: [{ team, seed }] }]; winner(a, b) dá o id de quem passou (ou nada);
+// match(a, b) monta o quadro do jogo. Usada nos playoffs de verdade e no simulador.
+function nflBracketHTML({ key, confs, winner, match }) {
+  const passed = (a, b) => {
+    const w = a?.team && b?.team ? winner(a, b) : null;
+    return w ? (a.team.id === w ? a : b) : null;
+  };
+  const sides = confs.map((c) => {
+    const s = Object.fromEntries(c.seeds.map((t) => [t.seed, t]));
     const wc = [[2, 7], [3, 6], [4, 5]].map(([x, y]) => [s[x], s[y]]);
-    const wcWinners = wc.map(([x, y]) => advance(x, y, games));
+    const wcWinners = wc.map(([x, y]) => passed(x, y));
     let div = [[s[1], { fallback: "Pior seed restante" }], [{ fallback: "Vencedor WC" }, { fallback: "Vencedor WC" }]];
     if (wcWinners.every(Boolean)) {
       const r = [...wcWinners].sort((p, q) => p.seed - q.seed);
       div = [[s[1], r[2]], [r[0], r[1]]];
     }
-    const divWinners = div.map(([x, y]) => advance(x, y, games));
+    const divWinners = div.map(([x, y]) => passed(x, y));
     const confGame = [divWinners[0] || { fallback: "Vencedor" }, divWinners[1] || { fallback: "Vencedor" }];
-    const champ = advance(confGame[0], confGame[1], games);
+    const champ = passed(confGame[0], confGame[1]);
     return { c, s, wc, div, confGame, champ };
   });
   // árvore de cada conferência: Wild Card → Divisional → final de conferência
   const tree = (x) => {
-    const wcNodes = x.wc.map(([a, b]) => ({ match: brMatch("nfl", a, b, games) }));
+    const wcNodes = x.wc.map(([a, b]) => ({ match: match(a, b) }));
     const nodeOf = (t) => (t?.team ? (t.seed === 1 ? { bye: t } : wcNodes.find((_, i) => x.wc[i].some((w) => w?.team?.id === t.team.id))) : null);
     const decided = x.div.every(([a, b]) => a?.team && b?.team);
     const loose = [wcNodes[2], wcNodes[1], wcNodes[0]].map((n) => ({ ...n, loose: true }));
     const divNodes = x.div.map(([a, b], i) => ({
-      match: brMatch("nfl", a, b, games),
+      match: match(a, b),
       kids: decided ? [nodeOf(a), nodeOf(b)] : i === 0 ? [{ bye: x.s[1] }, loose[0]] : [loose[1], loose[2]],
     }));
-    return { match: brMatch("nfl", x.confGame[0], x.confGame[1], games), kids: divNodes };
+    return { match: match(x.confGame[0], x.confGame[1]), kids: divNodes };
   };
-  const bracket = bracketHTML({
-    key: `nfl-${d.season}`,
-    left: tree(confs[0]),
-    right: tree(confs[1]),
-    final: { match: brMatch("nfl", confs[0].champ || { fallback: `Campeão ${confs[0].c.abbr}` }, confs[1].champ || { fallback: `Campeão ${confs[1].c.abbr}` }, games) },
+  return bracketHTML({
+    key,
+    left: tree(sides[0]),
+    right: tree(sides[1]),
+    final: { match: match(...sides.map((x) => x.champ || { fallback: `Campeão ${x.c.abbr}` })) },
     heads: ["Wild Card", "Divisional", "Final"],
-    leftTitle: confs[0].c.abbr,
-    rightTitle: confs[1].c.abbr,
+    leftTitle: confs[0].abbr,
+    rightTitle: confs[1].abbr,
     finalTitle: "Super Bowl",
   });
-  app.innerHTML = `${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
+}
+
+function renderNFLPlayoffs() {
+  const d = state.nfl;
+  const games = d.playoffGames || [];
+  const started = games.some((g) => g.completed);
+  const bracket = nflBracketHTML({
+    key: `nfl-${d.season}`,
+    confs: d.conferences.map((c) => ({ abbr: c.abbr, seeds: c.seeds.map((t) => ({ team: t, seed: +t.seed })) })),
+    winner: (a, b) => winnerId(findGame(games, a.team.id, b.team.id)),
+    match: (a, b) => brMatch("nfl", a, b, games),
+  });
+  app.innerHTML = `${nflPostTabs("playoffs")}${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
     ${bracket}
     ${started ? "" : nflPictureHTML()}
     ${nflOddsHTML()}`;
@@ -832,13 +846,14 @@ function drivesHTML(d, lg, home, away) {
   const all = [...prev];
   if (cur && !all.some((x) => x.id === cur.id)) all.push(cur);
   if (!all.length) return "";
+  const ctx = pfContext(d, lg);
   const open = (state.openDrives = state.openDrives || new Set());
   const rows = all.slice().reverse().map((dr) => {
     const isAway = dr.team?.id === away.team.id;
     const t = isAway ? away.team : home.team;
     const res = dr.result || (dr === cur ? "" : dr.displayResult || "");
     const live = dr === cur && !d.header?.competitions?.[0]?.status?.type?.completed;
-    const plays = (dr.plays || []).map((p) => `<li><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}${p.start?.downDistanceText ? ` · ${esc(p.start.downDistanceText)}` : ""}</span><div class="${p.scoringPlay ? "score-play" : ""}">${esc(p.text || "")}</div></li>`).join("");
+    const plays = (dr.plays || []).map((p) => `<li><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}${p.start?.downDistanceText ? ` · ${esc(p.start.downDistanceText)}` : ""}</span><div class="${p.scoringPlay ? "score-play" : ""}">${foulHTML(p, ctx)}</div></li>`).join("");
     return `<details class="drive ${DRIVE_GOOD.has(res) ? "good" : ""}" data-id="${esc(dr.id)}" ${open.has(String(dr.id)) || live ? "open" : ""}>
       <summary>${img(t.logo || t.logos?.[0]?.href, "", "dlogo")}<span class="dres">${live ? '<span class="live">EM ANDAMENTO</span>' : esc(DRIVE_RESULT[res] || res || "")}</span>
         <span class="dinfo muted small">${esc(qLabel(dr.start?.period?.number || 0))} ${esc(dr.start?.clock?.displayValue || "")} · ${esc(dr.start?.text || "")} → ${esc(dr.end?.text || "")} · ${esc(ptDrive(dr.description))}</span>
@@ -908,8 +923,10 @@ async function renderGame(lg, id, sim = null) {
   const lineScore = showScore ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
     ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
   const sit = d.situation || comp.situation;
-  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${esc(sit.lastPlay.text)}</div>` : ""}</div>` : "";
-  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</span></li>`).join("");
+  const ctx = pfContext(d, lg);
+  const lastPlay = sit?.lastPlay && (pfPlays(d).find((p) => p.id === sit.lastPlay.id || p.text === sit.lastPlay.text) || sit.lastPlay);
+  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
+  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
   const pv = pre ? previewHTML(d, lg, home, away) : null;
@@ -2283,6 +2300,7 @@ async function renderFavorites() {
         ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id)}</dd>` : ""}
         <dt>Último jogo</dt><dd>${gameText(g.last, id)}</dd>
         <dt>Próximo</dt><dd>${gameText(g.next, id)}</dd>
+        ${lg === "nfl" && !nflPlayoffsStarted() ? `<dt>Torcer para</dt><dd data-root="${esc(id)}">…</dd>` : ""}
         <dt>Ataque</dt><dd>${star(h.offense[0])}</dd>
         <dt>Defesa</dt><dd>${star(h.defense[0])}</dd>
       </dl></div>`);
@@ -2292,6 +2310,7 @@ async function renderFavorites() {
     <p class="lede">Seus times favoritos. <a href="#/favoritos" id="edit" style="color:var(--accent);font-weight:600">Editar lista</a></p>
     <div class="grid three">${cards.join("")}</div>`;
   paintNotices();
+  fillRooting();
   document.getElementById("edit").addEventListener("click", (e) => { e.preventDefault(); state.editFavs = true; renderFavorites(); });
 }
 
@@ -3382,6 +3401,8 @@ function route(keepScroll = false, force = false) {
     else if (LEAGUES[a] && b === "jogos") renderLeagueGames(a);
     else if (LEAGUES[a] && b === "mais") renderLeagueMore(a);
     else if (a === "nfl" && b === "playoffs") renderNFLPlayoffs();
+    else if (a === "nfl" && b === "simulador") renderSimulator();
+    else if (a === "nfl" && b === "torcer") renderRooting(c);
     else if (a === "cfb" && b === "playoffs") renderCFBPlayoffs();
     else if (a === "cfb") renderCFB(b);
     else if (a === "nfl") renderNFL();
