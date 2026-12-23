@@ -18,7 +18,7 @@ const SPORTS = [
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
-   cup = copa com grupos e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
+   cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
    noLeaders = temporadas passadas em que os números dos líderes na ESPN estão errados: ficam sem o quadro
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
@@ -98,6 +98,19 @@ const LEAGUES = {
       ["transf", "Transferências", "#/transferencias/eng"], ["mais", "Mais", "#/eng/mais"]],
     more: [["versus", "Comparar", "#/comparar/eng/j"], ["person", "Técnicos", "#/tecnicos/eng"], ["cup", "Temporadas passadas", "#/temporadas/eng/ultima"]],
     pages: { "": () => renderSoccer("eng") },
+  },
+  ucl: {
+    name: "Champions", sport: "fut", path: "soccer/uefa.champions", board: "", photos: "soccer", split: "start", first: 2003, pro: true, lang: "&lang=pt&region=br", cup: { shift: 0 },
+    logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png",
+    has: {},
+    transfers: ["Transferências", "#/transferencias/ucl/"],
+    market: "https://www.transfermarkt.com.br/uefa-champions-league/startseite/pokalwettbewerb/CL",
+    notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
+    games: () => state.ucl?.games || [],
+    tabs: [["resumo", "Resumo", "#/ucl/resumo"], ["jogos", "Jogos", "#/ucl/jogos"], ["tabela", "Classificação", "#/ucl"], ["playoffs", "Mata-mata", "#/ucl/playoffs"], ["stats", "Estatísticas", "#/estatisticas/ucl"],
+      ["transf", "Transferências", "#/transferencias/ucl"], ["mais", "Mais", "#/ucl/mais"]],
+    more: [["versus", "Comparar", "#/comparar/ucl/j"], ["person", "Técnicos", "#/tecnicos/ucl"], ["cup", "Temporadas passadas", "#/temporadas/ucl/ultima"]],
+    pages: { "": () => renderSoccer("ucl"), playoffs: () => renderCup("ucl") },
   },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.

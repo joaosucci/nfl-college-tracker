@@ -20,81 +20,88 @@ from futebol import norm  # noqa: E402
 from update_data import DATA_DIR, get_json, load_saved, write  # noqa: E402
 
 HOURS = 20
-MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
-HEAD = re.compile(r"^(=+)[ \t]*((?:transfers?|loan(?:s|ed)?)?[ \t]*(?:in|out)|released(?:[ \t]*/[^=\n]*)?)[ \t]*=+[ \t]*$", re.I | re.M)
-YOUTH = re.compile(r"academy|under-?\d|\bu-?\d\d|b team|youth|reserves|women", re.I)  # subtítulo dentro da tabela: base e time feminino
+MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+# títulos: "== In ==", "'''In'''" ou "; In"
+HEAD = re.compile(r"^(?:(=+)[ \t]*(.+?)[ \t]*=+|'''([^'\n]+)''':?|;[ \t]*([^\n]+?))[ \t]*$", re.M)
+SECTION = re.compile(r"transfer|loan|released|out of contract|arrivals|departures|^(?:players? |summer |winter )?(?:in|out)$", re.I)
+SKIP = re.compile(r"^(new )?contracts?$|contract (extension|renewal)s?|renewal|overall|squad|statist|out on loan", re.I)  # quem só renovou
+YOUTH = re.compile(r"academy|youth|reserve|b team|under-?\d|\bU-?\d\d", re.I)  # base: só entra quem teve valor divulgado
+LINK = re.compile(r"\[\[|\{\{\s*(?:sortname|ill|interlanguage)", re.I)
+WOMEN = re.compile(r"\bwomen|feminin", re.I)
 NOTE = re.compile(r"\{\{\s*(?:efn|refn)\s*\|(?:\s*\w+\s*=[^|{}]*\|)*([^{}]*)\}\}", re.I)  # nota de rodapé: só interessa no valor
 REF = re.compile(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->", re.S)
 
 
 def day_of(text: str) -> str | None:
-    month = lambda x: MONTHS.get(x.lower()) or next((n for name, n in MONTHS.items() if len(x) >= 3 and name.startswith(x.lower())), None)  # noqa: E731
-    m = re.search(r"(\d{1,2}) ([A-Z][a-z]+)\.? (\d{4})", text)
-    if m and month(m[2]):
-        return f"{m[3]}-{month(m[2]):02}-{int(m[1]):02}"
-    m = re.search(r"([A-Z][a-z]+)\.? (\d{1,2}), (\d{4})", text)
-    if m and month(m[1]):
-        return f"{m[3]}-{month(m[1]):02}-{int(m[2]):02}"
-    m = re.search(r"\b(20\d\d)-(\d\d)-(\d\d)\b", text) or re.search(r"\{\{dts\|(20\d\d)\|(\d+)\|(\d+)", text)
-    return f"{m[1]}-{int(m[2]):02}-{int(m[3]):02}" if m else None
+    """Primeira data do texto: "1 July 2026", "1 Jul 2026", "July 1, 2026", "2026-07-01" ou {{dts|2026|7|1}}."""
+    for pattern, order in ((r"(\d{1,2}) ([A-Z][a-z]{2,}) (\d{4})", (3, 2, 1)), (r"([A-Z][a-z]{2,}) (\d{1,2}), (\d{4})", (3, 1, 2)), (r"\b(20\d\d)-(\d\d)-(\d\d)\b", (1, 2, 3)),
+                           (r"\{\{\s*(?:dts|start date|date)\s*\|(?:\w+=\w+\|)*(20\d\d)\|(\d+)\|(\d+)", (1, 2, 3))):
+        m = re.search(pattern, text, re.I if "dts" in pattern else 0)
+        if m:
+            y, mon, d = (m[i] for i in order)
+            mon = int(mon) if mon.isdigit() else MONTHS.get(mon[:3].lower())
+            if mon:
+                return f"{y}-{mon:02}-{int(d):02}"
+    return None
 
 
-def cells_of(chunk: str) -> list:
-    """[(texto sem os atributos, rowspan, colspan)] das células de uma linha de tabela."""
-    out = []
-    chunk = re.sub(r"\{\{[^{}]*\}\}", lambda m: m[0].replace("||", "|"), chunk)  # {{sort||GK}} não separa células
-    for c in re.split(r"\n[|!](?!\})|\|\||!!", "\n" + chunk.strip("\n"))[1:]:
-        attrs = re.match(r"(?:[^\[{|]|\{\{[^{}]*\}\})*=(?:[^\[{|]|\{\{[^{}]*\}\})*\|(?!\|)", c)
-        size = lambda k: int((re.search(rf"{k}\s*=\s*[\"']?(\d+)", attrs[0] if attrs else "") or [0, 1])[1])  # noqa: E731
-        out.append(((c[attrs.end():] if attrs else c).strip(), size("rowspan"), size("colspan")))
-    return out
+def split_top(text: str, marks: tuple) -> list:
+    """Separa o texto nas marcas que estão fora de {{ }} e [[ ]]."""
+    out, depth, start, i = [], 0, 0, 0
+    while i < len(text):
+        two = text[i:i + 2]
+        if two in ("{{", "[["):
+            depth, i = depth + 1, i + 2
+        elif two in ("}}", "]]"):
+            depth, i = max(0, depth - 1), i + 2
+        elif depth == 0 and any(text.startswith(m, i) for m in marks):
+            mark = next(m for m in marks if text.startswith(m, i))
+            out.append(text[start:i])
+            i += len(mark)
+            start = i
+        else:
+            i += 1
+    return [*out, text[start:]]
 
 
-def tables(body: str) -> list:
-    """Tabelas do trecho, cada uma como lista de linhas: ("head", células), ("section", texto) ou ("row", células, linha original).
-    As células mescladas voltam a ocupar o lugar delas em cada linha."""
-    out = []
-    for raw in re.findall(r"^\{\|.*?(?=^[ \t]*\|\}|\Z)", body, re.S | re.M):
-        rows, held, width = [], {}, 0
-        for chunk in re.split(r"\n\|-[^\n]*", raw):
-            clean = NOTE.sub("\x01\\1\x02", REF.sub("", chunk))
-            at = re.search(r"\n[|!]", clean)
-            cells = cells_of(clean[at.start():]) if at else []
-            if not cells:
+def table_rows(body: str) -> list:
+    """[(só cabeçalho?, [células])] de uma tabela, com as células mescladas (rowspan e colspan) repetidas."""
+    out, held = [], {}
+    for chunk in re.split(r"\n\|-[^\n]*", body):
+        cells = []  # (é cabeçalho?, atributos, texto)
+        for part in re.split(r"\n(?=[|!])", chunk)[1:]:
+            if part.startswith(("|+", "|}")):
                 continue
-            if "\n!" in clean and not re.search(r"\n\|", clean):
-                if len(cells) >= 3:
-                    rows.append(("head", [words(c) for c, *_ in cells]))
-                    held, width = {}, len(cells)
+            head = part[0] == "!"
+            for c in split_top(part[1:], ("||", "!!") if head else ("||",)):
+                attrs, *text = split_top(c, ("|",))
+                if text and "[[" not in attrs and ("=" in attrs or not attrs.strip()):
+                    cells.append((head, attrs, "|".join(text).strip()))
                 else:
-                    rows.append(("section", words(cells[0][0])))
+                    cells.append((head, "", c.strip()))
+        if not cells:
+            continue
+        row, only_head = [], all(h for h, *_ in cells)
+        while cells or held.get(len(row), (0,))[0]:
+            left, text = held.get(len(row), (0, ""))
+            if left:
+                held[len(row)] = (left - 1, text)
+                row.append(text)
                 continue
-            if len(cells) == 1 and cells[0][2] > 2:
-                rows.append(("section", words(cells[0][0])))
-                continue
-            row = []
-            while cells or (len(row) < width and len(row) in held):
-                i = len(row)
-                if i in held:
-                    text, left = held[i]
-                    held[i] = (text, left - 1)
-                    if left <= 1:
-                        del held[i]
-                    row.append(text)
-                    continue
-                text, down, across = cells.pop(0)
-                for n in range(across):
-                    if down > 1:
-                        held[i + n] = (text, down - 1)
-                    row.append(text)
-            rows.append(("row", row, chunk))
-        out.append(rows)
+            _, attrs, text = cells.pop(0)
+            size = lambda k: int((re.search(rf'{k}\s*=\s*"?\s*(\d+)', attrs) or [0, 1])[1])  # noqa: E731, B023
+            for _ in range(min(size("colspan"), 20)):
+                held[len(row)] = (size("rowspan") - 1, text)
+                row.append(text)
+        out.append((only_head, row))
     return out
 
 
 def words(cell: str) -> str:
     """Só o texto, com o que importa das predefinições."""
-    cell = re.sub(r"\{\{\s*(?:sort|nts|small|nowrap|abbr|dts)\s*\|([^{}]*)\}\}", lambda m: next((x for x in reversed(m[1].split("|")) if x.strip()), ""), cell, flags=re.I)
+    cell = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]", r"\1", cell)
+    cell = re.sub(r"\{\{\s*(?:#invoke:\s*flag|flag|fba|fbicon)[^{}]*\}\}", "", cell, flags=re.I)
+    cell = re.sub(r"\{\{\s*(?:sort|nts|small|nowrap|abbr|tooltip|dts)\s*\|([^{}]*)\}\}", lambda m: next((x for x in reversed(m[1].split("|")) if x.strip()), ""), cell, flags=re.I)
     return re.sub(r"\s+", " ", futebol._plain(cell).replace("''", "").replace("&nbsp;", " ")).strip()
 
 
@@ -124,9 +131,9 @@ def money(text: str) -> str:
 def kind(text: str, loan: bool) -> str:
     """volta (fim de empréstimo), emprestimo, fim (de contrato), livre ou compra."""
     t = text.lower()
-    if re.search(r"loan (return|end|spell end)|return(ed|ing)? (from|to|of)|end of (the )?loan|loan expired|back from loan", t):
+    if re.search(r"loan (return|end|spell end)|return(ed|ing)? (from|to|of)|end of (the )?loan|loans? (ended|expired|returns?)|back from loan", t):
         return "volta"
-    if re.search(r"loan made permanent|permanent|option|purchase|bought", t):
+    if re.search(r"permanent|exercised|activated|triggered|bought|purchased|loan to buy", t):
         return "compra"
     if loan or "loan" in t:
         return "emprestimo"
@@ -138,54 +145,83 @@ def kind(text: str, loan: bool) -> str:
 
 
 def country(cell: str) -> str:
-    m = re.search(r"\{\{\s*(?:#invoke:\s*flag\s*\|\s*\w+|flagg\s*\|\s*\w+|flag ?icon|fbaicon|fbicon|flagdeco|flag)\s*\|\s*([A-Za-z ]{3,})", cell, re.I)
+    m = re.search(r"\{\{\s*(?:#invoke:\s*flag\s*\|\s*\w+|flag ?icon|fbaicon|fbicon|flagdeco|flagg\s*\|[^|{}]*|flag)\s*\|\s*([A-Za-z ]{3,})", cell, re.I)
     return m[1].strip().lower()[:3] if m and len(m[1].strip()) == 3 else ""
 
 
-COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("d", r"^((entry|exit|transfer|start|effective) )?date( from)?$|^start$"),
-        ("c", r"^(?!date|join).*\b(from|to)\b|^(from|to|club)|(subsequent|new|next) club"), ("v", r"fee|value"), ("k", r"^type|^notes?"))
+COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("c", r"^(?!.*\b(date|until|option|contract)\b).*(\b(from|to)\b|\bclub\b|^joined$|^destination)"),
+        ("d", r"^((entry|exit|transfer|start|effective|join(ed)?) )?date( signed| from)?$|^start$"), ("v", r"fee|value"), ("k", r"^type|^notes?"), ("k2", r"^notes?"))
 
 
-def club_rows(raw: str, linked: bool = False) -> list:
-    """[(entrada?, linha)] das tabelas de entradas, saídas e dispensas do artigo. Da base, só quem teve valor divulgado.
-    linked = os artigos misturam a base com o time principal: quem não tem artigo próprio na Wikipedia conta como da base."""
-    out = []
-    raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
-    raw = re.sub(r"^(==+)[^=\n]*\bwomen\b[^=\n]*==+[ \t]*$.*?(?=^==?[^=]|\Z)", "", raw, flags=re.S | re.M | re.I)  # clube com os dois times no mesmo artigo
-    for m in HEAD.finditer(raw):
-        after = raw[m.end():]
-        stop = re.search(rf"\n={{1,{len(m[1])}}}[^=]", after)  # os subtítulos (verão, inverno) ficam
-        title = m[2].lower()
-        for table in tables(after[:stop.start()] if stop else after):
-            cols, youth = {}, False
-            for kind_of, cells, *rest in table:
-                if kind_of == "section":
-                    youth = bool(YOUTH.search(cells))
-                elif kind_of == "head":
-                    cols = {}
-                    for i, h in enumerate(cells):
-                        key = next((k for k, pat in COLS if k not in cols and re.search(pat, h.strip(), re.I)), None)
-                        if key:
-                            cols[key] = i
-                elif "n" in cols and "c" in cols and len(cells) > max(cols["n"], cols["c"]):
-                    row = club_row(lambda k: cells[cols[k]] if k in cols and cols[k] < len(cells) else "", title, rest[0], "d" in cols)
-                    if row and (row["v"] or not (youth or linked and "[[" not in cells[cols["n"]])):
-                        out.append((title.endswith("in"), row))
+def sections(raw: str) -> list:
+    """[(títulos que valem para o trecho, do maior para o menor, texto)]"""
+    marks, out, path = list(HEAD.finditer(raw)), [], []
+    for m, after in zip(marks, [*marks[1:], None]):
+        level = len(m[1]) if m[1] else 9
+        path = [x for x in path if x[0] < level] + [(level, words(m[2] or m[3] or m[4]))]
+        out.append(([h for _, h in path], raw[m.end():after.start() if after else None]))
     return out
 
 
-def club_row(get, title: str, chunk: str, dated: bool) -> dict | None:
-    """Uma linha da tabela; get(coluna) é o texto da célula, title é o título da seção."""
-    name, club = (words(re.sub(r"\x01.*?\x02", "", get(k), flags=re.S)) for k in ("n", "c"))
-    if re.search(r"\(\s*\[\[20\d\d", get("c")) or re.search(r"\([^)]*(liga|league)[^)]*\)$", club, re.I):  # "Bayer Leverkusen (Bundesliga)"
-        club = re.sub(r"\s*\([^)]*\)$", "", club)
-    if not name or "|" in name + club or max(len(name), len(club)) > 45:  # marcação que não soubemos ler
-        return None
-    cites = [x for x in (day_of(r) for r in re.findall(r"\|\s*date\s*=\s*([^|}]+)", chunk)) if x]
-    terms = f"{words(get('v'))} {words(get('k'))}"
-    free_agent = re.search(r"unattached|free agent|retire|released|without club|^[-–—?]*$|^none$|tbd|tbc|^n/a$", club, re.I)
-    return {"d": day_of(get("d")) if dated else min(cites, default=None), "n": name, "p": position(words(get("p"))),
-            "club": "" if free_agent else club, "c": country(get("c")), "k": "fim" if title.startswith("released") else kind(terms, "loan" in title), "v": money(terms)}
+def club_rows(raw: str, linked: bool = False) -> list:
+    """[(entrada?, linha)] das tabelas de transferências do artigo. Da base, só quem teve valor divulgado.
+    linked = os artigos misturam a base com o time principal: quem não tem artigo próprio na Wikipedia conta como da base."""
+    out = []
+    raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+    for path, text in sections(raw):
+        if not any(SECTION.search(h) for h in path) or SKIP.search(path[-1]) or not SECTION.search(path[-1]) and SKIP.search(" ".join(path[-2:-1])) or any(WOMEN.search(h) for h in path):
+            continue
+        for body in re.findall(r"^\{\|[^\n]*(\n.*?)\n\|\}(?!\})", text, re.S | re.M):
+            out += transfer_table(path, body, linked)
+    return out
+
+
+def transfer_table(path: list, body: str, linked: bool) -> list:
+    """As linhas de uma tabela. path = títulos acima dela, do maior para o menor."""
+    # as fontes saem do texto, mas a data delas serve quando a tabela não tem data
+    cites = []
+    def cite(m):  # noqa: E306
+        cites.append(min((x for x in (day_of(r) for r in re.findall(r"\|\s*date\s*=\s*([^|}]+)", m[0])) if x), default=""))
+        return f"\x03{len(cites) - 1}\x04"
+    body = NOTE.sub("\x01\\1\x02", REF.sub(cite, body))
+    out, cols, came, club_head, skip = [], {}, True, "", False
+    young = base = any(YOUTH.search(h) for h in path)
+    for only_head, cs in table_rows(body):
+        plain = [words(re.sub(r"\x03\d+\x04", "", c)) for c in cs]
+        if len(set(plain)) == 1 and len(cs) > 1:  # faixa que separa a tabela: "First team", "Academy", "Winter"
+            skip, young = bool(SKIP.search(plain[0]) or WOMEN.search(plain[0])), base or bool(YOUTH.search(plain[0]))
+            continue
+        if only_head:
+            found = {}
+            for i, h in enumerate(plain):
+                key = next((k for k, pat in COLS if k not in found and re.search(pat, h, re.I)), None)
+                if key:
+                    found[key] = i
+            if "n" in found and "c" in found:
+                cols, club_head = found, plain[found["c"]].lower()
+                # o título diz o lado; nas voltas de empréstimo e nos títulos sem lado, vale a coluna
+                sides = [] if re.search(r"return|ended", path[-1], re.I) else [m[0].lower() for h in path[::-1] for m in [re.search(r"\b(in|out|arrivals|departures|released)\b", h, re.I)] if m]
+                came = sides[0] in ("in", "arrivals") if sides else bool(re.search(r"\bfrom\b", club_head))
+            continue
+        if not cols or skip or len(cs) <= max(cols["n"], cols["c"]):
+            continue
+        get = lambda k: cs[cols[k]] if k in cols and cols[k] < len(cs) else ""  # noqa: E731, B023
+        bare = lambda c: words(re.sub(r"\x01.*?\x02|\x03\d+\x04", "", c, flags=re.S))  # noqa: E731
+        name, club = bare(get("n")), re.sub(r"\s*\([^()]{4,}\)$", "", bare(get("c")))  # "Lens (Ligue 1)"
+        name = re.sub(r"\s*\((?:captain|on loan|c)\)$", "", name, flags=re.I)
+        if not name or "|" in name + club or max(len(name), len(club)) > 45 or re.search(r"^promoted", club, re.I):  # marcação que não soubemos ler, ou veio da base
+            continue
+        terms = " ".join(words(re.sub(r"\x03\d+\x04", "", get(k))) for k in ("v", "k", "k2"))
+        free_agent = re.search(r"unattached|contract|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
+        what = " ".join([h for h in path[-2:-1] if not re.search(r"transfer", h, re.I)] + [path[-1], club_head])
+        gone = re.search(r"released|out of contract", what, re.I)
+        k = "volta" if re.search(r"loans? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
+        seen = [cites[int(n)] for n in re.findall(r"\x03(\d+)\x04", "".join(cs)) if cites[int(n)]]
+        if (young or linked and not LINK.search(get("n"))) and not money(terms):
+            continue
+        out.append((came, {"d": day_of(get("d")) if "d" in cols else min(seen, default=None), "n": name, "p": position(words(get("p"))),
+                           "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": money(terms)}))
+    return out
 
 
 def position(p: str) -> str:
@@ -206,13 +242,13 @@ def from_wikipedia(lg: str, year: int, teams: list, seen: dict) -> list:
     for t in teams:
         key = f"{year}:{t['id']}"
         got = [] if names else None  # sem o artigo da liga não dá para saber os títulos
-        for title in ([pages[key]] if pages.get(key) else [futebol.LEAGUES[lg]["club_wiki"].format(y=futebol.span(lg, year), club=c) for c in names.get(t["id"], [])[:3]]):
+        for title in ([pages[key]] if pages.get(key) else [futebol.LEAGUES[lg]["club_wiki"].format(y=futebol.span(lg, year), club=re.sub(r" \(.*?\)$", "", c)) for c in names.get(t["id"], [])[:3]]):
             raw = futebol.wiki_page(title)
             time.sleep(1)  # a Wikipedia recusa pedidos em sequência
             go = re.match(r"#REDIRECT\s*\[\[([^\]#]+)", raw or "", re.I)
             if go:
                 title, raw = go[1], futebol.wiki_page(go[1])
-            if raw:
+            if raw and futebol.span(lg, year) in title:  # sem artigo da temporada, o endereço às vezes leva ao do clube
                 pages[key], got = title, club_rows(raw, bool(futebol.LEAGUES[lg].get("split")))
                 break
             got = [] if raw == "" else None

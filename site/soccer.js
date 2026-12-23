@@ -4,15 +4,16 @@
 
 const dec2 = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
 // zonas da tabela: o código vem de data/<liga>.json (scripts/futebol.py)
-const ZONES = { oit: "Oitavas", lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", ucl: "Champions League", uel: "Europa League", uecl: "Conference League", reb: "Rebaixamento" };
+const ZONES = { oit: "Oitavas", kp: "Playoffs", lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", ucl: "Champions League", uel: "Europa League", uecl: "Conference League", reb: "Rebaixamento" };
 const SC_POS = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meio-campista", ATA: "Atacante" };
 const SC_POS_EN = { G: "GOL", D: "DEF", M: "MEI", F: "ATA" };
 const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ecuador: "Equador", Paraguay: "Paraguai", Italy: "Itália", Spain: "Espanha", Ghana: "Gana", Mexico: "México", Morocco: "Marrocos", "Ivory Coast": "Costa do Marfim", Ukraine: "Ucrânia",
   Bolivia: "Bolívia", Guinea: "Guiné", England: "Inglaterra", Netherlands: "Holanda", USA: "Estados Unidos", "United States": "Estados Unidos", Croatia: "Croácia", Denmark: "Dinamarca", "Cape Verde Islands": "Cabo Verde", Panama: "Panamá", Sweden: "Suécia", Cameroon: "Camarões",
   "Congo DR": "RD Congo", France: "França", Germany: "Alemanha", Belgium: "Bélgica", Japan: "Japão", "South Korea": "Coreia do Sul", Switzerland: "Suíça", Norway: "Noruega", Scotland: "Escócia", Wales: "País de Gales", Ireland: "Irlanda", Poland: "Polônia", Turkey: "Turquia",
-  "Costa Rica": "Costa Rica", "Dominican Republic": "República Dominicana", Haiti: "Haiti", Canada: "Canadá", Algeria: "Argélia", Tunisia: "Tunísia", Egypt: "Egito", Nigeria: "Nigéria", Serbia: "Sérvia", Austria: "Áustria", Russia: "Rússia", Greece: "Grécia", "Northern Ireland": "Irlanda do Norte", "Republic of Ireland": "Irlanda", Czechia: "Tchéquia", Hungary: "Hungria", Türkiye: "Turquia", Slovenia: "Eslovênia", Slovakia: "Eslováquia",
-  "Bosnia and Herzegovina": "Bósnia", Uzbekistan: "Uzbequistão", Gambia: "Gâmbia", Bulgaria: "Bulgária", Iceland: "Islândia", "Burkina Faso": "Burkina Fasso", "New Zealand": "Nova Zelândia", Mozambique: "Moçambique", Albania: "Albânia", Australia: "Austrália",
-  Georgia: "Geórgia", Mali: "Mali", Finland: "Finlândia", Romania: "Romênia", "South Africa": "África do Sul", Zimbabwe: "Zimbábue", Kosovo: "Kosovo", "North Macedonia": "Macedônia do Norte", Iran: "Irã", "Saudi Arabia": "Arábia Saudita" };
+  "Costa Rica": "Costa Rica", "Dominican Republic": "República Dominicana", Haiti: "Haiti", Canada: "Canadá", Algeria: "Argélia", Tunisia: "Tunísia", Egypt: "Egito", Nigeria: "Nigéria", Serbia: "Sérvia", Austria: "Áustria", Russia: "Rússia", Greece: "Grécia", "Northern Ireland": "Irlanda do Norte", "Republic of Ireland": "Irlanda",
+  Czechia: "Tchéquia", Hungary: "Hungria", Türkiye: "Turquia", Slovenia: "Eslovênia", Slovakia: "Eslováquia", "Bosnia and Herzegovina": "Bósnia", Uzbekistan: "Uzbequistão", Gambia: "Gâmbia", Bulgaria: "Bulgária", Iceland: "Islândia", "Burkina Faso": "Burkina Fasso", "New Zealand": "Nova Zelândia", Mozambique: "Moçambique", Albania: "Albânia",
+  Australia: "Austrália", Georgia: "Geórgia", Mali: "Mali", Finland: "Finlândia", Romania: "Romênia", "South Africa": "África do Sul", Zimbabwe: "Zimbábue", Kosovo: "Kosovo", "North Macedonia": "Macedônia do Norte", Iran: "Irã", "Saudi Arabia": "Arábia Saudita", Luxembourg: "Luxemburgo", Gabon: "Gabão", "Guinea-Bissau": "Guiné-Bissau",
+  Armenia: "Armênia", Libya: "Líbia", Indonesia: "Indonésia", Rwanda: "Ruanda", Mauritania: "Mauritânia", Kazakhstan: "Cazaquistão", Azerbaijan: "Azerbaijão", Guadeloupe: "Guadalupe" };
 const natPT = (s) => { const [, c, u] = /^(.*?)(?: U-?(\d+))?$/.exec(s || ""); return (NAT_PT[c] || c) + (u ? ` sub-${u}` : ""); }; // "Brazil U20" vira "Brasil sub-20"
 const scWDL = (r) => String(r || "").split("-").map(Number); // vitórias, empates e derrotas
 const scRecord = (r) => (r ? scWDL(r).map((n, i) => `${n}${"VED"[i]}`).join(" ") : "");
@@ -139,7 +140,8 @@ async function renderSoccer(lg) {
 // resumo da liga: só o topo da tabela
 function scMiniTable(lg) {
   const [c] = scGroups(lg);
-  return isCup(lg) || !c.teams.some((t) => +t.gp) ? "" : scMiniRows(lg, c.teams.slice(0, 5));
+  const groups = isCup(lg) && (!oneTable(lg) || leagueGames(lg).some((g) => CUP_NAMES[g.k])); // copa: só durante a fase de liga
+  return groups || !c?.teams.some((t) => +t.gp) ? "" : scMiniRows(lg, c.teams.slice(0, 5));
 }
 function scMiniRows(lg, teams) {
   const zones = scZones(lg);

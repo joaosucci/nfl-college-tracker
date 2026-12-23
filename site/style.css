@@ -1578,6 +1578,7 @@ table.lead td.small { white-space: nowrap; }
 .sc-pos.uecl, .sc-zones .uecl { background: #2e8b57; color: #fff; }
 .sc-pos.reb, .sc-zones .reb { background: #c62828; color: #fff; }
 .sc-pos.oit, .sc-zones .oit, .sc-pos.ucl, .sc-zones .ucl { background: #1d5fc4; color: #fff; }
+.sc-pos.kp, .sc-zones .kp { background: #4aa3df; color: #06243a; }
 .sc-zones { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .sc-zones span { display: inline-flex; align-items: center; gap: 6px; }
 .sc-zones i { width: 11px; height: 11px; border-radius: 3px; }
@@ -1679,6 +1680,16 @@ table.lead td.small { white-space: nowrap; }
 .sc-groups > .card { margin: 0; min-width: 0; }
 .sc-groups h3 { margin: 4px 4px 2px; }
 .ct-group { margin: 8px 12px 0; font-size: 16px; }
+.cf { padding: 0; }
+.cf-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 7px 10px; border-top: 1px solid var(--line); }
+.cf-head { padding: 4px 10px; border: 0; font-size: 12px; color: var(--muted); background: var(--panel-2); }
+.cf-pair { min-width: 0; }
+.cf-pair > div { display: flex; align-items: center; gap: 5px; min-height: 26px; }
+.cf-pair .team { min-width: 0; gap: 5px; }
+.cf-pair .team span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-pair .team b { display: none; font-weight: 600; }
+@media (max-width: 599px) { .cf-pair .team span { display: none; } .cf-pair .team b { display: inline; } }
+.cf-n { flex: none; width: 24px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ct-list { padding: 0; overflow: hidden; container-type: inline-size; }
 .ct-grid { display: grid; }
 .ct { min-width: 0; padding: 7px 10px; border-bottom: 1px solid var(--line); }

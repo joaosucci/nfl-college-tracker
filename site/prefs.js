@@ -3,7 +3,7 @@
 
 // ------------------------------------------------------------------ favoritos e tema
 // No futebol o mesmo clube joga mais de uma liga, com o mesmo id na ESPN: favorito e avisos valem em todas.
-const clubLeagues = (lg) => (kit(lg)?.soccer ? leaguesOf(LEAGUES[lg].sport) : [lg]);
+const clubLeagues = (lg) => (kit(lg)?.soccer ? leaguesOf(LEAGUES[lg].sport).sort((a, b) => !!LEAGUES[a].cup - !!LEAGUES[b].cup) : [lg]); // a liga do clube antes da copa
 const sameTeam = (key) => { const [lg, id] = key.split(":"); return LEAGUES[lg] && /^\d+$/.test(id || "") ? clubLeagues(lg).map((x) => `${x}:${id}`) : [key]; };
 const favs = {
   list() {
