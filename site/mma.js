@@ -134,10 +134,11 @@ function mmaFightBody(f) {
   return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}</div>`;
 }
 const mmaReach = (r) => { const n = parseFloat(r); return !n ? "" : prefs.units === "metric" ? `${(n * 0.0254).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : r; };
-function mmaFight(f, open = false) {
+// past: evento de outro ano, em que o ranking de hoje não vale
+function mmaFight(f, open = false, past = false) {
   const over = f.state === "post", live = f.state === "in", won = f.f.some((x) => x.win), off = { STATUS_CANCELED: "Cancelada", STATUS_POSTPONED: "Adiada" }[f.name];
   const side = (x) => (x?.id
-    ? `<span class="mf-side${over && won && !x.win ? " lose" : ""}">${mmaPic(x.id, x.n)}<span class="mf-who"><b>${favs.has("ufc", x.id) ? icon("star") : ""}${esc(x.n)}</b><small>${mmaFlag(x.c)}${esc([mmaRank(x.id, f.k), x.r].filter(Boolean).join(" · "))}</small></span></span>`
+    ? `<span class="mf-side${over && won && !x.win ? " lose" : ""}">${mmaPic(x.id, x.n)}<span class="mf-who"><b>${favs.has("ufc", x.id) ? icon("star") : ""}${esc(x.n)}</b><small>${mmaFlag(x.c)}${[past ? "" : mmaRank(x.id, f.k), x.r].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join(" · ")}</small></span></span>`
     : `<span class="mf-side lose">${mmaPic("", "")}<span class="mf-who"><b>A definir</b></span></span>`);
   const result = off ? `<b>${off}</b>` : over ? `<b>${esc(mmaHow(f.res, f.how) || "Fim")}</b>${/decision|draw/.test(f.res || "") ? "" : ` ${esc(mmaRound(f))}`}` : "";
   const mid = live ? `<b class="live">${esc(f.t || "Ao vivo")}</b><small>${f.p ? `${f.p}º round` : ""}</small>` : "x";
@@ -149,15 +150,16 @@ function mmaFight(f, open = false) {
 async function renderMmaEvent(lg, id) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando evento…</p>';
-  const [cards] = await Promise.all([mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg])]);
+  const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const known = () => leagueGames(lg).find((g) => g.id === id);
+  const past = known() ? null : Object.values(years).flat().find((e) => e.i === id);
   const draw = (fights, g, fresh) => {
     const segs = Object.keys(MMA_SEG).map((k) => [k, fights.filter((f) => f.seg === k)]).filter(([, xs]) => xs.length);
     const live = fights.some((f) => f.state === "in"), date = new Date(g.date).toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
     paint(`<div class="mma-event"><h1>${esc(mmaShort(g.name))}</h1>
       <p class="lede">${live ? '<span class="live">AO VIVO</span> · ' : g.status ? `${esc(g.status)} · ` : ""}${date}${g.place ? ` · ${esc(g.place)}` : ""}${g.state !== "post" ? " · 🇧🇷 Paramount+" : ""}</p>
-      ${segs.map(([k, xs]) => `<section class="card gl"><div class="gl-head"><b>${MMA_SEG[k]}</b><span>${mmaTime(xs[0].d)}</span></div>${xs.map((f) => mmaFight(f, !!f.main && k === "main")).join("")}</section>`).join("") || `<p class="card muted">${fresh ? "As lutas ainda não foram anunciadas." : "Carregando as lutas…"}</p>`}</div>`);
+      ${segs.map(([k, xs]) => `<section class="card gl"><div class="gl-head"><b>${MMA_SEG[k]}</b>${past ? "" : `<span>${mmaTime(xs[0].d)}</span>`}</div>${xs.map((f) => mmaFight(f, !!f.main && k === "main", !!past)).join("")}</section>`).join("") || `<p class="card muted">${fresh ? "As lutas ainda não foram anunciadas." : "Carregando as lutas…"}</p>`}</div>`);
   };
   const g = known(), saved = cards.events?.[id];
   if (g && saved) draw(saved, g, true);
@@ -169,6 +171,8 @@ async function renderMmaEvent(lg, id) {
       const d = await espn(`${espnWeb(lg)}/fightcenter/${encodeURIComponent(id)}`);
       if (location.hash !== here) return;
       fights = mmaCard(d);
+      const top = past && fights.findIndex((f) => past.f?.length === 2 && past.f.every(([x]) => f.f.some((y) => y.id === x)) && f.seg === "main");
+      if (top > 0) { fights.forEach((f, i) => (f.main = i === top)); fights.unshift(...fights.splice(top, 1)); } // a ESPN às vezes erra a principal (MAIN em scripts/ufc.py)
       if (fights.length && fights.every((f) => f.state !== "pre" || f.name !== "STATUS_SCHEDULED") && cards.events) cards.events[id] = fights;
       const on = fights.some((f) => f.state === "in"), all = fights.length > 0 && fights.every((f) => f.state === "post");
       draw(fights, { ...(known() || { name: d.event?.name, place: [d.venue?.fullName, d.venue?.address?.city].filter(Boolean).join(" · "), date: d.event?.date }), ...(all || on ? { state: all ? "post" : "in" } : {}) }, true);
@@ -223,12 +227,12 @@ const MMA_GROUPS = { m: ["Masculino", ["hw", "lhw", "mw", "ww", "lw", "fw", "bw"
 async function renderMmaRank(lg) {
   const here = location.hash, d = await mmaLoadRanks();
   if (location.hash !== here) return;
-  const cc = Object.fromEntries(allTeams(lg).map((t) => [t.id, t.cc]));
+  const who = teamMap(lg);
   const draw = () => {
     const move = (m) => (m ? `<span class="${m > 0 ? "pos" : "neg"}">${m > 0 ? "▲" : "▼"}${Math.abs(m)}</span>` : "");
     const table = (k) => {
       const xs = d.ranks?.[k] || [];
-      const row = (x) => mmaPerson(x.r === "C" ? icon("cup") : x.r, x.id, x.n, `${mmaFlag(cc[x.id])}${esc(x.rec || "")}`, move(+x.mv || 0));
+      const row = (x) => mmaPerson(x.r === "C" ? icon("cup") : x.r, x.id, x.n, `${mmaFlag(who[x.id]?.cc)}${esc(who[x.id]?.record || x.rec || "")}`, move(+x.mv || 0));
       return xs.length ? `<section class="card gl"><div class="gl-head"><b>${mmaDiv(k)}</b></div>${xs.slice(0, 6).map(row).join("")}${xs.length > 6 ? `<details class="mma-more"><summary>Ranking completo</summary>${xs.slice(6).map(row).join("")}</details>` : ""}</section>` : "";
     };
     paint(`<h2 class="sr-only">Rankings</h2><div class="seg fill" id="mma-seg">${Object.entries(MMA_GROUPS).map(([k, [name]]) => `<button type="button" data-v="${k}" class="${k === mmaView.rank ? "on" : ""}">${name}</button>`).join("")}</div>
@@ -321,9 +325,9 @@ async function renderMmaFighter(lg, id) {
   const div = MMA_DIV[Object.keys(MMA_DIV).find((k) => MMA_DIV[k][1] === String(a.weightClass?.id))]?.[0] || state[lg].conferences.find((c) => c.teams.some((x) => x.id === id))?.name || "";
   const spots = t ? Object.keys(mmaRanks?.[id]?.all || {}).sort((x, y) => mmaPos(mmaRanks[id].all[x]) - mmaPos(mmaRanks[id].all[y])) : [];
   const where = spots.length > 1 ? spots.map((k) => `${mmaDiv(k)}\u00a0${mmaRank(id, k)}`).join(" · ") : [spots[0] ? mmaDiv(spots[0]) : div, spots[0] && mmaRank(id)].filter(Boolean).join(" · ");
-  const cc = /500\/([a-z]+)\.png/.exec(a.flag?.href || "")?.[1] || t?.cc || saved.c, country = natPT(a.citizenship || a.flag?.alt || "");
-  const dob = /^(\d+)\/(\d+)\/(\d{4})$/.exec(a.displayDOB || ""), two = (x) => String(x).padStart(2, "0");
-  const bio = [["Idade", a.age || saved.age ? `${a.age || saved.age} anos${dob ? ` (${two(dob[2])}/${two(dob[1])}/${dob[3]})` : ""}` : ""], ["Altura", fmtHeight(a.displayHeight || saved.h)], ["Peso", fmtWeight(a.displayWeight || saved.w)], ["Envergadura", mmaReach(a.displayReach || saved.reach)],
+  const cc = /500\/([a-z]+)\.png/.exec(a.flag?.href || "")?.[1] || t?.cc || saved.c, country = natPT(a.citizenship || (a.flag?.alt === "default" ? "" : a.flag?.alt) || "");
+  const dob = /^(\d+)\/(\d+)\/(\d{4})$/.exec(a.displayDOB || ""), two = (x) => String(x).padStart(2, "0"); // dia/mês/ano
+  const bio = [["Idade", a.age || saved.age ? `${a.age || saved.age} anos${dob ? ` (${two(dob[1])}/${two(dob[2])}/${dob[3]})` : ""}` : ""], ["Altura", fmtHeight(a.displayHeight || saved.h)], ["Peso", fmtWeight(a.displayWeight || saved.w)], ["Envergadura", mmaReach(a.displayReach || saved.reach)],
     ["Base", MMA_BASE[a.stance?.text || saved.st]], ["Equipe", a.association?.name], ["País", country]].filter(([, v]) => v);
   const next = [...mine].reverse().find((x) => x.f.state !== "post" && !x.g.status);
   const reigns = Object.entries(champs).filter(([k]) => MMA_DIV[k]).flatMap(([k, xs]) => xs.map((x, i) => ({ ...x, k, end: xs.slice(i + 1).find((y) => !y.i)?.d })).filter((x) => x.id === id)).sort((x, y) => (x.d < y.d ? 1 : -1));
@@ -378,6 +382,13 @@ SPORT_KIT.mma = {
     row: mmaRow, count: (n) => `${n} evento${n === 1 ? "" : "s"}`, unit: "Mês", mine: (lg, g) => (g.ids || []).some((id) => favs.has(lg, id)),
     fromFile: (s) => s.weeks.flatMap((w) => w.games.map(mmaEvent)), fromBoard: mmaBoard, page: renderMmaEvent, who: renderMmaFighter, home: renderMmaHome, card: mmaFavCard,
     tags: { ko: "Nocaute", sub: "Finalização", dec: "Decisão" }, notices: { soon: "Pouco antes", start: "Início do evento ou da luta", final: "Resultado" },
+    // para a busca: eventos de todos os anos e quem já lutou a principal ou foi campeão e não está mais no elenco
+    async archive(lg) {
+      const [past, champs] = await Promise.all([mmaFile("past"), mmaFile("champions"), loadSchedule([lg])]), now = teamMap(lg), old = {};
+      const events = [...Object.values(past).flat().map(mmaEvent), ...leagueGames(lg)].reverse();
+      events.flatMap((g) => g.star).concat(Object.values(champs).flat().map((x) => [x.id, x.n])).forEach(([id, name]) => { if (id && name && !now[id]) old[id] ||= { id, name, lg, logo: headshot(lg, id) }; });
+      return { athletes: Object.values(old), events: events.map((g) => ({ lg, id: g.id, name: g.name, date: g.date })) };
+    },
     search(add) {
       add("Eventos", "#/ufc/jogos", "eventos lutas calendario agenda card proximas schedule events fights resultados results");
       add("Rankings", "#/ufc", "ranking rankings peso por peso pound for pound p4p categorias divisions melhores");

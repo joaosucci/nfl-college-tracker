@@ -23,6 +23,8 @@ LAST: dict = {}  # o que update() baixou, para o calendário e o report
 DIVISIONS = {"982": "hw", "990": "lhw", "972": "mw", "969": "ww", "986": "lw", "999": "fw", "970": "bw", "956": "flw", "1003": "wbw", "1007": "wflw", "1006": "wsw"}
 NAMES = {"hw": "Peso-pesado", "lhw": "Meio-pesado", "mw": "Peso-médio", "ww": "Meio-médio", "lw": "Peso-leve", "fw": "Peso-pena", "bw": "Peso-galo", "flw": "Peso-mosca",
          "wbw": "Peso-galo feminino", "wflw": "Peso-mosca feminino", "wsw": "Peso-palha feminino", "cw": "Peso combinado"}
+# a ESPN põe por último uma luta que passou depois da principal: evento -> um lutador da principal
+MAIN = {"400253904": "Anderson Silva", "400253410": "Anderson Silva", "400251935": "Anthony Pettis"}
 MONTHS = "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split()
 STATS = {"knockDowns": "kd", "totalStrikes": "tot", "sigStrikes": "sig", "headStrikes": "head", "bodyStrikes": "body", "legStrikes": "leg", "timeInControl": "ctl", "takedowns": "td", "submissions": "sub"}
 
@@ -69,7 +71,8 @@ def main_fight(ev: dict) -> dict:
     """A luta principal é a última; em alguns eventos antigos sobra uma cancelada depois dela, e aí vale a que dá nome ao evento."""
     title, full = norm(ev["name"].split(":", 1)[-1]).split(), [c for c in ev["competitions"] if len(c.get("competitors", [])) == 2 and all(known(x) for x in c["competitors"])]
     named = [c for c in full if all(set(norm(x["athlete"]["displayName"]).split()) & set(title) for x in c["competitors"])]
-    return (named or full or ev["competitions"])[-1]
+    fixed = [c for c in full if any(x["athlete"]["displayName"] == MAIN.get(ev["id"]) for x in c["competitors"])]
+    return (fixed or named or full or ev["competitions"])[-1]
 
 
 def main_card(ev: dict) -> str:
@@ -142,6 +145,27 @@ def card(d: dict) -> list:
     return out
 
 
+def ended(ev: dict) -> bool:
+    """Cinco eventos dos anos 90 ficaram "a realizar" na ESPN, com todas as lutas encerradas."""
+    kind = ev["status"]["type"]
+    return bool(kind.get("completed")) and kind["state"] == "post" or kind["name"] == "STATUS_SCHEDULED" and all(((c.get("status") or {}).get("type") or {}).get("name") == "STATUS_FINAL" for c in ev["competitions"])
+
+
+def nicknames(get_json, people: dict, saved: dict) -> None:
+    """O apelido, para a busca ("Poatan"), só vem na página de cada lutador: baixa uma vez e guarda, mesmo vazio."""
+    had = {t["id"]: t["nick"] for c in saved.get("conferences", []) for t in c["teams"] if "nick" in t}
+    def one(i):
+        try:
+            return i, (get_json(f"{CARD.removesuffix('/fightcenter')}/athletes/{i}").get("athlete") or {}).get("nickname") or ""
+        except (RuntimeError, KeyError):
+            return i, None  # tenta de novo na próxima
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        had.update({i: n for i, n in pool.map(one, [i for i in people if i not in had]) if n is not None})
+    for i, p in people.items():
+        if i in had:
+            p["nick"] = had[i]
+
+
 def season_of(events: list, now: dt.datetime) -> int:
     """A ESPN vira o ano assim que acaba o último evento: aqui só vira quando o primeiro do ano novo termina."""
     done = [when(e["date"]).year for e in events if e["status"]["type"]["state"] == "post"]
@@ -170,6 +194,7 @@ def update(get_json, board: dict, now: dt.datetime, load_saved, write) -> dict:
                 k = DIVISIONS.get(m["type"]["id"])
                 if k:
                     div[c["id"]] = k
+    nicknames(get_json, people, load_saved("ufc.json"))
     div.update({i: k for i, k in ranked.items() if i in people})
     confs = [{"name": NAMES[k], "k": k, "teams": sorted((p for i, p in people.items() if div.get(i) == k), key=lambda p: p["name"])} for k in DIVISIONS.values()]
     lost = [p for i, p in people.items() if i not in div]
@@ -214,7 +239,7 @@ def past(get_json, saved: dict, season: int) -> dict:
     out = {}
     for y in range(FIRST, season):
         out[str(y)] = saved.get(str(y)) or [{k: v for k, v in brief(e).items() if k in ("i", "d", "n", "c", "f", "o")}
-                                             for e in years(get_json, y)[y] if e["status"]["type"]["state"] == "post" and e["status"]["type"].get("completed")]
+                                             for e in years(get_json, y)[y] if ended(e)]
     return out
 
 
