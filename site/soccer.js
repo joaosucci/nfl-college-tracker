@@ -186,7 +186,12 @@ function scEvents(d) {
 }
 function scEventsHTML(d, lg, home, away) {
   const evs = scEvents(d);
-  if (!evs.some((e) => e.kind)) return cupShootoutHTML(d, home, away);
+  if (!evs.some((e) => e.kind)) {
+    // a ESPN acompanhou o jogo e não há lance de gol: o placar foi dado pelos organizadores
+    const best = +home.score > +away.score ? home : away, other = best === home ? away : home;
+    const given = d.keyEvents?.length && d.header.competitions[0].status.type.completed && +best.score > 0;
+    return given ? `<p class="card so-card">${esc(best.team.displayName)} ${esc(best.score)} a ${esc(other.score)}, placar decidido fora de campo.</p>` : cupShootoutHTML(d, home, away);
+  }
   let h = 0, a = 0;
   const link = (p) => (p?.id ? `<a href="${playerHref(lg, p.id)}">${esc(p.n)}</a>` : "");
   const rows = evs.map((e) => {

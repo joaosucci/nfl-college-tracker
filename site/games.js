@@ -33,11 +33,12 @@ const schedule = { base: {}, loading: {} };
 const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (schedule.loading[lg] = schedule.loading[lg] || load(`schedule-${lg}`).then((s) => {
   schedule.base[lg] = scheduleGames(s);
 }).catch((e) => { console.error(e); delete schedule.loading[lg]; }))));
-// jogos do arquivo do calendário no formato do site; copa: e = 1 na ida e 2 na volta, f = placar da ida, pk = pênaltis
+// jogos do arquivo do calendário no formato do site; copa: e = 1 na ida e 2 na volta, f = placar da ida, pk = pênaltis, w = quem passou sem jogo e a = o que houve
 const scheduleGames = (s) => s.weeks.flatMap((w) => w.games.map((g) => {
   const [as, hs] = (g.s || ["0", "0"]).map(Number);
   return {
     ...(g.e || g.pk ? { leg: g.e || null, first: g.f || null, pens: g.pk || null } : {}),
+    ...(g.a ? { why: g.a, won: g.w } : {}),
     id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
     teams: g.t.map((id, i) => {
       const [abbr, name, logo] = s.teams[id] || [];
