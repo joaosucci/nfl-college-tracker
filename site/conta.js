@@ -49,6 +49,7 @@ const conta = {
     this.write("contaDono", me.user.id);
     this.write("conta", me);
     await this.sync().catch(() => {});
+    notices.syncSoon();
   },
 
   local() { return Object.fromEntries(Object.keys(localStorage).filter((k) => SYNC_KEYS.test(k)).map((k) => [k, localStorage.getItem(k)])); },
@@ -102,6 +103,7 @@ const conta = {
       this.post("/sair", { token: me.token }).catch(() => {});
     }
     this.write("conta", null);
+    notices.syncSoon();
   },
 };
 

@@ -66,7 +66,14 @@ export async function accounts(req, env, url) {
   if (!["/dados", "/sair", "/apagar"].includes(path)) return json({ error: "não existe" }, 404);
   const session = typeof b?.token === "string" ? await sha(b.token) : "";
   const out = path === "/dados" ? await db.sync(session, b.set) : path === "/sair" ? await db.leave(session) : await db.erase(session);
+  if (path === "/apagar" && out) { await env.VIGIA.get(env.VIGIA.idFromName("unico")).forget(out.id); return json({}); }
   return out ? json(out) : json({ error: "sessão encerrada" }, 401);
+}
+
+// Para os avisos: id da conta de uma sessão do site; "" se não vale; undefined se não deu para conferir agora.
+export async function accountOf(env, token) {
+  if (typeof token !== "string" || !token) return "";
+  try { return (await env.CONTAS.get(env.CONTAS.idFromName("unico")).who(await sha(token)))?.id || ""; } catch (e) { console.log("conta", String(e)); }
 }
 
 // Confere a assinatura do Google e devolve a pessoa.
@@ -163,6 +170,6 @@ export class Contas extends DurableObject {
     if (!user) return null;
     for (const t of ["data", "sessions", "logins"]) this.sql.exec(`DELETE FROM ${t} WHERE user = ?`, user.id);
     this.sql.exec("DELETE FROM users WHERE id = ?", user.id);
-    return {};
+    return { id: user.id };
   }
 }
