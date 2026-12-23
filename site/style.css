@@ -497,6 +497,9 @@ details.board.flash { box-shadow: 0 0 0 3px var(--accent); }
 .pen-top b { font-size: 16px; }
 .pen-yds { display: inline-block; margin: 6px 0; padding: 2px 8px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; }
 .pen p { margin: 0; font-size: 14px; color: var(--muted); }
+.foul { display: inline; margin: -4px 0; padding: 4px 0; border: 0; background: none; font: inherit; color: var(--accent); text-align: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.foul-info p + p { margin-top: 8px; } .foul-info h3:not(:first-child) { margin-top: 14px; }
+.sheet-foot a.btn { display: flex; align-items: center; justify-content: center; }
 .route-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg); font: 700 13px "Barlow Condensed", sans-serif; }
 ol.tree-list { list-style: none; padding: 0; margin: 0; columns: 2; }
 ol.tree-list li { padding: 5px 0; break-inside: avoid; }
