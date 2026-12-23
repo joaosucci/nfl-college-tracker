@@ -146,8 +146,9 @@ COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("d", r"^((entry|exit|transfer
         ("c", r"^(?!date|join).*\b(from|to)\b|^(from|to|club)|(subsequent|new|next) club"), ("v", r"fee|value"), ("k", r"^type|^notes?"))
 
 
-def club_rows(raw: str) -> list:
-    """[(entrada?, linha)] das tabelas de entradas, saídas e dispensas do artigo. Da base, só quem teve valor divulgado."""
+def club_rows(raw: str, linked: bool = False) -> list:
+    """[(entrada?, linha)] das tabelas de entradas, saídas e dispensas do artigo. Da base, só quem teve valor divulgado.
+    linked = os artigos misturam a base com o time principal: quem não tem artigo próprio na Wikipedia conta como da base."""
     out = []
     raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
     raw = re.sub(r"^(==+)[^=\n]*\bwomen\b[^=\n]*==+[ \t]*$.*?(?=^==?[^=]|\Z)", "", raw, flags=re.S | re.M | re.I)  # clube com os dois times no mesmo artigo
@@ -168,7 +169,7 @@ def club_rows(raw: str) -> list:
                             cols[key] = i
                 elif "n" in cols and "c" in cols and len(cells) > max(cols["n"], cols["c"]):
                     row = club_row(lambda k: cells[cols[k]] if k in cols and cols[k] < len(cells) else "", title, rest[0], "d" in cols)
-                    if row and (row["v"] or not youth):
+                    if row and (row["v"] or not (youth or linked and "[[" not in cells[cols["n"]])):
                         out.append((title.endswith("in"), row))
     return out
 
@@ -176,7 +177,7 @@ def club_rows(raw: str) -> list:
 def club_row(get, title: str, chunk: str, dated: bool) -> dict | None:
     """Uma linha da tabela; get(coluna) é o texto da célula, title é o título da seção."""
     name, club = (words(re.sub(r"\x01.*?\x02", "", get(k), flags=re.S)) for k in ("n", "c"))
-    if re.search(r"\(\s*\[\[20\d\d", get("c")):  # "Bayer Leverkusen (Bundesliga)"
+    if re.search(r"\(\s*\[\[20\d\d", get("c")) or re.search(r"\([^)]*(liga|league)[^)]*\)$", club, re.I):  # "Bayer Leverkusen (Bundesliga)"
         club = re.sub(r"\s*\([^)]*\)$", "", club)
     if not name or "|" in name + club or max(len(name), len(club)) > 45:  # marcação que não soubemos ler
         return None
@@ -212,7 +213,7 @@ def from_wikipedia(lg: str, year: int, teams: list, seen: dict) -> list:
             if go:
                 title, raw = go[1], futebol.wiki_page(go[1])
             if raw:
-                pages[key], got = title, club_rows(raw)
+                pages[key], got = title, club_rows(raw, bool(futebol.LEAGUES[lg].get("split")))
                 break
             got = [] if raw == "" else None
         out.append((t["id"], year, got))
@@ -307,6 +308,11 @@ def merge(rows: list) -> list:
                     twin[k] = v
         else:
             out.append(dict(r))
+    # o clube novo diz só que ele estava livre: de onde saiu está na linha da dispensa
+    for x in out:
+        gone = next((r for r in out if not x["f"] and x["t"] and r["f"] and not r["t"] and left_for(r, {**x, "f": r["f"]})), None)
+        if gone:
+            x.update({k: gone[k] for k in ("f", "fi", "fc") if k in gone})
     # "ficou sem clube" e, semanas depois, o clube novo: é a mesma saída
     return [r for r in out if r["t"] or not any(left_for(r, x) for x in out)]
 
