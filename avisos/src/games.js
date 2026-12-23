@@ -1,6 +1,6 @@
 // Lê o placar da ESPN e descobre o que mudou entre duas consultas. Nada aqui usa rede: dá para testar com dados salvos.
 import { LEAGUES } from "./leagues.js";
-import { readGoals } from "./soccer.js";
+import { readGoals, readTie, tieWinner } from "./soccer.js";
 
 export const SOON = 30 * 60e3; // lembrete antes do jogo
 const STATES = { pre: 0, in: 1, post: 2 };
@@ -35,6 +35,7 @@ export function readGame(lg, e) {
     })).sort((a, b) => (soccer ? b.home - a.home : a.home - b.home)), // na ordem do site: visitante primeiro, menos no futebol
     last: lp ? { text: lp.text || "", type: lp.type?.text || "" } : null,
     ...(soccer ? { goals: readGoals(c) } : {}),
+    ...(LEAGUES[lg].cup ? { tie: readTie(e, c) } : {}),
   };
 }
 
@@ -89,7 +90,8 @@ export function diff(prev, g) {
     if (prev.ended != null && p > prev.ended) {
       if (soccer) { // 1 = intervalo; 2 com empate, e o jogo ainda aberto = prorrogação
         if (p === 1) add("quarter", "q1", "Intervalo", line(g));
-        else if (p === 2 && a.score === b.score) add("quarter", "q2", "Prorrogação", line(g));
+        else if (p === 2 && !g.tie && a.score === b.score) add("quarter", "q2", "Prorrogação", line(g));
+        else if (p === 2 && g.tie && !tieWinner(g)) add("quarter", "q2", g.tie.final ? "Prorrogação" : "Disputa de pênaltis", line(g));
       } else if (p < 4) add("quarter", `q${p}`, p === 2 ? "Intervalo" : `Fim do ${p}º quarto`, line(g));
       // empate no 4º: vem prorrogação; sem empate, o aviso é o de fim de jogo
       else if (p === 4 && a.score === b.score) add("quarter", "q4", "Prorrogação", line(g));
@@ -98,7 +100,9 @@ export function diff(prev, g) {
   }
   if (prev.state !== "post" && g.state === "post") {
     const w = a.score === b.score ? null : a.score > b.score ? a : b;
-    add("final", "final", w ? `Final: vitória de ${w.name}` : "Final: empate", line(g));
+    const t = g.tie && tieWinner(g), how = t?.pens ? `${t.pens} nos pênaltis` : t?.agg ? `${t.agg} no agregado` : "";
+    if (t) add("final", "final", g.tie.final ? `${t.team.name} é campeão` : `${t.team.name} se classifica`, [line(g), how].filter(Boolean).join(" · "));
+    else add("final", "final", w ? `Final: vitória de ${w.name}` : "Final: empate", line(g));
   }
   return out;
 }

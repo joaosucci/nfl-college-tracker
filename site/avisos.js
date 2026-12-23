@@ -46,6 +46,8 @@ const notices = {
     try { v = JSON.parse(localStorage.getItem("avisos")); } catch { /* vazio */ }
     // primeira versão: uma lista de tipos que valia para todos os favoritos
     if (Array.isArray(v)) { v = Object.fromEntries(favs.list().map((k) => [k, v])); localStorage.setItem("avisos", JSON.stringify(v)); }
+    // liga de futebol nova no site: o clube que já tinha aviso em outra passa a ter nela
+    for (const k of Object.keys(v || {})) sameTeam(k).forEach((x) => { v[x] ||= v[k]; });
     return v;
   },
   set rules(v) { localStorage.setItem("avisos", JSON.stringify(v)); },
@@ -77,7 +79,7 @@ const notices = {
   session() { try { return JSON.parse(localStorage.getItem("conta"))?.token || ""; } catch { return ""; } },
   async sync() {
     if (!this.url || !this.on) return;
-    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, hora: { ...this.hours, times: favs.list() }, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
+    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, hora: { ...this.hours, times: [...new Set(favs.list().flatMap(sameTeam))] }, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
     localStorage.setItem("avisosCodigo", this.me.code); // se o iPhone trocar a inscrição, o serviço reconhece o aparelho
   },
   syncSoon() {
@@ -93,8 +95,8 @@ const notices = {
   async toggle(key, type) {
     await this.allow();
     const r = this.rules, l = r[key] || [];
-    r[key] = l.includes(type) ? l.filter((t) => t !== type) : [...l, type];
-    if (!r[key].length) delete r[key];
+    const list = l.includes(type) ? l.filter((t) => t !== type) : [...l, type];
+    sameTeam(key).forEach((k) => { if (list.length) r[k] = list; else delete r[k]; });
     this.rules = r;
     this.syncSoon();
   },
@@ -102,7 +104,7 @@ const notices = {
   clear(key) {
     const r = this.rules;
     if (!r?.[key]) return;
-    delete r[key];
+    sameTeam(key).forEach((k) => delete r[k]);
     this.rules = r;
     this.syncSoon();
   },

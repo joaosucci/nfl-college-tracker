@@ -9,7 +9,8 @@ function pickerHTML() {
   if (!state[lg]) loadLeague(lg).then(() => { const box = app.querySelector(".picker"); if (box && state.pickLg === lg) box.querySelector("#pick-lg .on").click(); }, () => {});
   const grid = (teams) => `<div class="fav-grid">${teams.map((t) => pickTile(lg, t)).join("")}</div>`;
   const conf = (c) => ({ name: confLabel(c), teams: [...c.teams].sort((a, b) => (a.short || a.name).localeCompare(b.short || b.name)) });
-  const confs = state[lg]?.conferences || [];
+  const others = state[lg]?.others || []; // copa: quem não está em grupo nenhum
+  const confs = [...(state[lg]?.conferences || []), ...(others.length ? [{ name: "Fases preliminares", teams: others }] : [])];
   const groups = confs[0]?.divisions
     ? `<div class="pick-divs">${confs.flatMap((c) => c.divisions).map((dv) => `<section><h4>${esc(dv.name)}</h4>${grid(dv.teams)}</section>`).join("")}</div>`
     : confs.map(conf).map((c) => `<details class="pick-conf" ${confs.length === 1 || state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
@@ -50,18 +51,21 @@ function bindPicker(changed) {
   });
 }
 
-function nextAndLast(lg, id) {
-  const mine = leagueGames(lg).filter((g) => g.teams.some((t) => t.id === id)); // a temporada inteira, em ordem de data
+// lgs: no futebol, o clube pode jogar mais de uma liga
+function nextAndLast(lg, id, lgs = [lg]) {
+  const mine = lgs.flatMap((x) => leagueGames(x).filter((g) => g.teams.some((t) => t.id === id)).map((g) => (lgs.length > 1 ? { ...g, lg: x } : g))); // a temporada inteira, em ordem de data
+  if (lgs.length > 1) mine.sort((a, b) => (a.date < b.date ? -1 : 1));
   return { live: mine.find((g) => g.state === "in"), next: mine.find((g) => g.state === "pre"), last: [...mine].reverse().find((g) => g.completed) };
 }
 function gameText(g, id, lg) {
   if (!g) return "—";
   const me = g.teams.find((t) => t.id === id);
   const op = g.teams.find((t) => t.id !== id);
+  const cup = g.lg ? ` <span class="muted">· ${LG_NAME[g.lg]}</span>` : "";
   const where = me?.homeAway === "home" ? "x" : kit(lg).soccer ? "x (fora)" : "@";
-  if (g.state === "pre") return `${where} ${esc(op?.name || "A definir")} · ${esc(g.status === "Adiado" ? "adiado" : g.tbd && kit(lg).soccer ? shortDay(dayOf(g.date)) : fmtDate(g.date))}`;
+  if (g.state === "pre") return `${where} ${esc(op?.name || "A definir")} · ${esc(g.status === "Adiado" ? "adiado" : g.tbd && kit(lg).soccer ? shortDay(dayOf(g.date)) : fmtDate(g.date))}${cup}`;
   const res = g.completed ? (me?.winner ? "V" : op?.winner ? "D" : "E") + " " : "";
-  return `${res}${esc(me?.score)}–${esc(op?.score)} ${where} ${esc(op?.name || "")}`;
+  return `${res}${esc(me?.score)}–${esc(op?.score)} ${where} ${esc(op?.name || "")}${cup}`;
 }
 
 async function renderFavorites() {
@@ -80,25 +84,26 @@ async function renderFavorites() {
     return;
   }
   // quem abre o site direto aqui: a liga do time pode ainda não ter sido baixada
-  const lgs = [...new Set(list.map(([lg]) => lg))].filter((lg) => LEAGUES[lg]);
+  const lgs = [...new Set(list.filter(([lg]) => LEAGUES[lg]).flatMap(([lg]) => clubLeagues(lg)))];
   if (lgs.some((lg) => !state[lg])) app.innerHTML = '<h1>Favoritos</h1><p class="muted">Carregando…</p>';
   await Promise.all(lgs.map((lg) => loadLeague(lg).catch(() => {})));
   await loadSchedule(lgs.filter((lg) => state[lg]));
   const cards = [];
-  for (const [lg, id] of list) {
-    const t = state[lg] && allTeams(lg).find((x) => x.id === id);
-    if (!t) continue;
-    const g = nextAndLast(lg, id);
+  for (const [key, id] of list) {
+    const plays = LEAGUES[key] ? clubLeagues(key).filter((x) => state[x] && allTeams(x).some((t) => t.id === id)) : [], lg = plays[0];
+    if (!lg) continue;
+    const t = allTeams(lg).find((x) => x.id === id);
+    const g = nextAndLast(lg, id, plays);
     let players = [];
     try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
     const best = kit(lg).highlights(players, id).filter(([name]) => name !== "Special teams");
     const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
-    const pos = kit(lg).place ? kit(lg).place(t) : t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
+    const pos = kit(lg).place ? kit(lg).place(t, lg) : t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
-      <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(recText(lg, t.record))}</span></span></a>
+      <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(recText(lg, teamRecord(lg, t)))}</span></span></a>
       <div class="fav-alerts">${followHTML(`${lg}:${id}`)}</div>${panelHTML(`${lg}:${id}`)}
       <dl>
-        <dt>Posição</dt><dd>${pos || "—"}</dd>
+        ${plays.length > 1 ? plays.map((x) => { const u = allTeams(x).find((y) => y.id === id); return `<dt>${LG_NAME[x]}</dt><dd>${esc(kit(x).place(u, x)) || "—"}</dd>`; }).join("") : `<dt>Posição</dt><dd>${pos || "—"}</dd>`}
         ${g.live ? `<dt><span class="live">Ao vivo</span></dt><dd>${gameText(g.live, id, lg)}</dd>` : ""}
         <dt>Último jogo</dt><dd>${gameText(g.last, id, lg)}</dd>
         <dt>Próximo</dt><dd>${gameText(g.next, id, lg)}</dd>

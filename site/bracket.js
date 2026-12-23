@@ -14,7 +14,7 @@ const brViews = {}; // zoom e posição de cada chave, para não perder quando a
 
 function brSide(s) {
   if (!s?.team) return `<div class="bk-row tbd"><span class="bk-tbd">${esc(s?.fallback || "A definir")}</span></div>`;
-  return `<div class="bk-row ${s.res || ""} ${s.mark || ""}"${s.pick ? ` data-pick="${esc(s.pick)}" role="button" aria-pressed="${s.res === "win"}"` : ""} title="${esc(s.team.name || s.team.abbr || "")}"><span class="bk-seed">${esc(s.seed || "")}</span>${img(s.team.logo, "", "bk-logo")}<span class="bk-abbr">${esc(s.team.abbr || s.team.short || "")}</span><span class="bk-score">${esc(s.score ?? "")}</span></div>`;
+  return `<div class="bk-row ${s.res || ""} ${s.mark || ""}"${s.pick ? ` data-pick="${esc(s.pick)}" role="button" aria-pressed="${s.res === "win"}"` : ""} title="${esc(s.team.name || s.team.abbr || "")}"><span class="bk-seed">${esc(s.seed || "")}</span>${img(s.team.logo, "", "bk-logo")}<span class="bk-abbr">${esc(s.team.abbr || s.team.short || "")}</span><span class="bk-score">${esc(s.score ?? "")}${s.pens != null ? `<small>(${esc(s.pens)})</small>` : ""}</span></div>`;
 }
 function brBox(node, x, y, extra = "") {
   if (node.bye) {
@@ -90,7 +90,7 @@ function brDraw(spec, stack) {
 }
 function bracketHTML(spec) {
   brSpecs[spec.key] = spec;
-  return `<div class="bk" data-bk="${esc(spec.key)}">
+  return `<div class="bk${spec.plain ? " plain" : ""}" data-bk="${esc(spec.key)}">
     <div class="bk-view"><div class="bk-canvas"></div></div>
     <div class="bk-tools">
       <button type="button" data-z="out" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>

@@ -65,7 +65,7 @@ function statsHead(lg, on, extra = "") {
 }
 // "min" recebe quantos jogos o time já fez: o mínimo oficial de passes é por jogo do time (14 na NFL, 15 no college)
 const boardOk = (b, lg) => {
-  const games = Object.fromEntries(allTeams(lg).map((t) => [t.id, String(t.record || "").split("-").reduce((a, x) => a + (+x || 0), 0)]));
+  const games = Object.fromEntries(allTeams(lg).map((t) => [t.id, LEAGUES[lg].cup ? 6 : String(t.record || "").split("-").reduce((a, x) => a + (+x || 0), 0)])); // copa: o mínimo é o da fase de grupos, porque cada time joga um número diferente
   return (p) => p[b.k] && (!b.min || b.min(p, lg, games[p.t] || 0)) && (!b.only || b.only(p));
 };
 // lista de estatísticas de um lado (Ataque, Defesa, Special teams), com os subtítulos das categorias
@@ -250,11 +250,16 @@ const TEAM_COLS = {
 };
 // número de uma coluna: porcentagem, com duas casas, inteiro ou com uma casa
 const teamFmt = (k, v) => (v == null ? "—" : ["third", "fgp", "tpp", "ftp", "poss", "pass"].includes(k) ? `${v.toFixed(1).replace(".", ",")}%` : ["ypp", "gpg", "xg"].includes(k) ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks", "cs", "yc", "rc"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
+// colunas em que a ESPN tem o número de algum time da liga
+function colsOf(lg, side) {
+  const all = kit(lg).cols[side], ts = Object.values(state[lg].teamStats || {}), has = all.filter(([k]) => ts.some((v) => v[side]?.[k] != null));
+  return kit(lg).soccer && has.length ? has : all;
+}
 function renderTeamRank(lg) {
   const ts = state[lg].teamStats || {};
   const tm = teamMap(lg);
   const side = state.trSide || "off";
-  const cols = kit(lg).cols[side];
+  const cols = colsOf(lg, side);
   const sortK = cols.some(([k]) => k === state.trSort?.[side]) ? state.trSort[side] : cols[0][0];
   const dir = (cols.find((c) => c[0] === sortK) || cols[0])[2];
   const rows = Object.entries(ts).filter(([id]) => tm[id]).map(([id, v]) => ({ t: tm[id], x: v[side] || {} }))

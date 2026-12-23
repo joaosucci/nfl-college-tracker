@@ -10,10 +10,12 @@ export const FEEDS = [
   { name: "news:cfb", lg: "cfb", type: "news", label: "Notícias do College", every: 5 * MIN, url: () => `${ESPN}/football/college-football/news?limit=50`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(news(d, "cfb", "College"), cfb), all: "#/report/cfb" },
   { name: "news:nba", lg: "nba", type: "news", label: "Notícias da NBA", every: 5 * MIN, url: () => `${ESPN}/basketball/nba/news?limit=50`, read: (d) => news(d, "nba", "NBA"), all: "#/report/nba" },
   { name: "news:bra", lg: "bra", type: "news", label: "Notícias do Brasileirão", every: 5 * MIN, url: () => `${ESPN}/soccer/bra.1/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "bra", "Brasileirão"), all: "#/report/bra" },
+  { name: "news:lib", lg: "lib", type: "news", label: "Notícias da Libertadores", every: 5 * MIN, url: () => `${ESPN}/soccer/conmebol.libertadores/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "lib", "Libertadores"), all: "#/report/lib" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
   { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
   // as do futebol também não vêm da ESPN: são do arquivo que a rotina do site monta uma vez por dia
   { name: "moves:bra", lg: "bra", type: "moves", label: "Transferências do Brasileirão", every: 60 * MIN, url: (site) => `${site}data/transfers-bra.json`, read: (d) => soccerMoves(d, "bra"), all: "#/transferencias/bra" },
+  { name: "moves:lib", lg: "lib", type: "moves", label: "Transferências da Libertadores", every: 60 * MIN, url: (site) => `${site}data/transfers-lib.json`, read: (d) => soccerMoves(d, "lib"), all: "#/transferencias/lib" },
   // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
   { name: "moves:cfb", lg: "cfb", type: "moves", label: "Transfer portal", every: 60 * MIN, url: (site) => `${site}data/portal-cfb.json`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(portal(d, cfb), cfb), all: "#/transferencias/cfb" },
 ];

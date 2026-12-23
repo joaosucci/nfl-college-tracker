@@ -13,4 +13,6 @@ export const LEAGUES = {
   nba: { url: `${ESPN}/basketball/nba/scoreboard` },
   // soccer: mandante primeiro, dois tempos e o relógio que sobe
   bra: { url: `${ESPN}/soccer/bra.1/scoreboard`, score: soccerScore, soccer: true },
+  // cup: jogos de ida e volta; empate no agregado vai direto para os pênaltis, menos na final
+  lib: { url: `${ESPN}/soccer/conmebol.libertadores/scoreboard`, score: soccerScore, soccer: true, cup: true },
 };

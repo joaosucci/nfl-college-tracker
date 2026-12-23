@@ -65,7 +65,7 @@ async function renderPlayer(lg, id) {
   const base = `${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`;
   let info, stats, log;
   try {
-    [info, stats, log] = await Promise.all([espn(base), kit(lg).soccer ? null : espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog`).catch(() => null)]);
+    [info, stats, log] = await Promise.all([espn(base), kit(lg).soccer ? null : espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog${LEAGUES[lg].cup ? `?season=${state[lg].season}&league=${LEAGUES[lg].path.split("/")[1]}` : ""}`).catch(() => null)]);
   } catch (e) {
     app.innerHTML = '<p class="muted">Não consegui carregar este jogador agora.</p>';
     return;
@@ -108,7 +108,8 @@ async function renderPlayer(lg, id) {
   let gamelog = "";
   const st0 = (log?.seasonTypes || []).find((x) => /Regular/.test(x.displayName)) || log?.seasonTypes?.[0];
   if (st0) {
-    const evRows = st0.categories.flatMap((c) => c.events || []);
+    // copa: a ESPN separa por fase, da primeira para a última
+    const evRows = (LEAGUES[lg].cup ? [...log.seasonTypes].reverse() : [st0]).flatMap((t) => t.categories.flatMap((c) => c.events || []));
     const rows = evRows
       .map((e) => {
         const ev = log.events?.[e.eventId] || {};
@@ -121,7 +122,7 @@ async function renderPlayer(lg, id) {
       })
       .join("");
     if (rows) {
-      gamelog = `<h2>Jogo a jogo · ${esc(st0.displayName.replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs").replace(/^(\d{4}) Brasileiro.*/, "$1"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => (sc && SC_LOG[l]) || [l, log.displayNames?.[i] || ""]).map(([l, name]) => `<th title="${esc(name)}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      gamelog = `<h2>Jogo a jogo · ${esc((LEAGUES[lg].cup ? String(state[lg].season) : st0.displayName).replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs").replace(/^(\d{4}) Brasileiro.*/, "$1"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => (sc && SC_LOG[l]) || [l, log.displayNames?.[i] || ""]).map(([l, name]) => `<th title="${esc(name)}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
     }
   }
 

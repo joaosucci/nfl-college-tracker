@@ -103,6 +103,41 @@ def home_venues(lg):
     return out
 
 
+def cup_clubs(lg, old, result):
+    """Copa: o estádio é o dos jogos em casa (ESPN); a capacidade e o técnico saem do artigo de cada clube na Wikipedia.
+    Quem também joga uma liga daqui usa os dados de lá."""
+    load = lambda name: json.load(open(os.path.join(DATA, name)))  # noqa: E731
+    d = load(f"{lg}.json")
+    teams = [t for c in d["conferences"] for t in c["teams"]] + d["others"]
+    try:
+        played = load(f"matches-{lg}.json").get("v", {})
+    except OSError:
+        played = {}
+    names, coaches, out = futebol.articles(lg, d["season"], teams), load("coaches.json"), {}
+    for t in teams:
+        tid = t["id"]
+        home = next((lg2 for lg2 in futebol.LEAGUES if not futebol.is_cup(lg2) and tid in result.get(lg2, {})), None)
+        if home:
+            out[tid] = result[home][tid]
+            continue
+        raw = futebol.wiki_page(names[tid][0]) if names.get(tid) else ""
+        go = re.match(r"#REDIRECT\s*\[\[([^\]#]+)", raw or "", re.I)
+        info = futebol.club((futebol.wiki_page(go[1]) or "") if go else raw) if raw else {}
+        time.sleep(1)  # a Wikipedia recusa pedidos em sequência
+        if info.get("coach"):
+            coaches.setdefault(lg, {})[tid] = {"head": {"name": info["coach"]}, "staff": []}
+        where = max(played.get(tid, {}).items(), key=lambda x: x[1], default=("", 0))[0]
+        if where:
+            name, city = where.split("|")
+            same = old.get(tid, {}).get("name") == name
+            out[tid] = {"name": name, "city": city, "capacity": info.get("capacity") or (old[tid].get("capacity") if same else None)}
+        elif old.get(tid):
+            out[tid] = old[tid]
+    with open(os.path.join(DATA, "coaches.json"), "w") as f:
+        json.dump(coaches, f, ensure_ascii=False, separators=(",", ":"))
+    return out
+
+
 def main():
     force = "--force" in sys.argv
     old = {}
@@ -157,6 +192,10 @@ def main():
         found = sum(1 for e in result[lg].values() if e["capacity"])
         print(f"{lg}: {len(result[lg])} times, {found} com capacidade")
     for lg in futebol.LEAGUES:
+        if futebol.is_cup(lg):
+            result[lg] = cup_clubs(lg, old.get(lg, {}), result)
+            print(f"{lg}: {len(result[lg])} estádios")
+            continue
         d = json.load(open(os.path.join(DATA, f"{lg}.json")))
         raws = [futebol.wiki(lg, d["season"] + n) for n in (1, 0)]
         result[lg] = {**old.get(lg, {}), **futebol.stadiums(raws, teams_of(lg))}

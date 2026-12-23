@@ -154,7 +154,9 @@ async function renderGame(lg, id, sim = null) {
   const venue = gi.venue ? `${gi.venue.fullName}${gi.venue.address?.city ? ` · ${gi.venue.address.city}${gi.venue.address.state ? ", " + gi.venue.address.state : ""}` : ""}` : "";
   const tv = (comp.broadcasts || d.broadcasts || []).map((b) => b.media?.shortName || b.names?.[0]).filter(Boolean).join(", ");
   const K = kit(lg), fa = LEAGUES[lg].sport === "fa"; // campo, drives e formações só existem no futebol americano
-  const note = d.header?.gameNote || comp.notes?.[0]?.headline || (K.soccer && leagueGames(lg).find((g) => g.id === id)?.week) || "";
+  const cupTie = K.soccer && isCup(lg) && leagueGames(lg).find((g) => g.id === id);
+  if (cupTie && status.completed) [home, away].forEach((c) => (c.winner = !!cupTie.teams.find((t) => t.id === c.team.id)?.winner)); // a ESPN marca quem passou de fase
+  const note = cupTie ? [cupWeek(lg, cupTie), cupTie.note].filter(Boolean).join(" · ") : d.header?.gameNote || comp.notes?.[0]?.headline || (K.soccer && leagueGames(lg).find((g) => g.id === id)?.week) || "";
   const showScore = status.state && status.state !== "pre";
   const live = status.state === "in";
   const teamBlock = (c) => {

@@ -326,12 +326,12 @@ def _streaks(lg, conferences, least):
     return out
 
 
-def build(lg, events, get_json, label, conferences, prev, clinch_prev=None):
+def build(lg, events, get_json, label, conferences, prev, clinch_prev=None, extra=()):
     """Monta o report a partir de uma lista de eventos encerrados."""
     ids = sorted(str(e["id"]) for e in events)
     if prev and prev.get("events") == ids and prev.get("label") == label:
         return prev  # nada mudou: não gasta chamadas
-    items, recaps = [], []
+    items, recaps = list(extra), []
     for ev in events:
         comp = ev["competitions"][0]
         away, home, txt = _brief(comp)
@@ -340,7 +340,7 @@ def build(lg, events, get_json, label, conferences, prev, clinch_prev=None):
             try:
                 summ = get_json(f"{SITE}/{SLUG[lg]}/summary?event={ev['id']}&{PT}")
                 teams = [t for c in conferences for t in c["teams"]]
-                places = {t["id"]: int(t["seed"]) for t in teams} if all(int(t["gp"] or 0) >= 8 for t in teams) else {}
+                places = {t["id"]: int(t["seed"]) for t in teams} if len(conferences) == 1 and all(int(t["gp"] or 0) >= 8 for t in teams) else {}
                 items += _soccer_player_items(lg, summ, txt, str(ev["id"])) + _soccer_team_items(lg, summ, home, away, txt, str(ev["id"]), places)
             except Exception:  # noqa: BLE001
                 pass
@@ -443,10 +443,30 @@ def nba_report(get_json, nba, prev):
     return build("nba", events, get_json, "Últimos 2 dias", nba["conferences"], prev)
 
 
+def cup_items(lg, week, teams):
+    """Mata-mata: quem passou de fase, quem caiu e o campeão. teams = {id: [sigla, nome, escudo]}."""
+    out, final = [], week["k"] == "fin"
+    for g in week["games"]:
+        if not g.get("c") or week["k"].startswith("r-") or (not final and g.get("e") != 2 and not g.get("pk")):
+            continue
+        total = [int(a) + int(b) for a, b in zip(g["s"], g.get("f") or ("0", "0"))]
+        score = total if total[0] != total[1] else g.get("pk") or total
+        if score[0] == score[1] or not all(t in teams for t in g["t"]):
+            continue
+        w = 0 if score[0] > score[1] else 1
+        win, lose = teams[g["t"][w]], teams[g["t"][1 - w]]
+        line = f"{total[w]} a {total[1 - w]}{' no agregado' if g.get('f') else ''}" + (f", {g['pk'][w]} a {g['pk'][1 - w]} nos pênaltis" if g.get("pk") else "")
+        title = f"{win[1]} é campeão da {futebol.LEAGUES[lg]['name']}" if final else f"{win[1]} eliminou {lose[1]}"
+        out.append({"kind": "team", "lg": lg, "id": g["t"][w], "name": win[1], "game": f"{win[0]} x {lose[0]}", "event": g["i"], "cat": "champion" if final else "advance",
+                    "score": 60 if final else 16 + (4 if g.get("pk") else 0), "title": title, "line": line})
+    return out
+
+
 def soccer_report(get_json, lg, d, data_dir, prev):
     """Futebol: a última rodada com pelo menos metade dos jogos encerrada, tirada do calendário salvo."""
     with open(os.path.join(data_dir, f"schedule-{lg}.json"), encoding="utf-8") as f:
-        weeks = json.load(f)["weeks"]
+        plan = json.load(f)
+    weeks = plan["weeks"]
     played = [w for w in weeks if sum(1 for g in w["games"] if g.get("c")) * 2 >= len(w["games"])]
     if not played:
         return {**(prev or {"label": "", "events": [], "items": [], "clinched": [], "recaps": []}), "native": True}
@@ -458,7 +478,7 @@ def soccer_report(get_json, lg, d, data_dir, prev):
         return prev
     days = {(dt.datetime.fromisoformat(x.replace("Z", "+00:00")) - dt.timedelta(hours=5)).strftime("%Y%m%d") for x in done.values()}
     events = [e for day in sorted(days) for e in get_json(f"{SITE}/{SLUG[lg]}/scoreboard?dates={day}").get("events", []) if e["id"] in done]
-    return {**build(lg, events, get_json, label, d["conferences"], prev), "native": True}
+    return {**build(lg, events, get_json, label, d["conferences"], prev, extra=cup_items(lg, week, plan["teams"]) if futebol.is_cup(lg) else ()), "native": True}
 
 
 def run(get_json, boards, data, data_dir):

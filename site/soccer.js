@@ -1,10 +1,10 @@
 /* Futebol: classificação com as zonas, página do jogo (lances, escalações no campo e estatísticas), temporadas passadas e o que as páginas comuns usam deste
-   esporte. Serve para toda liga de pontos corridos; copa com grupos ou mata-mata acrescenta as páginas dela em LEAGUES. */
+   esporte. As copas (grupos e mata-mata) acrescentam as páginas de cup.js. */
 "use strict";
 
 const dec2 = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
 // zonas da tabela: o código vem de data/<liga>.json (scripts/futebol.py)
-const ZONES = { lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", reb: "Rebaixamento" };
+const ZONES = { oit: "Oitavas", lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", reb: "Rebaixamento" };
 const SC_POS = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meio-campista", ATA: "Atacante" };
 const SC_POS_EN = { G: "GOL", D: "DEF", M: "MEI", F: "ATA" };
 const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ecuador: "Equador", Paraguay: "Paraguai", Italy: "Itália", Spain: "Espanha", Ghana: "Gana", Mexico: "México", Morocco: "Marrocos", "Ivory Coast": "Costa do Marfim", Ukraine: "Ucrânia",
@@ -14,7 +14,7 @@ const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ec
 const natPT = (s) => { const [, c, u] = /^(.*?)(?: U-?(\d+))?$/.exec(s || ""); return (NAT_PT[c] || c) + (u ? ` sub-${u}` : ""); }; // "Brazil U20" vira "Brasil sub-20"
 const scWDL = (r) => String(r || "").split("-").map(Number); // vitórias, empates e derrotas
 const scRecord = (r) => (r ? scWDL(r).map((n, i) => `${n}${"VED"[i]}`).join(" ") : "");
-const scStatus = (s) => ({ FT: "Encerrado", F: "Encerrado", AET: "Prorrogação", "FT-Pens": "Pênaltis", HT: "Intervalo", Halftime: "Intervalo", Postponed: "Adiado", Canceled: "Cancelado", Abandoned: "Suspenso", Suspended: "Suspenso", Delayed: "Atrasado" }[s] || s || "");
+const scStatus = (s) => ({ FT: "Encerrado", F: "Encerrado", AET: "Prorrogação", "FT-Pens": "Pênaltis", "Final - Pen": "Encerrado (pênaltis)", "Final - AET": "Encerrado (prorrogação)", HT: "Intervalo", Halftime: "Intervalo", Postponed: "Adiado", Canceled: "Cancelado", Abandoned: "Suspenso", Suspended: "Suspenso", Delayed: "Atrasado" }[s] || s || "");
 
 SPORT_KIT.fut = {
   homeFirst: true,
@@ -74,8 +74,9 @@ SPORT_KIT.fut = {
   rosterCols: (g) => [["gp", "J", "Jogos"], ...(g === "gk" ? [["sv", "Def", "Defesas"], ["gc", "GS", "Gols sofridos"]] : [["g", "G", "Gols"], ["a", "A", "Assistências"]])],
   posShort: (s) => SC_POS_EN[s] || s || "",
   record: scRecord,
-  place: (t) => (+t.gp ? `${t.seed}º · ${t.pts} pts` : ""),
+  place: (t, lg) => (isCup(lg) ? cupPlace(lg, t) : +t.gp ? `${t.seed}º · ${t.pts} pts` : ""),
   facts: (t, lg) => {
+    if (isCup(lg)) return cupFacts(lg, t);
     const gs = leagueGames(lg).filter((g) => g.completed && g.teams.some((x) => x.id === t.id));
     const at = (side) => scTally(gs.filter((g) => g.teams.find((x) => x.id === t.id).homeAway === side), t.id);
     const pct = +t.gp ? `${Math.round((100 * t.pts) / (3 * t.gp))}%` : "";
@@ -83,7 +84,10 @@ SPORT_KIT.fut = {
   },
   status: scStatus,
   // jogo do calendário ou do placar, com o texto em português; o adiado volta a ser um jogo por fazer
-  game: (g) => (/^(Postponed|Adiado)$/.test(g.status) ? { ...g, state: "pre", tbd: true, completed: false, status: "Adiado" } : { ...g, status: scStatus(g.status) }),
+  game: (g, lg) => {
+    const x = /^(Postponed|Adiado)$/.test(g.status) ? { ...g, state: "pre", tbd: true, completed: false, status: "Adiado" } : { ...g, status: scStatus(g.status) };
+    return isCup(lg) ? cupGame(lg, x) : x;
+  },
   rosterGroups(list) {
     const names = { GOL: "gk", DEF: "def", MEI: "mid", ATA: "fwd" };
     const of = (a) => names[SC_POS_EN[a.position?.abbreviation]] || "mid";
@@ -95,7 +99,7 @@ SPORT_KIT.fut = {
   flow: (d, lg, home, away) => scEventsHTML(d, lg, home, away),
   box: (d, lg) => scBoxHTML(d, lg),
   homeCard: (lg) => scMiniTable(lg),
-  past: (lg, year) => renderSoccerSeason(lg, year),
+  past: (lg, year) => (isCup(lg) ? renderCupSeason(lg, pastYear(lg, year)) : renderSoccerSeason(lg, year)),
 };
 
 // ------------------------------------------------------------------ classificação
@@ -123,13 +127,21 @@ async function renderSoccer(lg) {
   const here = location.hash;
   if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; }
   const groups = scGroups(lg), zones = scZones(lg);
-  app.innerHTML = `${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams, { zones, form: (t) => scFormHTML(lg, t.id) })}</div>`).join("")}${scZonesHTML(zones)}`;
+  if (!groups.length) { // copa antes do sorteio dos grupos
+    const ties = cupTies(leagueGames(lg));
+    app.innerHTML = `<p class="lede">Os grupos ainda não foram sorteados.</p>${cupListHTML(lg, ties)}`;
+    return;
+  }
+  app.innerHTML = `<div class="${groups.length > 1 ? "sc-groups" : ""}">${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams, { zones, form: (t) => scFormHTML(lg, t.id) })}</div>`).join("")}</div>${scZonesHTML(zones)}`;
 }
 // resumo da liga: só o topo da tabela
 function scMiniTable(lg) {
-  const [c] = scGroups(lg), zones = scZones(lg);
-  if (scGroups(lg).length > 1 || !c.teams.some((t) => +t.gp)) return "";
-  return `<table class="sc-st sc-mini"><thead><tr><th class="l">Time</th><th>P</th><th>J</th><th>SG</th></tr></thead><tbody>${c.teams.slice(0, 5).map((t) => `<tr><td class="l"><span class="sc-pos ${zones[t.seed] || ""}">${esc(t.seed)}</span>${teamLink(lg, t)}</td><td><b>${esc(t.pts)}</b></td><td>${esc(t.gp)}</td><td>${esc(t.diff)}</td></tr>`).join("")}</tbody></table>`;
+  const [c] = scGroups(lg);
+  return isCup(lg) || !c.teams.some((t) => +t.gp) ? "" : scMiniRows(lg, c.teams.slice(0, 5));
+}
+function scMiniRows(lg, teams) {
+  const zones = scZones(lg);
+  return `<table class="sc-st sc-mini"><thead><tr><th class="l">Time</th><th>P</th><th>J</th><th>SG</th></tr></thead><tbody>${teams.map((t) => `<tr><td class="l"><span class="sc-pos ${zones[t.seed] || ""}">${esc(t.seed)}</span>${teamLink(lg, t)}</td><td><b>${esc(t.pts)}</b></td><td>${esc(t.gp)}</td><td>${esc(t.diff)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 // ------------------------------------------------------------------ dados ao vivo
@@ -140,7 +152,8 @@ async function liveSoccer(lg) {
   const d = state[lg];
   const [before, today, table] = await settle([espn(`${espnSite(lg)}/scoreboard?dates=${day(1)}`), espn(`${espnSite(lg)}/scoreboard?dates=${day(0)}`), espn(`${espnStand(lg)}/standings?season=${d.season}`)]);
   part(table, (x) => {
-    const rows = x.children.map((c, i) => ({ ...d.conferences[i], ...(x.children.length > 1 ? { name: c.name } : {}), teams: c.standings.entries.map(scStandRow) }));
+    if (!x.children) return; // copa antes do sorteio
+    const rows = x.children.map((c, i) => ({ abbr: "", ...d.conferences[i], ...(x.children.length > 1 ? { name: scGroupName(c.name) } : {}), teams: c.standings.entries.map(scStandRow) }));
     if (rows.every((c) => c.teams.length)) d.conferences = rows;
   });
   const got = [before, today].map((x) => part(x, (y) => {
@@ -173,7 +186,7 @@ function scEvents(d) {
 }
 function scEventsHTML(d, lg, home, away) {
   const evs = scEvents(d);
-  if (!evs.some((e) => e.kind)) return "";
+  if (!evs.some((e) => e.kind)) return cupShootoutHTML(d, home, away);
   let h = 0, a = 0;
   const link = (p) => (p?.id ? `<a href="${playerHref(lg, p.id)}">${esc(p.n)}</a>` : "");
   const rows = evs.map((e) => {
@@ -185,7 +198,7 @@ function scEventsHTML(d, lg, home, away) {
       : e.kind === "sub" ? `${link(p)}${q ? ` <small>${link(q)}</small>` : ""}` : `${link(p)}${e.kind === "miss" ? " <small>perdeu o pênalti</small>" : ""}`;
     return `<li class="${isHome ? "h" : "a"} ${e.kind}"><span class="sc-min">${esc(e.min)}</span><span class="sc-ics">${SC_IC[e.kind]}</span><span class="sc-what">${text}</span>${e.kind === "goal" ? `<span class="sc-now">${h} x ${a}</span>` : ""}</li>`;
   });
-  return `<ol class="card sc-evs">${rows.join("")}</ol>`;
+  return `<ol class="card sc-evs">${rows.join("")}</ol>${cupShootoutHTML(d, home, away)}`;
 }
 
 // ------------------------------------------------------------------ página do jogo: escalações no campo
@@ -301,10 +314,11 @@ function scPreviewHTML(d, lg, home, away) {
     const win = best && v.every((x) => x != null) && v[0] !== v[1] ? ((best > 0) === (v[0] > v[1]) ? 0 : 1) : -1;
     return `<tr>${[0, 1].map((i) => { const td = `<td class="${win === i ? "win" : ""}">${typeof v[i] === "number" ? dec2(v[i]) : v[i] || "—"}</td>`; return i ? td : `${td}<td class="mid"><div class="cmp-lab">${label}</div></td>`; }).join("")}</tr>`;
   };
-  const played = T.some((t) => +t.gp);
+  const played = isCup(lg) ? ids.some((id) => scForm(lg, id).length) : T.some((t) => +t.gp);
+  const table = !isCup(lg) || (T.every((t) => +t.gp) && T[0].conference === T[1].conference); // posição e pontos só se comparam na mesma tabela
   if (!played) return scH2HHTML(d, lg, home, away, d.header?.id).trim() || '<p class="muted">Sem confrontos recentes entre os dois.</p>'; // primeira rodada: só há o passado para mostrar
   return `<div class="card sc-prev"><div class="sc-shead">${[home, away].map((c) => `<span>${img(c.team.logos?.[0]?.href || c.team.logo)}<b>${esc(c.team.abbreviation)}</b></span>`).join("")}</div><table class="cmp2"><tbody>
-    ${played ? cell("Posição", (id) => `${tm[id].seed}º`) + cell("Pontos", (id) => +tm[id].pts, 1) + cell("Últimos 5", (id) => scFormHTML(lg, id)) : ""}
+    ${played ? (table ? cell("Posição", (id) => `${tm[id].seed}º`) + cell("Pontos", (id) => +tm[id].pts, 1) : isCup(lg) ? cell("Nos grupos", (id) => (+tm[id].gp ? `${tm[id].seed}º do ${tm[id].conference.replace("Grupo ", "")}` : "")) : "") + cell("Últimos 5", (id) => scFormHTML(lg, id)) : ""}
     ${cell("Gols por jogo", (id) => ts[id]?.off?.gpg, 1)}${cell("Gols sofridos por jogo", (id) => ts[id]?.def?.gpg, -1)}${cell("Gols esperados (xG)", (id) => ts[id]?.off?.xg, 1)}${cell("Finalizações por jogo", (id) => ts[id]?.off?.sh, 1)}${cell("Posse de bola (%)", (id) => ts[id]?.off?.poss, 1)}
     ${cell("Artilheiro", (id) => { const p = top(id); return p ? `<a href="${playerHref(lg, p.id)}">${esc(p.n)}</a> <span class="rk">${p.g}</span>` : ""; })}</tbody></table></div>`;
 }
@@ -402,7 +416,7 @@ async function renderTransfers(lg, team) {
   const st = (state.transfers = state.transfers || {})[lg] = state.transfers[lg] || { rows: null, kind: "all", sort: "new" };
   const here = location.hash, STEP = 60;
   const teams = [...allTeams(lg)].sort((a, b) => a.short.localeCompare(b.short)), tm = teamMap(lg);
-  const mine = favs.list().filter((k) => k.startsWith(`${lg}:`)).map((k) => k.slice(lg.length + 1));
+  const mine = favs.of(lg).filter((id) => tm[id]);
   let cur = team === "meus" && mine.length ? "meus" : tm[team] ? team : "all", want = STEP;
   if (cur === "all" && /^(in|out)$/.test(st.kind)) st.kind = "all";
   const opt = (v, label, on) => `<option value="${esc(v)}" ${v === on ? "selected" : ""}>${esc(label)}</option>`;

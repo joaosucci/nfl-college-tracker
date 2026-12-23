@@ -31,23 +31,26 @@ const shortDay = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
 const schedule = { base: {}, loading: {} };
 // sem dizer quais, o calendário das ligas que já estão no site
 const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (schedule.loading[lg] = schedule.loading[lg] || load(`schedule-${lg}`).then((s) => {
-  schedule.base[lg] = s.weeks.flatMap((w) => w.games.map((g) => {
-    const [as, hs] = (g.s || ["0", "0"]).map(Number);
-    return {
-      id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
-      teams: g.t.map((id, i) => {
-        const [abbr, name, logo] = s.teams[id] || [];
-        return { id, abbr, name, logo, score: g.s?.[i] ?? "0", ls: g.l?.[i] || [], winner: !!g.c && (i ? hs > as : as > hs), homeAway: i ? "home" : "away" };
-      }),
-    };
-  }));
+  schedule.base[lg] = scheduleGames(s);
 }).catch((e) => { console.error(e); delete schedule.loading[lg]; }))));
+// jogos do arquivo do calendário no formato do site; copa: e = 1 na ida e 2 na volta, f = placar da ida, pk = pênaltis
+const scheduleGames = (s) => s.weeks.flatMap((w) => w.games.map((g) => {
+  const [as, hs] = (g.s || ["0", "0"]).map(Number);
+  return {
+    ...(g.e || g.pk ? { leg: g.e || null, first: g.f || null, pens: g.pk || null } : {}),
+    id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
+    teams: g.t.map((id, i) => {
+      const [abbr, name, logo] = s.teams[id] || [];
+      return { id, abbr, name, logo, score: g.s?.[i] ?? "0", ls: g.l?.[i] || [], winner: !!g.c && (i ? hs > as : as > hs), homeAway: i ? "home" : "away" };
+    }),
+  };
+}));
 // todos os jogos da liga, em ordem de data, com o placar mais novo de cada um
 function leagueGames(lg) {
   const byId = new Map((schedule.base[lg] || []).map((g) => [g.id, g]));
   LEAGUES[lg].games().forEach((g) => byId.set(g.id, { ...byId.get(g.id), ...g }));
   const fix = kit(lg).game || ((g) => g);
-  return [...byId.values()].map((g) => ({ ...fix(g), day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return [...byId.values()].map((g) => ({ ...fix(g, lg), day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 // ------------------------------------------------------------------ linha do jogo
@@ -224,7 +227,7 @@ async function renderLeagueGames(lg) {
   const cur = weeks.has(weekView[lg]) ? weekView[lg] : now, at = names.indexOf(cur);
   const days = new Map(), today = dayOf(Date.now());
   weeks.get(cur).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ g }); });
-  const unit = kit(lg).soccer ? "Rodada" : "Semana";
+  const unit = LEAGUES[lg].cup ? "Fase" : kit(lg).soccer ? "Rodada" : "Semana";
   const arrow = (i, ic, label) => `<button type="button" data-week="${esc(names[i] || "")}" aria-label="${label}" ${names[i] ? "" : "disabled"}>${icon(ic)}</button>`;
   const fresh = paint(`<div class="daybar">${arrow(at - 1, "left", `${unit} anterior`)}<select id="week-sel" aria-label="${unit}">${names.map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${arrow(at + 1, "right", `Próxima ${unit.toLowerCase()}`)}</div>
     <div class="gl-all">${[...days].map(([d, xs]) => `<section class="card gl"><div class="gl-head"><b>${longDay(d)}</b><span>${d === today ? "hoje" : ""}</span></div><div class="gl-list">${xs.sort(liveFirst).map((x) => gameRow(lg, x.g)).join("")}</div></section>`).join("")}</div>`);

@@ -87,6 +87,7 @@ async function renderLeagueHome(lg) {
   const ranking = (rk?.teams || []).slice(0, 3).map((t) => row(t.rank, img(t.logo), t.short || t.name, "", esc(t.record || ""), `#/time/${lg}/${t.id}`)).join("");
   paint(`<div class="gl-all home">
     ${card("Próximos jogos", `#/${lg}/jogos`, "Todos os jogos", next.length ? `<div class="gl-list">${next.map((x) => gameRow(lg, x.g, true)).join("")}</div>` : "")}
+    ${LEAGUES[lg].cup ? cupHomeCard(lg, card) : ""}
     ${kit(lg).homeCard ? card("Classificação", `#/${lg}`, "Tabela completa", kit(lg).homeCard(lg)) : ""}
     ${card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : "")}
     ${card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.some((p) => kit(lg).boards[0].items.some((b) => p[b.k])) ? leadersHTML(kit(lg).leaders, top3) : "")}
