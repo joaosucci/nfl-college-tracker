@@ -13,12 +13,13 @@ const SPORTS = [
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
    start = os dados são baixados ao abrir o site (as outras só quando fazem falta)
    games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
-   first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos (2026-27): true quando ela leva o ano do fim (NBA), "start" quando leva o do começo (futebol europeu); money = moeda dos salários, se a liga tem contratos no site
+   first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos: true se a ESPN usa o ano do fim (NBA: 2027 é 2026-27), "start" se usa o do começo (futebol europeu: 2026 é 2026-27); money = moeda dos salários, se a liga tem contratos no site
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
    cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
+   noLeaders = temporadas passadas em que os números dos líderes na ESPN estão errados: ficam sem o quadro
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
@@ -84,6 +85,20 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/lib/j"], ["person", "Técnicos", "#/tecnicos/lib"], ["cup", "Temporadas passadas", "#/temporadas/lib/ultima"]],
     pages: { "": () => renderSoccer("lib"), playoffs: () => renderCup("lib") },
   },
+  eng: {
+    name: "Premier League", sport: "fut", path: "soccer/eng.1", board: "", photos: "soccer", first: 2002, split: "start", pro: true, lang: "&lang=pt&region=br",
+    noLeaders: [2006, 2011], // gols e assistências triplicados em 2006-07 e pela metade em 2011-12
+    logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png",
+    has: {},
+    transfers: ["Transferências", "#/transferencias/eng/"],
+    market: "https://www.transfermarkt.com.br/premier-league/transfers/wettbewerb/GB1",
+    notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
+    games: () => state.eng?.games || [],
+    tabs: [["resumo", "Resumo", "#/eng/resumo"], ["jogos", "Jogos", "#/eng/jogos"], ["tabela", "Classificação", "#/eng"], ["stats", "Estatísticas", "#/estatisticas/eng"],
+      ["transf", "Transferências", "#/transferencias/eng"], ["mais", "Mais", "#/eng/mais"]],
+    more: [["versus", "Comparar", "#/comparar/eng/j"], ["person", "Técnicos", "#/tecnicos/eng"], ["cup", "Temporadas passadas", "#/temporadas/eng/ultima"]],
+    pages: { "": () => renderSoccer("eng") },
+  },
   ucl: {
     name: "Champions", sport: "fut", path: "soccer/uefa.champions", board: "", photos: "soccer", split: "start", first: 2003, pro: true, lang: "&lang=pt&region=br", cup: { shift: 0 },
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png",
@@ -111,10 +126,7 @@ const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
 // campanha como o esporte mostra: "24-10-4" ou "24V 10E 4D"
 const recText = (lg, r) => (kit(lg).record ? kit(lg).record(r) : r || "");
-const seasonName = (lg, y) => {
-  const { split } = LEAGUES[lg], from = split === "start" ? +y : y - 1;
-  return split ? `${from}-${String(from + 1).slice(2)}` : String(y);
-};
+const seasonName = (lg, y) => { const { split } = LEAGUES[lg], a = split === "start" ? +y : y - 1; return split ? `${a}-${String(a + 1).slice(2)}` : String(y); };
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);
 const loadedLeagues = () => Object.keys(LEAGUES).filter((lg) => state[lg]);

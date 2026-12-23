@@ -122,7 +122,7 @@ async function renderPlayer(lg, id) {
       })
       .join("");
     if (rows) {
-      gamelog = `<h2>Jogo a jogo · ${esc((LEAGUES[lg].cup ? seasonName(lg, state[lg].season) : st0.displayName).replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs").replace(/^(\d{4}) Brasileiro.*/, "$1"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => (sc && SC_LOG[l]) || [l, log.displayNames?.[i] || ""]).map(([l, name]) => `<th title="${esc(name)}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      gamelog = `<h2>Jogo a jogo · ${esc((LEAGUES[lg].cup ? seasonName(lg, state[lg].season) : st0.displayName).replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs").replace(/^(\d{4}) Brasileiro.*/, "$1").replace(/^(\d{4}-\d{2}) .*Premier League$/, "$1"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => (sc && SC_LOG[l]) || [l, log.displayNames?.[i] || ""]).map(([l, name]) => `<th title="${esc(name)}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
     }
   }
 

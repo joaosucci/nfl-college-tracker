@@ -752,7 +752,7 @@ def main() -> int:
     if data.get("nba"):
         coaches["nba"] = nba.coaches(get_json, data["nba"], head_coach, coaches.get("nba", {}))
     for lg, found in COACHES.items():
-        coaches[lg] = {**coaches.get(lg, {}), **found}
+        coaches[lg] = {tid: c for tid, c in {**coaches.get(lg, {}), **found}.items() if c}
         if futebol.is_cup(lg):  # o clube que também joga uma liga daqui tem o técnico de lá, atualizado mais vezes
             ids = {t["id"] for c in data[lg]["conferences"] for t in c["teams"]} | {t["id"] for t in data[lg].get("others", [])}
             coaches[lg].update({tid: c for x in futebol.LEAGUES if not futebol.is_cup(x) for tid, c in coaches.get(x, {}).items() if tid in ids})

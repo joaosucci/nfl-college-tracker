@@ -269,6 +269,7 @@ const LIVE = {
   },
   bra: () => liveSoccer("bra"),
   lib: () => liveSoccer("lib"),
+  eng: () => liveSoccer("eng"),
   ucl: () => liveSoccer("ucl"),
 };
 async function refreshLive() {
