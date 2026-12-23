@@ -12,10 +12,12 @@ import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "data", "report.json")
 API = "https://api.cloudflare.com/client/v4/accounts"
-MODEL = os.environ.get("TRANSLATE_MODEL", "@cf/mistralai/mistral-small-3.1-24b-instruct")
+# o segundo só traduz o que o primeiro deixou de fora (às vezes ele responde que está cheio). Comparados em 23/12/2026 com 61 notícias
+MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/mistralai/mistral-small-3.1-24b-instruct"]
 BATCH = 6  # notícias por pedido
 PARALLEL = 4  # pedidos ao mesmo tempo
 MAX_ITEMS = 120  # por rodada; um dia cheio tem umas 60 notícias
@@ -27,7 +29,7 @@ Regras:
 - Título em estilo de manchete: só a primeira palavra e os nomes próprios com maiúscula, sem ponto final.
 - Mantenha em inglês os termos do jogo: touchdown, TD, field goal, safety, sack, tackle, fumble, snap, blitz, drive, red zone, pick-six, playoffs, wild card, bye, seed, draft, transfer portal, waivers, injured reserve, practice squad, bowl, kicker, punter, quarterback, running back, wide receiver, tight end, linebacker, cornerback, edge e as siglas de posição (QB, RB, WR, TE, DE, LB...).
 - Traduza: yards = jardas; interception = interceptação; win = vitória; tie = empate; overtime = prorrogação; quarter = quarto; halftime = intervalo; two-point conversion = conversão de 2 pontos; head coach = técnico principal; coach = técnico; offensive/defensive coordinator = coordenador ofensivo/defensivo; rookie = calouro; starter = titular; season = temporada; Week = Semana; comeback/rally = virada (só se o time venceu depois de estar atrás) ou reação.
-- "beat", "defeat", "top" e "rout" são vencer; "stun" é surpreender; "clinch" é garantir; "hold off" é segurar a reação; "accounts for 3 TDs" é participar de 3 TDs.
+- "beat", "defeat", "top" e "rout" são vencer; "stun" é surpreender; "clinch" é garantir; "hold off" é segurar a reação; "accounts for 3 TDs" é participar de 3 TDs, mas "throws 3 TDs" é lançar para 3 TDs e "runs for 174 yards and 4 TDs" é correr para 174 jardas e 4 TDs; "induct into the Ring of Honor" é incluir no Ring of Honor.
 - turnover = turnover (não é só interceptação); scramble = scramble; score = touchdown ou pontuação; fantasy = fantasy; "pass rush", "run stop" e "win rate" são estatísticas: mantenha pass rush, defesa contra a corrida, taxa de vitórias nos duelos.
 - "X is returning" ou "returning players" = jogadores que ficam ou continuam no time; "defending champion" = atual campeão; "for a 13-1 start" = e chegam a 13-1; "sweep" = vencer os dois jogos contra o rival; "first-time head coach" = técnico principal estreante; "in the fourth quarter" = no 4º quarto; "last-second" = no último segundo; "starts X at QB" = X será o QB titular; "holiday" = fim de ano; "movie theater" ou "theater" com filmes = cinema; "Source:" = Fonte:.
 - Na posse, "Colts' CJ Allen" vira "CJ Allen, dos Colts". Se o original diz só o apelido, use só o apelido; se diz "Dallas Cowboys", use "Dallas Cowboys", nunca "Cowboys de Dallas".
@@ -154,16 +156,18 @@ def main():
         return
     acc = account(token)
 
-    def ask(news):
+    def ask(model, news):
         body = {"messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": json.dumps(news, ensure_ascii=False)}],
                 "max_tokens": 6000, "temperature": 0.2}
-        if "gemma-4" in MODEL:
+        if "gemma-4" in model:
             body["chat_template_kwargs"] = {"enable_thinking": False}
-        return answer_text(call(f"{API}/{acc}/ai/run/{MODEL}", token, body))
+        return answer_text(call(f"{API}/{acc}/ai/run/{model}", token, body))
 
-    done, total = translate(rep, ask)
-    print(f"{done} de {total} notícias novas traduzidas")
-    if done:
+    before = sum("pt" in a for a in articles(rep))
+    for model in MODELS:
+        done, total = translate(rep, partial(ask, model))
+        print(f"{model}: {done} de {total} notícias novas traduzidas")
+    if sum("pt" in a for a in articles(rep)) > before:
         with open(PATH, "w", encoding="utf-8") as f:
             json.dump(rep, f, ensure_ascii=False, separators=(",", ":"))
 
