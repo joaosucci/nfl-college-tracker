@@ -14,7 +14,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # path = liga na ESPN; wiki = artigo da temporada na Wikipedia em inglês (zonas da tabela, técnicos e estádios)
-# club_wiki = artigo da temporada de cada clube (transferências)
+# club_wiki = artigo da temporada de cada clube (transferências); nos títulos, {y} vem de span()
+# split = a temporada cruza o ano: 2026 na ESPN é 2026-27
 # zones = zonas usadas enquanto o artigo não responde: posição -> zona (nomes em ZONES, no site/soccer.js)
 # cup = copa com fases (grupos, mata-mata): os jogos são separados por fase, e os números dos times vêm da soma dos jogos.
 #   first = primeira temporada do histórico (data/cup-<liga>.json); shift = até este ano a ESPN chama a temporada pelo ano anterior
@@ -22,6 +23,10 @@ LEAGUES = {
     "bra": {
         "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A", "club_wiki": "{y} {club} season",
         "zones": {**{n: "lib" for n in range(1, 5)}, 5: "lib2", 6: "lib2", **{n: "sula" for n in range(7, 13)}, **{n: "reb" for n in range(17, 21)}},
+    },
+    "eng": {
+        "path": "soccer/eng.1", "name": "Premier League", "wiki": "{y}_Premier_League", "club_wiki": "{y} {club} season", "split": True,
+        "zones": {**{n: "ucl" for n in range(1, 5)}, 5: "uel", **{n: "reb" for n in range(18, 21)}},
     },
     "lib": {
         "path": "soccer/conmebol.libertadores", "name": "Libertadores", "wiki": "{y}_Copa_Libertadores", "club_wiki": "{y} {club} season",
@@ -58,6 +63,11 @@ def site(lg: str) -> str:
 def core(lg: str) -> str:
     sport, league = LEAGUES[lg]["path"].split("/")
     return f"https://sports.core.api.espn.com/v2/sports/{sport}/leagues/{league}"
+
+
+def span(lg: str, year: int) -> str:
+    """A temporada como a Wikipedia escreve: "2026" ou, se ela cruza o ano, "2026–27"."""
+    return f"{year}–{(year + 1) % 100:02}" if LEAGUES[lg].get("split") else str(year)
 
 
 def is_cup(lg: str) -> bool:
@@ -348,6 +358,32 @@ def team_stats(lg: str, get_json, year: int, teams: list) -> dict:
 
 # ---------------------------------------------------------------- jogos por rodada
 
+def _weeks(parts: list) -> list:
+    return [{"k": f"r-{i}", "n": f"Rodada {i}", "games": sorted(part, key=lambda g: g["d"])} for i, part in enumerate(parts, 1)]
+
+
+def rounds_by_date(games: list, weeks: list) -> list | None:
+    """Rodadas quando os ids não ajudam (Premier League): valem as já guardadas (weeks), porque o adiado muda de data e não de rodada. Na primeira vez,
+    com o calendário ainda sem adiados, cada jogo fica na primeira rodada em que os dois times estão livres. None se sobrar rodada incompleta."""
+    known = {tuple(g["t"]): int(w["k"][2:]) for w in weeks if w["k"].startswith("r-") for g in w["games"]}
+    by_pair = {}
+    for g in sorted(games, key=lambda g: int(g["i"])):  # jogo remarcado com outro id: vale o novo
+        by_pair[tuple(g["t"])] = g
+    n = len({t for g in games for t in g["t"]})
+    if not n or n % 2:
+        return None
+    keep = all(pair in known for pair in by_pair)
+    parts, busy = {}, {}
+    for pair, g in sorted(by_pair.items(), key=lambda x: (x[1]["d"], int(x[1]["i"]))):
+        r = known[pair] if keep else next(r for r in range(1, len(games) + 2) if not any(r in busy.get(t, ()) for t in pair))
+        for t in pair:
+            busy.setdefault(t, set()).add(r)
+        parts.setdefault(r, []).append(g)
+    if not keep and any(len(p) != n // 2 for p in parts.values()):
+        return None
+    return _weeks([parts[r] for r in sorted(parts)])
+
+
 def rounds(games: list) -> list | None:
     """Separa os jogos por rodada. A ESPN não manda o número: os ids foram criados rodada a rodada, então cada leva de n/2 ids seguidos é uma rodada
     com todos os times. O jogo adiado que ganha outro id fica na rodada do original ("o" guarda o id antigo). None se as levas não fecharem."""
@@ -366,7 +402,7 @@ def rounds(games: list) -> list | None:
         return None
     # a ordem é a da data em que a maior parte da rodada se joga: um adiado não muda o número dela
     parts.sort(key=lambda part: statistics.median(dt.datetime.fromisoformat(g["d"].replace("Z", "+00:00")).timestamp() for g in part))
-    return [{"k": f"r-{i}", "n": f"Rodada {i}", "games": sorted(part, key=lambda g: g["d"])} for i, part in enumerate(parts, 1)]
+    return _weeks(parts)
 
 
 def cup_weeks(games: list) -> list:
@@ -448,7 +484,7 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
 
 def bracket(lg: str, year: int, teams: list) -> list:
     """Confrontos das oitavas na ordem da chave, [[id, id], ...], pelo artigo do mata-mata. A ESPN não manda a chave."""
-    raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=year)) or ""
+    raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=span(lg, year))) or ""
     at = re.search(r"\{\{16TeamBracket", raw)
     if not at:
         return []
@@ -496,10 +532,10 @@ def wiki_page(title: str) -> str | None:
 
 def wiki(lg: str, year: int) -> str:
     """Artigo da temporada da liga."""
-    return wiki_page(LEAGUES[lg]["wiki"].format(y=year)) or ""
+    return wiki_page(LEAGUES[lg]["wiki"].format(y=span(lg, year))) or ""
 
 
-ZONE_WORDS = ((r"relegat", "reb"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
+ZONE_WORDS = ((r"relegat", "reb"), (r"UEFA Champions League", "ucl"), (r"UEFA Europa League", "uel"), (r"UEFA Conference League", "uecl"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
 
 
 def zones(raw: str) -> dict:
@@ -579,19 +615,24 @@ def coaches(raws: list, teams: list) -> dict:
     for raw in raws:
         for tid, r in by_team(table(raw, "Personnel"), teams).items():
             name = re.sub(r"\s*\(.*?\)", "", r[1]).strip() if len(r) > 1 else ""
-            if name and not re.search(r"vacant|interim|TBD", name, re.I):
+            if re.search(r"vacant", name, re.I):
+                out.setdefault(tid, None)  # sem técnico: não vale o do artigo anterior
+            elif name and not re.search(r"interim|TBD", name, re.I):
                 out.setdefault(tid, {"head": {"name": name}, "staff": []})
     return out
 
 
 def stadiums(raws: list, teams: list) -> dict:
-    """Estádio, cidade, gramado e capacidade: colunas time, cidade, estado, estádio, gramado e capacidade."""
+    """Estádio, cidade, gramado e capacidade: colunas time, cidade, estado, estádio, gramado e capacidade, ou só time, cidade, estádio e capacidade."""
     out = {}
     for raw in raws:
         for tid, r in by_team(table(raw, "Stadiums"), teams).items():
             if len(r) >= 6:
                 cap = re.sub(r"\D", "", r[5])
                 out.setdefault(tid, {"name": r[3], "city": r[1], "grass": not re.search("artificial", r[4], re.I), "indoor": False, "capacity": int(cap) if cap else None})
+            elif len(r) == 4:
+                cap = re.sub(r"\D", "", r[3])
+                out.setdefault(tid, {"name": r[2], "city": "Londres" if r[1] == "London" else r[1], "capacity": int(cap) if cap else None})
     return out
 
 

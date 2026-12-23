@@ -185,6 +185,7 @@ const SEARCH_STATS = {
 // siglas de times além da oficial da ESPN (que já vale)
 const SEARCH_ABBR = {
   bra: { FLA: "mengao mengo rubro-negro urubu", PAL: "verdao porco", COR: "timao coringao", SAO: "spfc tricolor paulista", SAN: "peixe santastico", FLU: "tricolor carioca nense", VAS: "vascao gigante da colina", BOT: "fogao glorioso", CAM: "galo atletico mineiro", CRU: "raposa cabuloso", GRE: "imortal tricolor gaucho", INT: "colorado inter", CAP: "furacao atletico paranaense cap", CFC: "coxa", BAH: "esquadrao tricolor de aco bahea", VIT: "leao da barra", BRA: "red bull massa bruta rb", MIR: "leao caipira", REMO: "leao azul", CHA: "chape", FOR: "leao do pici", CEA: "vozao" },
+  eng: { ARS: "gunners", MNC: "city citizens", MAN: "united red devils mufc", LIV: "reds lfc", CHE: "blues cfc", TOT: "spurs thfc", NEW: "magpies nufc", AVL: "villans villa", BHA: "seagulls", EVE: "toffees", CRY: "eagles palace", NFO: "nottingham", LEE: "lufc", SUN: "black cats", BRE: "bees", FUL: "cottagers", BOU: "cherries", HUL: "tigers", COV: "sky blues", IPS: "tractor boys", WHU: "hammers", WOL: "wolves" },
   lib: { CABJ: "xeneize la bombonera boca", EST: "pincha", PEN: "carbonero manya", NAC: "bolso", LDU: "liga de quito ldu", IDV: "independiente del valle", CPT: "ciclon", LIB: "gumarelo", ROS: "canalla", SFE: "cardenal" },
   nba: { BKN: "brk njn", CHA: "cho", GS: "gsw", NO: "nop noh", NY: "nyk", PHX: "pho", SA: "sas", UTAH: "uta", WSH: "was", OKC: "thunder", LAL: "la lakers", LAC: "clippers", PHI: "sixers 76ers", MIN: "wolves", DAL: "mavs", CLE: "cavs", POR: "blazers" },
   nfl: { ARI: "az arz", BAL: "blt", CLE: "clv", GB: "gnb", HOU: "hst htx", JAX: "jac", KC: "kan kcc", LAC: "la sdg sd", LAR: "la ram stl", LV: "lvr rai oak", NE: "nwe nep", NO: "nor nos", NYG: "ny", NYJ: "ny", SF: "sfo", TB: "tam tbb", TEN: "oti", WSH: "was wft", IND: "clt" },
@@ -281,11 +282,11 @@ function pick(entries, words, n) {
 function searchPages() {
   const out = [];
   const add = (t, h, alt, o = {}) => out.push(entry({ t, h, s: o.s || "", go: o.go, find: o.find }, t, alt, 0.3, o.base || 0, o.tags));
-  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa ncaaf ncaafb cf fbs universitario universitaria faculdade", nba: "nba basquete basketball basquetebol", bra: "brasileirao brasileiro serie a futebol soccer campeonato brasileiro", lib: "copa libertadores da america conmebol futebol soccer" };
+  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa ncaaf ncaafb cf fbs universitario universitaria faculdade", nba: "nba basquete basketball basquetebol", bra: "brasileirao brasileiro serie a futebol soccer campeonato brasileiro", lib: "copa libertadores da america conmebol futebol soccer", eng: "premier league epl premiership ingles inglesa inglaterra campeonato ingles english england futebol soccer" };
   const both = (t, h, alt, o = {}) => (o.lgs || leaguesOf("fa")).forEach((lg) => add(t, h(lg), `${alt} ${LEAGUE_WORDS[lg]}`, { ...o, s: LG_NAME[lg], go: o.go && (() => o.go(lg)) }));
   const PO = "playoffs playoff picture chave chaveamento bracket mata-mata matamata pos-temporada postseason chances chance odds probabilidade probability seeds seed cabeca de chave classificados vaga garantidos clinched eliminados eliminated final semifinal quartas titulo title";
   const pastLgs = Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].first);
-  const now = (lg) => String(state[lg]?.season || "");
+  const now = (lg) => (state[lg]?.season ? `${state[lg].season} ${seasonName(lg, state[lg].season)}` : "");
   const all = Object.keys(LEAGUES), ranked = { lgs: all };
 
   add("Jogos", "#/jogos", "games game mnf snf tnf monday thursday sunday night football partidas partida placar placares scores score scoreboard ao vivo live hoje today amanha tomorrow semana week rodada calendario schedule agenda horarios resultados results inicio home", { tags: "mnf snf tnf" });
@@ -299,6 +300,8 @@ function searchPages() {
   add("Brasileirão · Classificação", "#/bra", `${LEAGUE_WORDS.bra} classificacao tabela standings table pontos libertadores sul-americana sula rebaixamento rebaixados z4 g4 g6 ${now("bra")}`, { tags: "z4 g4 g6" });
   both("Jogos por semana", (lg) => `#/${lg}/jogos`, "calendario schedule agenda semana week rodada jogos games partidas resultados results placares scores", ranked);
   both("Técnicos", (lg) => `#/tecnicos/${lg}`, "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { ...ranked, tags: "hc oc dc stc" });
+  add("Premier League", "#/eng/resumo", `liga league ${LEAGUE_WORDS.eng} ${now("eng")}`, { base: -0.2 });
+  add("Premier League · Classificação", "#/eng", `${LEAGUE_WORDS.eng} classificacao tabela standings table pontos champions league europa league conference rebaixamento relegation z3 g4 top 4 ${now("eng")}`, { tags: "z3 g4" });
   add("Libertadores", "#/lib/resumo", `liga league ${LEAGUE_WORDS.lib} ${now("lib")}`, { base: -0.2 });
   add("Libertadores · Grupos", "#/lib", `${LEAGUE_WORDS.lib} grupo grupos group groups fase de grupos stage classificacao tabela standings table pontos ${now("lib")}`);
   add("Libertadores · Mata-mata", "#/lib/playoffs", `${LEAGUE_WORDS.lib} mata-mata matamata chave chaveamento bracket knockout playoffs oitavas quartas quarterfinals semifinal semifinais final campeao champion confrontos ida volta penaltis ${now("lib")}`);
@@ -331,6 +334,7 @@ function searchPages() {
   add("Draft da NBA", "#/draft/nba", `draft drafts pick picks escolha escolhas rodada round primeira calouros rookies rookie recrutamento ${LEAGUE_WORDS.nba}`);
   add("Transferências Brasileirão", "#/transferencias/bra", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt valor mais caras ${LEAGUE_WORDS.bra}`);
   add("Transferências Libertadores", "#/transferencias/lib", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt ${LEAGUE_WORDS.lib}`);
+  add("Transferências Premier League", "#/transferencias/eng", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt valor mais caras ${LEAGUE_WORDS.eng}`);
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   if (typeof notices === "object" && notices.url) add("Código do dono", "#/preferencias/dono", "dono owner administrador admin sem limite de avisos");
   if (typeof notices === "object" && notices.url) add("Avisos", "#/preferencias", "notificacoes notificacao notifications alertas alerta alerts push avisar celular iphone");
@@ -354,7 +358,7 @@ function searchPages() {
   // cada temporada passada, pelo ano
   for (const lg of pastLgs.filter((x) => state[x])) {
     for (let y = (+state[lg].season || new Date().getFullYear()) - 1; y >= LEAGUES[lg].first; y--) {
-      out.push({ ...entry({ t: `Temporada ${y}`, h: `#/temporadas/${lg}/${y}`, s: LG_NAME[lg] }, `Temporada ${y}`, `${PAST} ${LEAGUE_WORDS[lg]}`, 0.3), year: String(y) });
+      out.push({ ...entry({ t: `Temporada ${seasonName(lg, y)}`, h: `#/temporadas/${lg}/${y}`, s: LG_NAME[lg] }, `Temporada ${seasonName(lg, y)}`, `${PAST} ${LEAGUE_WORDS[lg]}`, 0.3), year: String(y) });
     }
   }
   return out;
@@ -410,7 +414,7 @@ let searchPlayersLoading = null;
 const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all(Object.keys(LEAGUES).map((lg) => loadLeague(lg).then(() => loadPlayers(lg)).catch(() => null))));
 
 // ------------------------------------------------------------------ busca
-const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib" };
+const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", epl: "eng", premier: "eng", ingles: "eng" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
   teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),

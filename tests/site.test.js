@@ -13,13 +13,15 @@ const list = Array.isArray(players) ? players : players.players;
 const nba = read("nba.json"), nbaPlayer = read("players-nba.json")[0];
 const bra = read("bra.json"), braPlayer = read("players-bra.json").find((p) => p.g > 5);
 const lib = read("lib.json"), libPlayer = read("players-lib.json").find((p) => p.g > 3), libGames = read("schedule-lib.json").weeks.flatMap((w) => w.games);
+const eng = read("eng.json"), engPlayer = read("players-eng.json").find((p) => p.g > 5);
 const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras", "#/draft", "#/transferencias", "#/transferencias/cfb", "#/tecnicos/nfl", "#/recordes/nfl",
   ...["nfl", "cfb"].flatMap((lg) => [`#/${lg}`, `#/${lg}/resumo`, `#/${lg}/jogos`, `#/${lg}/playoffs`, `#/${lg}/mais`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/estatisticas/${lg}/power`, `#/mapa/${lg}`]),
   "#/nfl/simulador", "#/nfl/palpites", "#/nfl/torcer/26", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`,
   "#/nba", "#/nba/resumo", "#/nba/jogos", "#/nba/playoffs", "#/draft/nba", "#/draft/nba/ultimo/25", "#/transferencias/nba", "#/nba/mais", "#/estatisticas/nba", "#/estatisticas/nba/times", "#/estatisticas/nba/power", "#/temporadas/nba/2020", "#/comparar/nba/j", "#/comparar/nba/t/13/2", "#/tecnicos/nba", "#/time/nba/13", `#/jogador/nba/${nbaPlayer.id}`, `#/jogo/nba/${nba.games[0].id}`,
   "#/bra", "#/bra/resumo", "#/bra/jogos", "#/bra/mais", "#/estatisticas/bra", "#/estatisticas/bra/times", "#/temporadas/bra/2020", "#/comparar/bra/j", "#/comparar/bra/t/819/2029", "#/tecnicos/bra", "#/transferencias/bra", "#/transferencias/bra/819", "#/time/bra/819", `#/jogador/bra/${braPlayer.id}`, `#/jogo/bra/${bra.games[0].id}`,
   "#/lib", "#/lib/resumo", "#/lib/jogos", "#/lib/playoffs", "#/lib/mais", "#/estatisticas/lib", "#/estatisticas/lib/times", "#/temporadas/lib/2019", "#/comparar/lib/j", "#/comparar/lib/t/819/2029", "#/tecnicos/lib", "#/transferencias/lib", "#/time/lib/819",
-  ...lib.others.slice(0, 1).map((t) => `#/time/lib/${t.id}`), `#/jogador/lib/${libPlayer.id}`, `#/jogo/lib/${libGames[0].i}`];
+  ...lib.others.slice(0, 1).map((t) => `#/time/lib/${t.id}`), `#/jogador/lib/${libPlayer.id}`, `#/jogo/lib/${libGames[0].i}`,
+  "#/eng", "#/eng/resumo", "#/eng/jogos", "#/eng/mais", "#/estatisticas/eng", "#/estatisticas/eng/times", "#/temporadas/eng/2020", "#/comparar/eng/j", "#/comparar/eng/t/359/382", "#/tecnicos/eng", "#/transferencias/eng", "#/transferencias/eng/359", "#/time/eng/359", `#/jogador/eng/${engPlayer.id}`, `#/jogo/eng/${eng.games[0].id}`];
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];
@@ -66,9 +68,9 @@ async function checkSize(browser, base, name, [width, height]) {
   }));
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
-  await page.addInitScript(() => localStorage.setItem("favs", '["nba:13","nfl:2","bra:819","lib:8"]'));
+  await page.addInitScript(() => localStorage.setItem("favs", '["nba:13","nfl:2","bra:819","lib:8","eng:359"]'));
   await page.goto(`${base}/#/favoritos`);
-  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 4, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
+  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 5, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   await ctx.close();
