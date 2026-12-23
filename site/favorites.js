@@ -79,10 +79,14 @@ async function renderFavorites() {
     state.editFavs = true;
     return;
   }
-  await loadSchedule();
+  // quem abre o site direto aqui: a liga do time pode ainda não ter sido baixada
+  const lgs = [...new Set(list.map(([lg]) => lg))].filter((lg) => LEAGUES[lg]);
+  if (lgs.some((lg) => !state[lg])) app.innerHTML = '<h1>Favoritos</h1><p class="muted">Carregando…</p>';
+  await Promise.all(lgs.map((lg) => loadLeague(lg).catch(() => {})));
+  await loadSchedule(lgs.filter((lg) => state[lg]));
   const cards = [];
   for (const [lg, id] of list) {
-    const t = allTeams(lg).find((x) => x.id === id);
+    const t = state[lg] && allTeams(lg).find((x) => x.id === id);
     if (!t) continue;
     const g = nextAndLast(lg, id);
     let players = [];

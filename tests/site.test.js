@@ -59,6 +59,13 @@ async function checkSize(browser, base, name, [width, height]) {
       if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");
     }
   }));
+  // site aberto direto em Favoritos, com um time de liga que não vem na abertura
+  const page = await ctx.newPage();
+  await page.addInitScript(() => localStorage.setItem("favs", '["nba:13","nfl:2"]'));
+  await page.goto(`${base}/#/favoritos`);
+  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 2, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
+  const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
+  if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   await ctx.close();
 }
 

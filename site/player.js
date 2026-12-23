@@ -84,8 +84,8 @@ async function renderPlayer(lg, id) {
     ["Altura", fmtHeight(a.displayHeight)],
     ["Peso", fmtWeight(a.displayWeight)],
     ["Nascimento", [a.displayDOB, a.displayBirthPlace].filter(Boolean).join(" · ")],
-    [LEAGUES[lg].pro ? "Experiência" : "Ano", a.displayExperience],
-    ["Draft", a.displayDraft],
+    [LEAGUES[lg].pro ? "Experiência" : "Ano", String(a.displayExperience || "").replace(/^(\d+)\w+ Season$/, "$1ª temporada").replace(/^Rookie$/, "Novato")],
+    ["Draft", String(a.displayDraft || "").replace(/^(\d+): Rd (\d+), Pk (\d+)/, "$1 · $2ª rodada, pick $3")],
     ["College", LEAGUES[lg].pro ? a.college?.name : ""],
   ].filter(([, v]) => v);
   const status = a.status?.name && a.status.name !== "Active" ? `<span class="tag">${esc(a.status.name)}</span>` : "";
@@ -117,7 +117,7 @@ async function renderPlayer(lg, id) {
       })
       .join("");
     if (rows) {
-      gamelog = `<h2>Jogo a jogo · ${esc(st0.displayName)}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => `<th title="${esc(log.displayNames?.[i] || "")}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      gamelog = `<h2>Jogo a jogo · ${esc(st0.displayName.replace(/ Regular Season$/, "").replace(/Postseason$/, "playoffs"))}</h2><div class="card scroll"><table><thead><tr><th>Data</th><th class="l">Adv.</th><th class="l">Resultado</th>${(log.labels || []).map((l, i) => `<th title="${esc(log.displayNames?.[i] || "")}">${esc(l)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
     }
   }
 
