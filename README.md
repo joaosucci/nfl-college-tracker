@@ -74,6 +74,10 @@ No UFC (`scripts/ufc.py`, `site/mma.js`), o evento é o "jogo" e os lutadores en
 usa o `fightcenter` da ESPN: `card()` em Python e `mmaCard()` no site montam o mesmo formato. O ranking da ESPN parou em 2021, por isso
 `scripts/update_ufc.py` lê o ranking e a lista de campeões da Wikipedia em inglês uma vez por dia (nome diferente na ESPN: `ALIASES`).
 
+Na Fórmula 1 (`scripts/f1.py`, `site/f1.js`), cada sessão (treino, quali, sprint, corrida) é um "jogo" e a página do jogo é a etapa inteira;
+pilotos e equipes entram no lugar dos times. Os resultados ficam em `site/data/f1/<ano>.json`, e `python scripts/f1.py 2010 2025` baixa anos
+que já acabaram. Correções de erros da ESPN, cores e nomes das equipes ficam no começo do `f1.py`. Equipe nova também entra em `avisos/src/f1.js`.
+
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
 Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e

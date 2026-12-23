@@ -1,6 +1,7 @@
 // Avisos que não dependem de jogo: notícias e transferências. Cada fonte devolve itens { id, teams, title, body, url, minor }.
 // "teams" são os ids dos times envolvidos (e "c8", da conferência); "minor" só interessa a quem segue o time, não a quem segue a liga toda.
 import { CONF, LEAGUES } from "./leagues.js";
+import { f1News } from "./f1.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 const MIN = 60e3;
@@ -14,6 +15,7 @@ export const FEEDS = [
   { name: "news:eng", lg: "eng", type: "news", label: "Notícias da Premier League", every: 5 * MIN, url: () => `${ESPN}/soccer/eng.1/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "eng", "Premier League"), all: "#/report/eng" },
   { name: "news:ucl", lg: "ucl", type: "news", label: "Notícias da Champions League", every: 5 * MIN, url: () => `${ESPN}/soccer/uefa.champions/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "ucl", "Champions League"), all: "#/report/ucl" },
   { name: "news:ufc", lg: "ufc", type: "news", label: "Notícias do UFC", every: 5 * MIN, url: () => `${ESPN}/mma/ufc/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "ufc", "UFC"), all: "#/report/ufc" },
+  { name: "news:f1", lg: "f1", type: "news", label: "Notícias da Fórmula 1", every: 5 * MIN, url: () => `${ESPN}/racing/f1/news?limit=50&lang=pt&region=br`, extra: (site) => `${site}data/f1.json`, read: (d, f1) => f1News(news({ articles: d.articles.filter((a) => /\/f1\//.test(a.links?.web?.href)) }, "f1", "Fórmula 1"), f1), all: "#/report/f1" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
   { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
   // as do futebol também não vêm da ESPN: são do arquivo que a rotina do site monta uma vez por dia

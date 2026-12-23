@@ -67,7 +67,7 @@ function route(keepScroll = false, force = false) {
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
   if (keepScroll && a === "time" && !(LEAGUES[b] && solo(b))) { drawTeamSchedule(); drawTeamNext(); } // placar ao vivo na página do time
   if (keepScroll && a === "nfl" && b === "palpites") { updateBolao(); return; }
-  if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos" || (LEAGUES[a]?.cup && (b === "playoffs" || b === "resumo")))) return;
+  if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos" || (LEAGUES[a]?.cup && b === "playoffs") || ((LEAGUES[a]?.cup || (LEAGUES[a] && solo(a))) && b === "resumo"))) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
     if ((a === "time" || a === "jogador") && LEAGUES[b] && solo(b)) solo(b).who(b, c);

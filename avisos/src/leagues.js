@@ -9,6 +9,7 @@
 import { footballScore } from "./football.js";
 import { soccerScore } from "./soccer.js";
 import { readUfc, diffUfc, ufcLine } from "./ufc.js";
+import { readF1, diffF1, f1Line } from "./f1.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 // Conferências do college: sigla no cfb.json do site -> id na ESPN. O avisos.js do site tem a mesma tabela.
@@ -25,4 +26,5 @@ export const LEAGUES = {
   // extra: o empate no agregado tem prorrogação antes dos pênaltis
   ucl: { url: `${ESPN}/soccer/uefa.champions/scoreboard`, score: soccerScore, soccer: true, cup: true, extra: true },
   ufc: { url: `${ESPN}/mma/ufc/scoreboard`, read: readUfc, diff: diffUfc, line: ufcLine },
+  f1: { url: `${ESPN}/racing/f1/scoreboard`, read: readF1, diff: diffF1, line: f1Line },
 };

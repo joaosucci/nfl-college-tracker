@@ -9,6 +9,7 @@ const SPORTS = [
   { id: "basq", name: "Basquete", icon: "basketball" },
   { id: "fut", name: "Futebol", icon: "soccer" },
   { id: "mma", name: "UFC", icon: "octagon" },
+  { id: "auto", name: "Fórmula 1", icon: "flag" },
 ];
 
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
@@ -122,6 +123,16 @@ const LEAGUES = {
     games: () => state.ufc?.games || [],
     tabs: [["resumo", "Resumo", "#/ufc/resumo"], ["jogos", "Eventos", "#/ufc/jogos"], ["tabela", "Rankings", "#/ufc"], ["campeoes", "Campeões", "#/ufc/campeoes"], ["numeros", "Estatísticas", "#/ufc/numeros"], ["lutadores", "Lutadores", "#/ufc/lutadores"]],
     pages: { "": () => renderMmaRank("ufc"), campeoes: () => renderMmaChampions("ufc"), numeros: () => renderMmaStats(), lutadores: () => renderMmaFighters("ufc") },
+  },
+  f1: {
+    name: "Fórmula 1", sport: "auto", path: "racing/f1", board: "", photos: "f1", first: 2010, pro: true,
+    logo: "https://a.espncdn.com/i/teamlogos/leagues/500/f1.png",
+    has: {},
+    words: "f1 formula 1 formula um automobilismo racing corrida piloto pilotos driver drivers",
+    notices: ["soon", "start", "final", "news"],
+    games: () => state.f1?.games || [],
+    tabs: [["resumo", "Resumo", "#/f1/resumo"], ["jogos", "Corridas", "#/f1/jogos"], ["tabela", "Classificação", "#/f1"], ["stats", "Estatísticas", "#/f1/stats"], ["grid", "Grid", "#/f1/grid"], ["campeoes", "Campeões", "#/f1/campeoes"]],
+    pages: { "": (item, page) => f1Standings(item, page), stats: () => f1StatsPage(), grid: () => f1Garage(), campeoes: () => f1Champions() },
   },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.

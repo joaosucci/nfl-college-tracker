@@ -273,6 +273,7 @@ const LIVE = {
   ucl: () => liveSoccer("ucl"),
   // o placar da ESPN traz só o evento em andamento ou o próximo
   async ufc() { const [board] = await settle([espn(boardUrl("ufc"))]); return part(board, (x) => { state.ufc.games = mmaBoard(x); }); },
+  async f1() { const [board] = await settle([espn(boardUrl("f1"))]); return part(board, f1Merge); },
 };
 async function refreshLive() {
   const ok = await settle(loadedLeagues().filter((lg) => LIVE[lg]).map((lg) => LIVE[lg]()));

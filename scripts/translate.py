@@ -22,7 +22,7 @@ BATCH = 6  # notícias por pedido
 PARALLEL = 4  # pedidos ao mesmo tempo
 MAX_ITEMS = 120  # por rodada; um dia cheio tem umas 60 notícias
 
-PROMPT = """Você é redator de um site brasileiro de futebol americano e basquete (NBA). Traduza para o português do Brasil o título ("t") e o resumo ("d") de cada notícia.
+PROMPT = """Você é redator de um site brasileiro de futebol americano, basquete (NBA) e Fórmula 1. Traduza para o português do Brasil o título ("t") e o resumo ("d") de cada notícia.
 
 Regras:
 - Escreva natural, como um jornalista esportivo brasileiro, sem traduzir ao pé da letra. Não invente nem omita informação.
@@ -32,6 +32,7 @@ Regras:
 - "beat", "defeat", "top" e "rout" são vencer; "stun" é surpreender; "clinch" é garantir; "hold off" é segurar a reação; "accounts for 3 TDs" é participar de 3 TDs, mas "throws 3 TDs" é lançar para 3 TDs e "runs for 174 yards and 4 TDs" é correr para 174 jardas e 4 TDs; "induct into the Ring of Honor" é incluir no Ring of Honor.
 - turnover = turnover (não é só interceptação); scramble = scramble; score = touchdown ou pontuação; fantasy = fantasy; "pass rush", "run stop" e "win rate" são estatísticas: mantenha pass rush, defesa contra a corrida, taxa de vitórias nos duelos.
 - "X is returning" ou "returning players" = jogadores que ficam ou continuam no time; "defending champion" = atual campeão; "for a 13-1 start" = e chegam a 13-1; "sweep" = vencer os dois jogos contra o rival; "first-time head coach" = técnico principal estreante; "in the fourth quarter" = no 4º quarto; "last-second" = no último segundo; "starts X at QB" = X será o QB titular; "holiday" = fim de ano; "movie theater" ou "theater" com filmes = cinema; "Source:" = Fonte:.
+- Na Fórmula 1: Grand Prix = GP; pole, pit stop, safety car, grid e sprint ficam em inglês; qualifying = classificação; practice = treino livre; team principal = chefe de equipe; constructors = construtores; stewards = comissários; teammate = companheiro de equipe; podium = pódio.
 - No basquete: rebound = rebote; assist = assistência; block = toco; steal = roubo de bola; 3-pointer = bola de 3; free throw = lance livre; buzzer-beater = cesta no estouro do cronômetro; "drops 40" ou "scores 40" = marca 40 pontos; center = pivô; guard = armador; forward = ala. Mantenha em inglês triple-double, double-double, play-in, playoffs, two-way e NBA Cup.
 - Na posse, "Colts' CJ Allen" vira "CJ Allen, dos Colts". Se o original diz só o apelido, use só o apelido; se diz "Dallas Cowboys", use "Dallas Cowboys", nunca "Cowboys de Dallas".
 - Vitória com placar leva "por": "vencem os Bears por 34 a 28".
