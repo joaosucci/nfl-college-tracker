@@ -31,7 +31,7 @@ const shortDay = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
 const schedule = { base: {}, loading: {} };
 // sem dizer quais, o calendário das ligas que já estão no site
 const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (schedule.loading[lg] = schedule.loading[lg] || load(`schedule-${lg}`).then((s) => {
-  schedule.base[lg] = scheduleGames(s);
+  schedule.base[lg] = (solo(lg)?.fromFile || scheduleGames)(s);
 }).catch((e) => { console.error(e); delete schedule.loading[lg]; }))));
 // jogos do arquivo do calendário no formato do site; copa: e = 1 na ida e 2 na volta, f = placar da ida, pk = pênaltis, w = quem passou sem jogo e a = o que houve
 const scheduleGames = (s) => s.weeks.flatMap((w) => w.games.map((g) => {
@@ -64,6 +64,7 @@ const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negati
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
 const ROW_STATUS = { Encerrado: "Fim", Prorrogação: "Fim (prorr.)", Pênaltis: "Fim (pên.)" }; // a coluna do horário é estreita
 function gameRow(lg, g, withDay = false) {
+  if (solo(lg)) return solo(lg).row(lg, g, withDay);
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
   const open = g.teams.every(isKnown);
@@ -84,7 +85,8 @@ function gameRow(lg, g, withDay = false) {
 }
 const LIVE_FIRST = { in: 0, pre: 1, post: 2 };
 const liveFirst = (a, b) => LIVE_FIRST[a.g.state] - LIVE_FIRST[b.g.state] || (a.g.date < b.g.date ? -1 : a.g.date > b.g.date ? 1 : 0);
-const nGames = (n) => `${n} jogo${n === 1 ? "" : "s"}`;
+// "3 jogos", ou como o esporte chama, quando os eventos são todos da mesma liga
+const nGames = (xs) => { const n = xs.length, own = n && xs.every((x) => x.lg === xs[0].lg) && solo(xs[0].lg); return own ? own.count(n) : `${n} jogo${n === 1 ? "" : "s"}`; };
 
 // ------------------------------------------------------------------ aba Jogos
 // Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro.
@@ -109,12 +111,12 @@ function renderGames() {
   const strip = [];
   for (let d = keys[0]; d <= keys[keys.length - 1]; d = addDays(d, 1)) strip.push(d);
   const list = [...(days.get(day) || [])].sort(liveFirst);
-  const isMine = (x) => x.g.teams.some((t) => favs.has(x.lg, t.id));
+  const isMine = (x) => solo(x.lg) ? solo(x.lg).mine(x.lg, x.g) : x.g.teams.some((t) => favs.has(x.lg, t.id));
   const mine = list.filter(isMine), rest = list.filter((x) => !isMine(x));
   const block = (head, xs) => `<section class="card gl">${head}<div class="gl-list">${xs.map((x) => gameRow(x.lg, x.g)).join("")}</div></section>`;
   const blocks = on.map((lg) => [lg, rest.filter((x) => x.lg === lg)]).filter(([, xs]) => xs.length);
   const nextDay = [...days.keys()].sort().find((d) => d > day);
-  const live = (xs) => { const n = xs.filter((x) => isLiveNow(x.g)).length; return n ? `<span class="live">${n} ao vivo</span>` : nGames(xs.length); };
+  const live = (xs) => { const n = xs.filter((x) => isLiveNow(x.g)).length; return n ? `<span class="live">${n} ao vivo</span>` : nGames(xs); };
   const ball = (id, name, ic) => `<button type="button" data-sport="${id}" aria-pressed="${gamesView.sport === id}"><span class="lg-ball">${icon(ic)}</span><span>${name}</span></button>`;
   const empty = !on.length ? '<p>Nenhuma liga ligada.</p><button type="button" class="btn primary" data-games-filter>Escolher ligas</button>'
     : `<p>Nenhum jogo neste dia.</p>${nextDay ? `<button type="button" class="btn primary" data-day="${nextDay}">Ir para ${longDay(nextDay)}</button>` : ""}`;
@@ -126,7 +128,7 @@ function renderGames() {
       <div class="days">${strip.map((d) => `<button type="button" data-day="${d}" aria-pressed="${d === day}" aria-label="${longDay(d)}" class="${days.has(d) ? "" : "off"}${d === today ? " now" : ""}"><span>${d === today ? "hoje" : dayText(d, { weekday: "short" })}</span><b>${shortDay(d)}</b></button>`).join("")}</div>
       <button type="button" data-slide="1" aria-label="Próximos dias">${icon("right")}</button></div>
     ${day === today ? picksHTML(rest) : ""}
-    <div class="gl-all">${mine.length ? block(`<a class="gl-head mine" href="#/favoritos">${icon("star")}<b>Meus times</b><span>${live(mine)}</span>${icon("right")}</a>`, mine) : ""}${blocks.map(([lg, xs]) =>
+    <div class="gl-all">${mine.length ? block(`<a class="gl-head mine" href="#/favoritos">${icon("star")}<b>${mine.some((x) => solo(x.lg)) ? "Meus favoritos" : "Meus times"}</b><span>${live(mine)}</span>${icon("right")}</a>`, mine) : ""}${blocks.map(([lg, xs]) =>
       block(`<a class="gl-head" href="#/${lg}/resumo"><img src="${esc(LEAGUES[lg].logo)}" alt=""><b>${esc(LG_NAME[lg])}</b><span>${live(xs)}</span>${icon("right")}</a>`, xs)).join("")}</div>
     ${list.length ? "" : `<div class="gl-empty">${empty}</div>`}`);
   // chegou o calendário de outra liga, com dias antes do primeiro: a data escolhida volta para o meio
@@ -228,7 +230,7 @@ async function renderLeagueGames(lg) {
   const cur = weeks.has(weekView[lg]) ? weekView[lg] : now, at = names.indexOf(cur);
   const days = new Map(), today = dayOf(Date.now());
   weeks.get(cur).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ g }); });
-  const unit = LEAGUES[lg].cup ? "Fase" : kit(lg).soccer ? "Rodada" : "Semana";
+  const unit = solo(lg)?.unit ? solo(lg).unit : LEAGUES[lg].cup ? "Fase" : kit(lg).soccer ? "Rodada" : "Semana";
   const arrow = (i, ic, label) => `<button type="button" data-week="${esc(names[i] || "")}" aria-label="${label}" ${names[i] ? "" : "disabled"}>${icon(ic)}</button>`;
   const fresh = paint(`<div class="daybar">${arrow(at - 1, "left", `${unit} anterior`)}<select id="week-sel" aria-label="${unit}">${names.map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${arrow(at + 1, "right", `Próxima ${unit.toLowerCase()}`)}</div>
     <div class="gl-all">${[...days].map(([d, xs]) => `<section class="card gl"><div class="gl-head"><b>${longDay(d)}</b><span>${d === today ? "hoje" : ""}</span></div><div class="gl-list">${xs.sort(liveFirst).map((x) => gameRow(lg, x.g)).join("")}</div></section>`).join("")}</div>`);

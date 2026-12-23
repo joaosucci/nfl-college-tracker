@@ -290,7 +290,7 @@ async function refreshScores() {
   let ended = false;
   got.forEach((r, i) => {
     if (r.status !== "fulfilled") return;
-    const d = state[on[i]], fresh = Object.fromEntries((r.value.events || []).map(jsGame).map((g) => [g.id, g]));
+    const d = state[on[i]], fresh = Object.fromEntries((solo(on[i])?.fromBoard ? solo(on[i]).fromBoard(r.value) : (r.value.events || []).map(jsGame)).map((g) => [g.id, g]));
     for (const k of ["games", "playoffGames", "postGames", "cfpGames"]) {
       d[k] = d[k]?.map((g) => {
         const n = fresh[g.id];

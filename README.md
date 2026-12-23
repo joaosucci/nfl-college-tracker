@@ -67,6 +67,9 @@ Liga nova:
 Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`football.js`, `basketball.js`, `soccer.js`), com o que muda de um esporte
 para o outro: quadros de estatísticas, líderes, tabela da classificação, box score e resumo do jogo. As páginas comuns pedem tudo por `kit(liga)`.
 
+Esporte sem jogo entre dois times (Fórmula 1, UFC): a ficha em `SPORT_KIT` ganha `solo`, com as funções que as páginas comuns chamam no lugar
+das delas (a lista está em `site/leagues.js`), e os dados saem de um módulo próprio, registrado em `scripts/solo.py`.
+
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
 Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e

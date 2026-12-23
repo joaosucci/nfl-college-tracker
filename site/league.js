@@ -7,7 +7,7 @@ let lastLeague = "nfl"; // as pÃ¡ginas que servem para todas (regras) abrem na Ã
 function leagueAt() {
   const [a, b, c] = location.hash.replace(/^#\/?/, "").split("/");
   const of = (x) => (LEAGUES[x] ? x : null);
-  if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", simulador: "playoffs", palpites: "playoffs", torcer: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || "tabela" };
+  if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", simulador: "playoffs", palpites: "playoffs", torcer: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || (LEAGUES[a].tabs.some(([k]) => k === b) ? b : "tabela") };
   if (a === "estatisticas") return { lg: of(b) || state.statsLg, tab: c === "power" ? "mais" : "stats" };
   if (a === "transferencias") return { lg: of(b) || "nfl", tab: "transf" };
   if (a === "draft") return { lg: of(b) || "nfl", tab: "transf" };

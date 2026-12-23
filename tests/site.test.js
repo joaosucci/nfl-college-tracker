@@ -1,6 +1,6 @@
 // Abre as páginas principais num Chrome de verdade, nos tamanhos de celular, tablet e computador, só com os dados salvos
 // em site/data (a ESPN fica bloqueada). Falha com erro de JavaScript, página vazia ou cortada, ou visual quebrado.
-// Rodar: npm i --no-save playwright-core@1.56.1 && node tests/site.test.js   (CHROME=caminho usa outro navegador)
+// Rodar: npm i --no-save playwright-core@1.56.1 && node tests/site.test.js   (CHROME=caminho usa outro navegador; SIZE=celular testa só um tamanho)
 "use strict";
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("playwright-core");
@@ -89,12 +89,12 @@ async function checkSize(browser, base, name, [width, height]) {
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${server.address().port}`;
   // um navegador por tamanho: com todas as páginas no mesmo, ele cai
-  for (const [name, size] of Object.entries(SIZES)) {
+  for (const [name, size] of Object.entries(SIZES).filter(([k]) => !process.env.SIZE || k === process.env.SIZE)) {
     const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
     await checkSize(browser, base, name, size);
     await browser.close();
   }
   server.close();
   if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
-  console.log(`${PAGES.length} páginas em ${Object.keys(SIZES).length} tamanhos, sem problema.`);
+  console.log(`${PAGES.length} páginas em ${process.env.SIZE || `${Object.keys(SIZES).length} tamanhos`}, sem problema.`);
 })();

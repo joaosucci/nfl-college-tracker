@@ -27,6 +27,7 @@ import futebol  # noqa: E402
 import nba  # noqa: E402
 import report  # noqa: E402  (report automático da rodada)
 import schedule  # noqa: E402  (calendário da temporada inteira)
+import solo  # noqa: E402  (esportes sem jogo entre dois times)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "site", "data")
@@ -123,7 +124,7 @@ def scoreboards() -> dict:
     """Placar atual de cada liga: a semana corrente na NFL e no college (FBS), o dia na NBA e no futebol."""
     out = {}
     for key, url in (("nfl", f"{SITE}/nfl/scoreboard"), ("cfb", f"{SITE}/college-football/scoreboard?groups=80&limit=300"), ("nba", f"{nba.SITE}/scoreboard"),
-                     *((lg, f"{futebol.site(lg)}/scoreboard") for lg in futebol.LEAGUES)):
+                     *((lg, f"{futebol.site(lg)}/scoreboard") for lg in futebol.LEAGUES), *((lg, f"https://site.api.espn.com/apis/site/v2/sports/{m.PATH}/scoreboard") for lg, m in solo.LEAGUES.items())):
         try:
             out[key] = get_json(url)
         except RuntimeError:
@@ -147,23 +148,32 @@ def nfl_next_week(board: dict) -> list:
         return []
 
 
+def briefs(lg: str, board: dict) -> list:
+    """Jogos do placar da ESPN, resumidos; em esporte sem dois times, os eventos que o módulo dele achar."""
+    return solo.LEAGUES[lg].games(board) if lg in solo.LEAGUES else [game_brief(ev) for ev in board.get("events", [])]
+
+
+def end_of(lg: str, g: dict) -> dt.datetime:
+    """Fim previsto: o do evento, se ele disser, ou o começo mais a duração de um jogo da liga."""
+    if g.get("end"):
+        return dt.datetime.fromisoformat(g["end"].replace("Z", "+00:00"))
+    return dt.datetime.fromisoformat(g["date"].replace("Z", "+00:00")) + dt.timedelta(hours=GAME_HOURS[lg])
+
+
 def should_update(boards: dict, hours: float) -> bool:
     """True se há jogo em andamento ou se algum terminou nas últimas `hours` horas."""
     now = dt.datetime.now(dt.timezone.utc)
     for lg, sb in boards.items():
-        for ev in sb.get("events", []):
-            status = ev["competitions"][0]["status"]["type"]
-            if status.get("state") == "in":
+        for g in briefs(lg, sb):
+            if g["state"] == "in":
                 return True
-            if status.get("completed"):
-                start = dt.datetime.fromisoformat(ev["date"].replace("Z", "+00:00"))
-                # conta a partir do fim aproximado
-                if now - (start + dt.timedelta(hours=GAME_HOURS[lg])) < dt.timedelta(hours=hours):
-                    return True
+            # conta a partir do fim aproximado
+            if g["completed"] and now - end_of(lg, g) < dt.timedelta(hours=hours):
+                return True
     return False
 
 
-GAME_HOURS = {"nfl": 3.5, "cfb": 3.5, "nba": 2.5, **{lg: 2 for lg in futebol.LEAGUES}}   # duração aproximada de um jogo
+GAME_HOURS = {"nfl": 3.5, "cfb": 3.5, "nba": 2.5, **{lg: 2 for lg in futebol.LEAGUES}, **{lg: m.HOURS for lg, m in solo.LEAGUES.items()}}   # duração aproximada de um jogo
 SETTLE_HOURS = 8   # a ESPN ainda corrige estatísticas depois do jogo: atualiza mais uma vez
 
 
@@ -185,10 +195,10 @@ def missed_game(boards: dict, saved: dict, updated: str | None, now: dt.datetime
         if not sb.get("events"):
             continue  # placar não respondeu: melhor manter o que já está salvo
         old = {g["id"]: g for g in saved.get(lg, {}).get("games", [])}
-        games = {**old, **{ev["id"]: game_brief(ev) for ev in sb["events"]}}
-        current = {ev["id"] for ev in sb["events"]}
+        fresh = {g["id"]: g for g in briefs(lg, sb)}
+        games, current = {**old, **fresh}, set(fresh)
         for gid, g in games.items():
-            end = dt.datetime.fromisoformat(g["date"].replace("Z", "+00:00")) + dt.timedelta(hours=GAME_HOURS[lg])
+            end = end_of(lg, g)
             before = old.get(gid, {}).get("state")
             if g["state"] == "post":
                 # acabou e ainda está salvo como ao vivo ou por começar
@@ -702,8 +712,16 @@ def update_soccer(lg: str):
     return update
 
 
+def update_solo(lg: str):
+    def update(board: dict, now: str) -> dict:
+        d = {**solo.LEAGUES[lg].update(get_json, board, dt.datetime.fromisoformat(now), load_saved, write), "updated": now}
+        print(f"{lg}: {sum(len(c['teams']) for c in d['conferences'])} atletas e equipes")
+        return d
+    return update
+
+
 # Liga nova: a chave é a do LEAGUES do site (site/leagues.js) e a função devolve o que vai em data/<liga>.json.
-UPDATES = {"nfl": update_nfl, "cfb": update_cfb, "nba": update_nba, **{lg: update_soccer(lg) for lg in futebol.LEAGUES}}
+UPDATES = {"nfl": update_nfl, "cfb": update_cfb, "nba": update_nba, **{lg: update_soccer(lg) for lg in futebol.LEAGUES}, **{lg: update_solo(lg) for lg in solo.LEAGUES}}
 
 
 def update_all(lgs: list, boards: dict, saved: dict, now: str) -> tuple[dict, list]:
