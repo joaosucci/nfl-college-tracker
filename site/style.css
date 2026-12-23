@@ -1923,8 +1923,10 @@ table.f1-tbl { width: 100%; }
 .f1-wait { text-align: center; }
 @media (min-width: 701px) {
   .f1-boards, .f1-duels, .f1-garage, .f1-two { grid-template-columns: 1fr 1fr; }
-  .f1-home, .f1-two { grid-template-rows: auto 1fr; }
-  .f1-home > :first-child, .f1-two > :nth-child(2):not(:last-child) { grid-row: span 2; }
+  .gl-all.f1-home { display: block; columns: 2; column-gap: 14px; }
+  .f1-home > .card { break-inside: avoid; margin: 0 0 14px; }
+  .f1-two { grid-template-rows: auto 1fr; }
+  .f1-two > :nth-child(2):not(:last-child) { grid-row: span 2; }
 }
 @media (min-width: 1100px) { .f1-boards, .f1-duels, .f1-garage { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 700px) {
