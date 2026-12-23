@@ -39,6 +39,18 @@ test("jogos que acabam juntos viram um pedido, com 10 min entre um e outro", asy
   assert.deepEqual(await minutes(t, r, 5, 120), [12, 35]);
 });
 
+test("o pedido leva só as ligas dos jogos que acabaram", async (t) => {
+  const { r } = make();
+  const sent = [];
+  const answer = (url, o) => { sent.push(JSON.parse(o.body).inputs.ligas); return new Response(null, { status: sent.length === 1 ? 500 : 204 }); };
+  r.ended(T, "nba"); r.ended(T, "nfl"); r.ended(T + MIN, "nba");
+  await minutes(t, r, 0, 120, answer);
+  assert.deepEqual(sent, ["nba,nfl", "nba,nfl", "nba,nfl"]);
+  r.ended(T + 200 * MIN, "nba");
+  await minutes(t, r, 200, 300, answer);
+  assert.deepEqual(sent.slice(3), ["nba", "nba"]);
+});
+
 test("o plano sobrevive ao desligamento do Worker", async (t) => {
   const { r, store } = make();
   r.ended(T);
@@ -74,7 +86,7 @@ test("no Worker: vigia o jogo mesmo sem ninguém inscrito e pede a atualização
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true }, CONTAS: { className: "Contas", useSQLite: true } },
     async outboundService(req) {
       const u = new URL(req.url);
-      if (u.hostname === "site.api.espn.com") return Response.json({ events: [now] });
+      if (u.hostname === "site.api.espn.com") return Response.json({ events: u.pathname.includes("/nfl/") ? [now] : [] });
       asked.push([req.method, req.url, req.headers.get("authorization"), !!req.headers.get("user-agent"), await req.json()]);
       return Response.json({ workflow_run_id: 1 });
     },
@@ -86,7 +98,7 @@ test("no Worker: vigia o jogo mesmo sem ninguém inscrito e pede a atualização
   await until(async () => (await status()).ligas.nfl?.aoVivo === 1);
   now = event("post", 7, 0);
   await until(() => asked.length > 0);
-  assert.deepEqual(asked[0], ["POST", "https://api.github.com/repos/joaosucci/nfl-college-tracker/actions/workflows/update.yml/dispatches", "Bearer chave", true, { ref: "main", inputs: { force: "true" } }]);
+  assert.deepEqual(asked[0], ["POST", "https://api.github.com/repos/joaosucci/nfl-college-tracker/actions/workflows/update.yml/dispatches", "Bearer chave", true, { ref: "main", inputs: { force: "true", ligas: "nfl" } }]);
   const s = await status();
   assert.ok(s.rotina.ligada && s.rotina.pedido);
   assert.ok(!JSON.stringify(s).includes("chave"));

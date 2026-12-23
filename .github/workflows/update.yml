@@ -12,6 +12,10 @@ on:
         description: "Atualizar mesmo sem jogos recentes"
         type: boolean
         default: true
+      ligas:
+        description: "Só estas ligas, separadas por vírgula (vazio = todas)"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/**"]
@@ -42,9 +46,10 @@ jobs:
           # traduz as notícias na cota grátis do Workers AI
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LIGAS: ${{ inputs.ligas }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
-            python scripts/update_data.py --force
+            python scripts/update_data.py --force ${LIGAS:+--only "$LIGAS"}
           elif [ "${{ github.event.schedule }}" = "15 10 * * *" ]; then
             python scripts/update_data.py --window 36
           else

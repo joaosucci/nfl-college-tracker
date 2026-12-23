@@ -1,20 +1,22 @@
 /* Fichas: o que muda de um esporte e de uma liga para outra. É o primeiro script; as páginas leem daqui em vez de perguntar "é a NFL?".
-   Esporte novo: uma linha em SPORTS. Liga nova: uma entrada em LEAGUES, os dados em data/<liga>.json e data/schedule-<liga>.json
+   Esporte novo: uma linha em SPORTS e um arquivo com o SPORT_KIT dele. Liga nova: uma entrada em LEAGUES, os dados em data/<liga>.json e data/schedule-<liga>.json
    (scripts/) e quem busca o placar em LIVE (live.js). Aba que a liga não tem fica fora de "tabs". */
 "use strict";
 
 // Bolinhas da aba Jogos. As ligas de cada esporte são as do LEAGUES com o mesmo "sport", na ordem de lá.
 const SPORTS = [
   { id: "fa", name: "Futebol americano", icon: "football" },
+  { id: "basq", name: "Basquete", icon: "basketball" },
 ];
 
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
    start = os dados são baixados ao abrir o site (as outras só quando fazem falta)
    games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
-   first = primeira temporada que a ESPN tem completa; money = moeda dos salários, se a liga tem contratos no site
+   first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos (2026-27); money = moeda dos salários, se a liga tem contratos no site
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
-   transfers = [nome, começo do endereço] da página de transferências
+   transfers = [nome, começo do endereço] da página de transferências, se a liga tem
+   notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
 const LEAGUES = {
@@ -40,7 +42,25 @@ const LEAGUES = {
     more: [["bars", "Power ranking", "#/estatisticas/cfb/power"], ["versus", "Comparar", "#/comparar/cfb/j"], ["person", "Técnicos", "#/tecnicos/cfb"], ["map", "Mapa", "#/mapa/cfb"], ["book", "Como funciona o college", "#/cfb/como-funciona"], ["book", "Regras", "#/regras"]],
     pages: { "": (item, page) => renderCFB(page), playoffs: () => renderCFBPlayoffs() },
   },
+  nba: {
+    name: "NBA", sport: "basq", path: "basketball/nba", board: "", photos: "nba", split: true, pro: true,
+    logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
+    has: {},
+    notices: ["soon", "start", "quarter", "close", "final", "news"],
+    games: () => state.nba?.games || [],
+    tabs: [["resumo", "Resumo", "#/nba/resumo"], ["jogos", "Jogos", "#/nba/jogos"], ["tabela", "Classificação", "#/nba"], ["stats", "Estatísticas", "#/estatisticas/nba"], ["mais", "Mais", "#/nba/mais"]],
+    more: [["versus", "Comparar", "#/comparar/nba/j"], ["person", "Técnicos", "#/tecnicos/nba"]],
+    pages: { "": () => renderNBA() },
+  },
 };
+/* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js.
+   boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
+   line(p), score(p), highlights(jogadores, time) = resumo, peso e destaques; worth(jogo) = "Vale ver"; lower = quanto menor, melhor; val(quadro, número) = como mostrar
+   seeds = até que posição a classificação mostra o seed; schedTypes = tipos de temporada no calendário do time (2 regular, 3 playoffs, 5 play-in)
+   duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
+const SPORT_KIT = {};
+const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
+const seasonName = (lg, y) => (LEAGUES[lg].split ? `${y - 1}-${String(y).slice(2)}` : String(y));
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);
 const loadedLeagues = () => Object.keys(LEAGUES).filter((lg) => state[lg]);

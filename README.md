@@ -39,8 +39,8 @@ Em **Actions → Atualizar dados e publicar → Run workflow**.
 
 ## Atualizar quando o jogo acaba
 
-`avisos/src/rotina.js` vigia os jogos da NFL e do college, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
-fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as estatísticas. Jogos que acabam juntos viram um pedido só.
+`avisos/src/rotina.js` vigia os jogos da NFL, do college e da NBA, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
+fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as estatísticas. Jogos que acabam juntos viram um pedido só, e só as ligas deles são atualizadas.
 
 Precisa do segredo `GITHUB_KEY` no Worker (Cloudflare → `sport-stats-avisos` → Settings → Variables and Secrets): um *fine-grained
 token* do GitHub só deste repositório, com a permissão *Actions: Read and write*. Sem ele, tudo segue pelo agendamento.
@@ -61,7 +61,13 @@ Liga nova:
 1. uma entrada em `LEAGUES` (e, se o esporte for novo, em `SPORTS`). Sem `start: true`, os dados dela só são baixados quando fazem falta;
 2. quem busca o placar e a classificação em `LIVE` (`site/live.js`);
 3. `data/<liga>.json`: uma função em `UPDATES` (`scripts/update_data.py`). Se uma liga falhar, ela fica com os dados que tinha e as outras seguem;
-4. `data/schedule-<liga>.json`: uma linha em `LEAGUES` (`scripts/schedule.py`).
+4. `data/schedule-<liga>.json`: uma linha em `LEAGUES` (`scripts/schedule.py`), e em `BY_MONTH` se a liga joga quase todo dia;
+5. avisos: o placar em `avisos/src/leagues.js`, as notícias em `avisos/src/feeds.js` e os tipos de aviso em `notices`, na ficha.
+
+Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`football.js`, `basketball.js`), com o que muda de um esporte
+para o outro: quadros de estatísticas, líderes, tabela da classificação, box score e resumo do jogo. As páginas comuns pedem tudo por `kit(liga)`.
+
+`python scripts/update_data.py --only nba --force` baixa só uma liga.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule-<liga>.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.

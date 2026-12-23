@@ -17,8 +17,8 @@ DATA = os.path.join(ROOT, "site", "data")
 OUT = os.path.join(DATA, "stadiums.json")
 UA = {"User-Agent": "nfl-college-tracker (GitHub Actions)"}
 WIKI = "https://en.wikipedia.org/w/index.php?title={}&action=raw"
-LISTS = {"nfl": "List_of_current_NFL_stadiums", "cfb": "List_of_NCAA_Division_I_FBS_football_stadiums"}
-SLUG = {"nfl": "nfl", "cfb": "college-football"}
+LISTS = {"nfl": "List_of_current_NFL_stadiums", "cfb": "List_of_NCAA_Division_I_FBS_football_stadiums", "nba": "List_of_NBA_arenas"}
+SLUG = {"nfl": "football/nfl", "cfb": "football/college-football", "nba": "basketball/nba"}
 # nomes da ESPN que a Wikipedia escreve diferente
 WIKI_TEAM = {
     "Delaware Blue Hens": "Delaware Fightin' Blue Hens", "Florida International Panthers": "FIU Panthers",
@@ -84,6 +84,23 @@ OVERRIDES = {
 }
 
 
+def home_venues(lg):
+    """Ginásio em que cada time joga, pelo placar deste mês e do próximo: na NBA, o cadastro do time na ESPN guarda ginásios antigos."""
+    now, seen = time.gmtime(), {}
+    for y, m in ((now.tm_year, now.tm_mon), (now.tm_year + now.tm_mon // 12, now.tm_mon % 12 + 1)):
+        d = get(f"https://site.api.espn.com/apis/site/v2/sports/{SLUG[lg]}/scoreboard?dates={y}{m:02}&limit=1000") or {}
+        for e in d.get("events", []):
+            c = e["competitions"][0]
+            home = next((x["team"]["id"] for x in c["competitors"] if x["homeAway"] == "home"), None)
+            if c.get("venue", {}).get("fullName") and not c.get("neutralSite"):
+                seen.setdefault(home, []).append(c["venue"])
+    out = {}
+    for tid, vs in seen.items():
+        names = [v["fullName"] for v in vs]
+        out[tid] = vs[names.index(max(set(names), key=names.count))]
+    return out
+
+
 def main():
     force = "--force" in sys.argv
     old = {}
@@ -96,12 +113,14 @@ def main():
         print("stadiums.json tem menos de 7 dias, nada a fazer")
         return
     result = {"updated": int(time.time())}
-    for lg in ("nfl", "cfb"):
+    for lg in LISTS:
         rows = wiki_rows(lg)
+        venues = home_venues(lg) if lg == "nba" else {}
         result[lg] = {}
         for t in teams_of(lg):
-            info = get(f"https://site.api.espn.com/apis/site/v2/sports/football/{SLUG[lg]}/teams/{t['id']}") or {}
+            info = get(f"https://site.api.espn.com/apis/site/v2/sports/{SLUG[lg]}/teams/{t['id']}") or {}
             v = (info.get("team", {}).get("franchise") or {}).get("venue") or {}
+            v = venues.get(t["id"], v)
             name = v.get("fullName")
             entry = {
                 "name": name,
@@ -109,6 +128,8 @@ def main():
                 "grass": v.get("grass"),
                 "indoor": v.get("indoor"),
             }
+            if lg == "nba":  # ginásio: gramado e cobertura não dizem nada
+                del entry["grass"], entry["indoor"]
             # capacidade: primeiro pela linha que cita o time, depois pelo nome do estádio
             wn = WIKI_TEAM.get(t["name"], t["name"])
             team_names = [t["name"], wn, f"{wn} football"]
@@ -127,6 +148,8 @@ def main():
                         cap = c
                         break
             entry["capacity"] = cap
+            if lg == "nba":
+                entry["name"] = re.sub(r" \(.*\)$", "", entry["name"] or "")  # "Toyota Center (Houston)"
             entry.update(OVERRIDES.get((lg, t["id"]), {}))
             result[lg][t["id"]] = entry
         found = sum(1 for e in result[lg].values() if e["capacity"])

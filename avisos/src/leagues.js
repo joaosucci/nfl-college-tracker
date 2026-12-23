@@ -1,5 +1,6 @@
 // Ligas vigiadas. Liga nova: a chave é a mesma do LEAGUES do site e "events" traduz a mudança de placar
-// (esporte novo escreve a sua função no lugar de footballScore).
+// (esporte novo escreve a sua função no lugar de footballScore). Sem "score", a liga não tem aviso de pontuação, e sim o de
+// final apertado: no basquete sai uma cesta a cada 20 segundos.
 import { footballScore } from "./football.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
@@ -8,4 +9,5 @@ export const CONF = { sec: 8, acc: 1, big12: 4, big10: 5, pac12: 9, usa: 12, mid
 export const LEAGUES = {
   nfl: { url: `${ESPN}/football/nfl/scoreboard`, score: footballScore },
   cfb: { url: `${ESPN}/football/college-football/scoreboard?groups=80&limit=300`, score: footballScore },
+  nba: { url: `${ESPN}/basketball/nba/scoreboard` },
 };

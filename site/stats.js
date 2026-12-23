@@ -69,11 +69,11 @@ const boardOk = (b, lg) => {
   return (p) => p[b.k] && (!b.min || b.min(p, lg, games[p.t] || 0)) && (!b.only || b.only(p));
 };
 // lista de estatísticas de um lado (Ataque, Defesa, Special teams), com os subtítulos das categorias
-const sideLinksHTML = (lg, side, items = () => true) => SIDE[side].map((gname) => {
-  const list = BOARD_GROUPS.find((x) => x.g === gname).items.filter(items);
+const sideLinksHTML = (lg, side, items = () => true) => kit(lg).side[side].map((gname) => {
+  const list = kit(lg).boards.find((x) => x.g === gname).items.filter(items);
   return list.length ? `${gname === side ? "" : `<div class="side-sub">${esc(gname)}</div>`}${list.map((b) => `<a href="#/estatisticas/${lg}/${b.k}" data-k="${b.k}">${esc(b.label)}</a>`).join("")}` : "";
 }).join("");
-const statsMenuHTML = (lg) => Object.keys(SIDE).map((side) => `<details class="side-group" open><summary>${esc(side)}</summary>${sideLinksHTML(lg, side)}</details>`).join("");
+const statsMenuHTML = (lg) => Object.keys(kit(lg).side).map((side) => `<details class="side-group" open><summary>${esc(side)}</summary>${sideLinksHTML(lg, side)}</details>`).join("");
 // leva até o quadro da estatística, abrindo o que estiver recolhido. Devolve false se a página não tem o quadro
 function jumpToBoard(k) {
   const el = document.getElementById(`board-${k}`);
@@ -99,7 +99,7 @@ function openStatsDrawer(btn) {
   box.setAttribute("aria-label", "Estatísticas");
   // o que a ESPN não informa para esta liga fica de fora
   box.innerHTML = `<div class="modal-head"><h3>Estatísticas · ${LG_NAME[lg]}</h3><button type="button" class="x" aria-label="Fechar">×</button></div>
-    <div class="seg drawer-tabs">${Object.keys(SIDE).map((side) => `<button type="button" data-side="${esc(side)}">${esc(side)}</button>`).join("")}</div>
+    <div class="seg drawer-tabs">${Object.keys(kit(lg).side).map((side) => `<button type="button" data-side="${esc(side)}">${esc(side)}</button>`).join("")}</div>
     <nav class="drawer-body"></nav>`;
   const body = box.querySelector(".drawer-body");
   const showSide = (side) => {
@@ -109,7 +109,7 @@ function openStatsDrawer(btn) {
     body.scrollTop = 0;
   };
   box.querySelectorAll(".drawer-tabs button").forEach((b) => b.addEventListener("click", () => showSide(b.dataset.side)));
-  showSide(state.statsSide || "Ataque");
+  showSide(kit(lg).side[state.statsSide] ? state.statsSide : "Ataque");
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
     undim();
@@ -150,8 +150,8 @@ async function renderStats() {
   }));
   const setAll = (open) => {
     app.querySelectorAll("details.board, details.bgroup").forEach((d) => (d.open = open));
-    state.closedBoards = open ? [] : BOARD_GROUPS.flatMap((g) => g.items.map((b) => b.k));
-    state.closedGroups = open ? [] : BOARD_GROUPS.map((g) => g.g);
+    state.closedBoards = open ? [] : kit(lg).boards.flatMap((g) => g.items.map((b) => b.k));
+    state.closedGroups = open ? [] : kit(lg).boards.map((g) => g.g);
   };
   document.getElementById("open-all").addEventListener("click", () => setAll(true));
   document.getElementById("close-all").addEventListener("click", () => setAll(false));
@@ -185,13 +185,13 @@ function drawBoards(lg) {
         const t = teams[p.t];
         return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></a>
           <span class="who"><a href="${playerHref(lg, p.id)}"><b>${esc(p.n)}</b></a><span>${esc(p.p || "")} · ${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
-          <span class="val${p.live ? " now" : ""}"${p.live ? ' title="Em jogo agora"' : ""}>${esc(num(p[b.k]))}</span></li>`;
+          <span class="val${p.live ? " now" : ""}"${p.live ? ' title="Em jogo agora"' : ""}>${esc(kit(lg).val(b, p[b.k]))}</span></li>`;
       })
       .join("")}</ol></details>`;
   };
   const closedGroups = new Set(state.closedGroups || []);
   const moreOpen = (state.moreOpen = state.moreOpen || new Set());
-  const html = BOARD_GROUPS.map((g) => {
+  const html = kit(lg).boards.map((g) => {
     const main = g.items.filter((b) => !b.m).map((b) => board(b)).join("");
     const minorItems = g.items.filter((b) => b.m);
     const useMore = minorItems.length >= 3;
@@ -233,7 +233,7 @@ function drawBoards(lg) {
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);
     a.classList.toggle("off", !has);
-    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "nfl" ? "a NFL" : "o college"}`;
+    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "cfb" ? "o college" : `a ${LG_NAME[lg]}`}`;
   });
   app.querySelectorAll("details.board").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     const s = new Set(state.closedBoards || []);
@@ -248,11 +248,13 @@ const TEAM_COLS = {
   off: [["ppg", "Pontos/jogo", 1], ["ypg", "Jardas/jogo", 1], ["pypg", "Passing yds/jogo", 1], ["rypg", "Rushing yds/jogo", 1], ["ypp", "Yards/play", 1], ["td", "TDs", 1], ["third", "3rd down %", 1], ["to", "Turnovers", -1]],
   def: [["ppg", "Pontos sofridos/jogo", -1], ["ypg", "Jardas/jogo", -1], ["pypg", "Passing yds/jogo", -1], ["rypg", "Rushing yds/jogo", -1], ["ypp", "Yards/play", -1], ["sacks", "Sacks", 1], ["to", "Takeaways", 1], ["third", "3rd down %", -1]],
 };
+// número de uma coluna: porcentagem, com duas casas, inteiro ou com uma casa
+const teamFmt = (k, v) => (v == null ? "—" : ["third", "fgp", "tpp", "ftp"].includes(k) ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
 function renderTeamRank(lg) {
   const ts = state[lg].teamStats || {};
   const tm = teamMap(lg);
   const side = state.trSide || "off";
-  const cols = TEAM_COLS[side];
+  const cols = kit(lg).cols[side];
   const sortK = state.trSort?.[side] || "ppg";
   const dir = (cols.find((c) => c[0] === sortK) || cols[0])[2];
   const rows = Object.entries(ts).filter(([id]) => tm[id]).map(([id, v]) => ({ t: tm[id], x: v[side] || {} }))
@@ -260,14 +262,13 @@ function renderTeamRank(lg) {
   // ranking de cada coluna, para mostrar a posição pequena ao lado do número
   const ranks = {};
   cols.forEach(([k, , d]) => { [...rows].sort((a, b) => d * (b.x[k] - a.x[k])).forEach((r, i) => ((ranks[k] = ranks[k] || {})[r.t.id] = i + 1)); });
-  const all = state.trAll || lg === "nfl";
+  const all = state.trAll || rows.length <= 32;
   const shown = all ? rows : rows.slice(0, 25);
-  const fmt = (k, v) => (v == null ? "—" : k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
   const n = rows.length;
   const rkCls = (r) => (r <= Math.ceil(n * 0.1) ? "top" : r > n - Math.ceil(n * 0.1) ? "bot" : "");
-  app.innerHTML = `${statsHead(lg, "times", `<div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">Melhores ataques</button><button data-s="def" class="${side === "def" ? "on" : ""}">Melhores defesas</button></div>`)}
+  app.innerHTML = `${statsHead(lg, "times", `<div class="seg" id="tr-side"><button data-s="off" class="${side === "off" ? "on" : ""}">${kit(lg).colNames[0]}</button><button data-s="def" class="${side === "def" ? "on" : ""}">${kit(lg).colNames[1]}</button></div>`)}
     ${rows.length ? `<div class="scroll"><table class="odds-tbl team-rank"><thead><tr><th>#</th><th class="l">Time</th>${cols.map(([k, label]) => `<th class="sortable ${k === sortK ? "on" : ""}" data-k="${k}">${label}${k === sortK ? " ▾" : ""}</th>`).join("")}</tr></thead><tbody>
-      ${shown.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${teamLink(lg, r.t)}</td>${cols.map(([k]) => `<td class="${k === sortK ? "sorted" : ""}">${fmt(k, r.x[k])} <span class="rk ${rkCls(ranks[k][r.t.id])}">${ranks[k][r.t.id] ?? ""}º</span></td>`).join("")}</tr>`).join("")}
+      ${shown.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${teamLink(lg, r.t)}</td>${cols.map(([k]) => `<td class="${k === sortK ? "sorted" : ""}">${teamFmt(k, r.x[k])} <span class="rk ${rkCls(ranks[k][r.t.id])}">${ranks[k][r.t.id] ?? ""}º</span></td>`).join("")}</tr>`).join("")}
     </tbody></table></div>
     ${!all ? `<button class="btn small" id="tr-all">Mostrar os ${rows.length} times</button>` : ""}${lg === "cfb" ? '<p class="legend">Turnovers e takeaways: só interceptions.</p>' : ""}`
     : '<p class="muted">As estatísticas dos times ainda não foram baixadas. Elas chegam na próxima atualização da rotina.</p>'}`;

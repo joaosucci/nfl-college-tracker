@@ -8,23 +8,27 @@ async function fetchRoster(lg, id) {
   if (!cache[key]) {
     const r = await fetch(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/roster`, { cache: "no-cache" });
     if (!r.ok) throw new Error("roster");
-    cache[key] = await r.json();
+    const d = await r.json();
+    // sem os grupos do futebol americano, a ESPN manda uma lista só de jogadores
+    if (d.athletes?.length && !d.athletes[0].items) d.athletes = [{ position: "all", items: d.athletes }];
+    cache[key] = d;
   }
   return cache[key];
 }
 
-const GROUP_NAMES = { offense: "Ataque", defense: "Defesa", specialTeam: "Special teams", injuredReserveOrOut: "Lesionados / fora", suspended: "Suspensos", practiceSquad: "Practice squad", extra: "Outros jogadores com estatística na temporada" };
+const GROUP_NAMES = { all: "Elenco", offense: "Ataque", defense: "Defesa", specialTeam: "Special teams", injuredReserveOrOut: "Lesionados / fora", suspended: "Suspensos", practiceSquad: "Practice squad", extra: "Outros jogadores com estatística na temporada" };
 
 function rosterHTML(lg, roster, statsById, highlightIds) {
   const listed = new Set((roster.athletes || []).flatMap((g) => g.items.map((a) => String(a.id))));
   const extra = Object.values(statsById).filter((p) => !listed.has(String(p.id))).map((p) => ({ id: p.id, displayName: p.n, jersey: p.j, position: { abbreviation: p.p } }));
   const groups = [...(roster.athletes || [])];
+  const weight = (a) => (statsById[a.id] ? kit(lg).score(statsById[a.id]) : 0);
   if (extra.length) groups.push({ position: "extra", items: extra });
   return groups
     .filter((g) => g.items && g.items.length)
     .map((g) => {
       const rows = [...g.items]
-        .sort((a, b) => (a.position?.abbreviation || "").localeCompare(b.position?.abbreviation || "") || (+a.jersey || 0) - (+b.jersey || 0))
+        .sort((a, b) => (g.position === "all" ? weight(b) - weight(a) : 0) || (a.position?.abbreviation || "").localeCompare(b.position?.abbreviation || "") || (+a.jersey || 0) - (+b.jersey || 0))
         .map((a) => {
           const st = statsById[a.id];
           const exp = LEAGUES[lg].pro ? (a.experience?.years != null ? (a.experience.years === 0 ? "Novato" : `${a.experience.years} anos`) : "") : a.experience?.displayValue || "";
@@ -39,7 +43,7 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
             <td class="hide-sm">${esc(fmtWeight(a.displayWeight).replace(/ (lbs|kg)$/, ""))}</td>
             <td class="l hide-sm">${esc(exp)}</td>
             <td class="l hide-sm">${esc(a.college?.shortName || "")}</td>
-            <td class="stat">${esc(statLine(st))}</td>
+            <td class="stat">${esc(kit(lg).line(st))}</td>
           </tr>`;
         })
         .join("");
@@ -54,12 +58,12 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
 async function loadTeamSchedule(lg, id, here) {
   const season = state[lg].season;
   const base = `${espnSite(lg)}/teams/${encodeURIComponent(id)}/schedule?season=${encodeURIComponent(season)}`;
-  const [reg, post] = await Promise.all([espn(`${base}&seasontype=2`).catch(() => null), espn(`${base}&seasontype=3`).catch(() => null)]);
+  const parts = await Promise.all(kit(lg).schedTypes.map((n) => espn(`${base}&seasontype=${n}`).catch(() => null)));
   if (location.hash !== here) return;
   const el = document.getElementById("schedule");
   if (!el) return;
   const seen = new Set();
-  const events = [...(reg?.events || []), ...(post?.events || [])].filter((e) => !seen.has(e.id) && seen.add(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const events = parts.flatMap((x) => x?.events || []).filter((e) => !seen.has(e.id) && seen.add(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date));
   if (!events.length) { el.innerHTML = '<p class="muted">Não consegui carregar os jogos agora.</p>'; return; }
   state.teamSched = { lg, id, events };
   drawTeamSchedule();
@@ -92,7 +96,7 @@ function drawTeamSchedule() {
     const { e, c, op, st } = r;
     const d = new Date(e.date);
     const when = d.toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
-    const tag = e.seasonType?.type === 3 ? (c.notes?.[0]?.headline || "Pós-temporada").replace(/ Presented by .*/, "") : e.week?.number ? `Semana ${e.week.number}` : "";
+    const tag = e.seasonType?.type === 3 || e.seasonType?.type === 5 ? (c.notes?.[0]?.headline || "Pós-temporada").replace(/ Presented by .*/, "") : e.week?.number ? `Semana ${e.week.number}` : "";
     const where = op.homeAway === "home" ? "@" : c.neutralSite ? "x" : "vs";
     const opT = op.team || {};
     const logo = opT.logos?.[0]?.href || opT.logo || "";
@@ -113,9 +117,13 @@ function drawTeamSchedule() {
       <span class="sr">${res}</span></a>`;
   };
   rows.forEach((r) => { if (r.st === "post") { if (r.win) rec.w++; else if (r.myScore === r.opScore) rec.t++; else rec.l++; } });
+  // 82 jogos: os antigos ficam recolhidos, e a lista já abre nos últimos 5
+  const past = rows.filter((r) => r.st === "post").length, old = rows.length > 40 ? Math.max(0, past - 5) : 0;
+  const open = el.querySelector(".sched-old")?.open;
   el.innerHTML = `<div class="card sched">
-    <p class="muted small sched-sum">${rows.length} jogos · campanha nestes jogos ${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""}</p>
-    ${rows.map(line).join("")}
+    ${old ? `<details class="sched-old" ${open ? "open" : ""}><summary>Jogos anteriores (${old})</summary>${rows.slice(0, old).map(line).join("")}</details>`
+    : `<p class="muted small sched-sum">${rows.length} jogos · campanha nestes jogos ${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""}</p>`}
+    ${rows.map((r, i) => (i < old ? "" : line(r, i))).join("")}
   </div>`;
 }
 // aba Resumo: último jogo, jogo ao vivo e próximo
@@ -132,6 +140,7 @@ async function renderTeam(lg, id) {
   if (state.teamSched?.id !== id) state.teamSched = null;
   const d = state[lg];
   const t = allTeams(lg).find((x) => x.id === id);
+  const K = kit(lg), fa = LEAGUES[lg].sport === "fa";
   if (!t) {
     app.innerHTML = `<p class="muted">Time não encontrado.</p>`;
     return;
@@ -140,21 +149,21 @@ async function renderTeam(lg, id) {
   if (lg === "cfb") {
     const r = (d.rankings.cfp?.teams || []).find((x) => x.id === id) || (d.rankings.ap?.teams || []).find((x) => x.id === id);
     if (r) rank = `#${r.rank}`;
-  } else if (t.seed && +t.seed <= 7) rank = `Seed ${t.seed}`;
+  } else if (t.seed && +t.seed <= 7 && fa) rank = `Seed ${t.seed}`;
   const group = t.division ? t.division : t.conference.replace(/^.*\((.+)\)$/, "$1"); // "Southeastern Conference (SEC)" vira "SEC"
-  const facts = [["Pontos feitos", t.pf], ["Pontos sofridos", t.pa], ["Saldo", t.diff], [t.division ? "Na divisão" : "Na conferência", t.division ? t.div : t.conf], ["Sequência", t.streak]];
+  const facts = K.facts ? K.facts(t).map(([k, v]) => [k, brNum(v)]) : [["Pontos feitos", t.pf], ["Pontos sofridos", t.pa], ["Saldo", t.diff], [t.division ? "Na divisão" : "Na conferência", t.division ? t.div : t.conf], ["Sequência", t.streak]];
   const tabs = [
     ["resumo", "Resumo", `<div class="card team-facts"><div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}
-        <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop modal" id="ir-pop" hidden><div class="modal-head"><h3>Injury report</h3><button class="x" aria-label="Fechar">×</button></div><div class="modal-body" id="injuries"><p class="muted">Carregando lesões…</p></div></div></div></div>
+        <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">${fa ? "IR" : "Lesões"} <span id="ir-count"></span></button><div class="ir-pop modal" id="ir-pop" hidden><div class="modal-head"><h3>${fa ? "Injury report" : "Lesões"}</h3><button class="x" aria-label="Fechar">×</button></div><div class="modal-body" id="injuries"><p class="muted">Carregando lesões…</p></div></div></div></div>
         ${teamOddsLine(lg, id)}
-        <div class="stadium" id="stadium"></div></div>
+        ${fa ? "" : '<div class="stadium" id="coach"></div>'}<div class="stadium" id="stadium"></div></div>
       <div id="team-next"></div>
       <h2>Destaques do elenco</h2><div id="highlights"><p class="muted">Carregando jogadores…</p></div>`],
     ["jogos", "Jogos", '<div id="schedule"><p class="muted">Carregando jogos…</p></div>'],
-    ["elenco", "Elenco", `<div class="team-bar"><div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
+    ["elenco", "Elenco", fa ? `<div class="team-bar"><div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
         <a class="btn" href="${LEAGUES[lg].transfers[1]}${esc(id)}">${LEAGUES[lg].transfers[0]}</a>${LEAGUES[lg].has.draft ? `<a class="btn" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}</div>
-      <div id="roster"><p class="muted">Carregando elenco…</p></div>`],
-    ["comissao", "Comissão", '<div id="coaches"><p class="muted">Carregando…</p></div>'],
+      <div id="roster"><p class="muted">Carregando elenco…</p></div>` : '<div id="roster"><p class="muted">Carregando elenco…</p></div>'],
+    ["comissao", fa ? "Comissão" : "", '<div id="coaches"><p class="muted">Carregando…</p></div>'],
     ...(LEAGUES[lg].has.salary ? [["cap", "Salary cap", '<div id="cap"><p class="muted">Carregando…</p></div>']] : []),
     ["retro", "", ""], // o nome e o conteúdo entram em addRetroTab(), se a temporada do time acabou
   ];
@@ -162,7 +171,7 @@ async function renderTeam(lg, id) {
   app.innerHTML = `<div class="team-page">
     <div class="team-top" style="--team:${teamColor(lg, t)}">
       ${img(t.logo)}
-      <div><h1>${esc(t.name)}</h1><a class="muted" href="#/${lg}">${[rank, esc(t.record), `${t.divRank}º na ${esc(group)}`].filter(Boolean).join(" · ")} ›</a></div>
+      <div><h1>${esc(t.name)}</h1><a class="muted" href="#/${lg}">${[rank, esc(t.record), K.place ? esc(K.place(t)) : `${t.divRank}º na ${esc(group)}`].filter(Boolean).join(" · ")} ›</a></div>
       ${followHTML(`${lg}:${id}`)}
     </div>
     ${panelHTML(`${lg}:${id}`)}
@@ -184,7 +193,7 @@ async function renderTeam(lg, id) {
     const el = document.getElementById("stadium");
     if (!v || !el || !v.name) return;
     const bits = [v.city, v.capacity ? `${num(v.capacity)} lugares` : "", v.grass === true ? "grama natural" : v.grass === false ? "grama sintética" : "", v.indoor === true ? "coberto" : v.indoor === false ? "a céu aberto" : ""].filter(Boolean);
-    el.innerHTML = `<span class="muted">Estádio:</span> <b>${esc(v.name)}</b> <span class="muted">· ${esc(bits.join(" · "))}</span>`;
+    el.innerHTML = `<span class="muted">${K.arena}:</span> <b>${esc(v.name)}</b> <span class="muted">· ${esc(bits.join(" · "))}</span>`;
   });
   app.querySelectorAll("#roster-view button").forEach((b) => b.addEventListener("click", () => {
     state.rosterView = b.dataset.v;
@@ -196,16 +205,16 @@ async function renderTeam(lg, id) {
   loadCoaches().then((co) => {
     const el = document.getElementById("coaches");
     if (el && location.hash === `#/time/${lg}/${id}`) el.innerHTML = coachesHTML(lg, id, co);
+    const head = co[lg]?.[id]?.head, line = document.getElementById("coach");
+    if (line && head) line.innerHTML = `<span class="muted">Técnico:</span> <b>${esc(head.name)}</b>${head.exp ? ` <span class="muted">· ${esc(head.exp)}º ano no time</span>` : ""}`;
   });
   let players = [];
   try { players = await loadPlayers(lg); } catch (e) { /* sem estatísticas */ }
   if (location.hash !== `#/time/${lg}/${id}`) return;
-  const h = teamHighlights(players, id);
-  const hlIds = new Set([...h.offense, ...h.defense, ...(h.special ? [h.special] : [])].map((p) => String(p.id)));
+  const parts = K.highlights(players, id);
+  const hlIds = new Set(parts.flatMap(([, xs]) => xs.map(([p]) => String(p.id))));
   document.getElementById("highlights").innerHTML = players.length
-    ? `<div class="side-label">Ataque</div><div class="grid three">${h.offense.map((p) => playerCard(lg, p, p.p || "Ataque")).join("") || '<p class="muted">Sem dados.</p>'}</div>
-       <div class="side-label">Defesa</div><div class="grid three">${h.defense.map((p) => playerCard(lg, p, p.p || "Defesa")).join("") || '<p class="muted">Sem dados.</p>'}</div>
-       ${h.special ? `<div class="side-label">Special teams</div><div class="grid three">${playerCard(lg, h.special, h.special.why)}</div>` : ""}`
+    ? parts.map(([name, xs]) => `${parts.length > 1 ? `<div class="side-label">${name}</div>` : ""}<div class="grid three">${xs.map(([p, label]) => playerCard(lg, p, label)).join("") || '<p class="muted">Sem dados.</p>'}</div>`).join("\n       ")
     : '<p class="muted">Estatísticas indisponíveis.</p>';
 
   const statsById = Object.fromEntries(players.filter((p) => p.t === id).map((p) => [String(p.id), p]));
@@ -242,7 +251,7 @@ async function renderTeam(lg, id) {
   function drawRoster() {
     const box = document.getElementById("roster");
     if (!box || !roster) return;
-    if (state.rosterView === "lista") {
+    if (!fa || state.rosterView === "lista") {
       box.innerHTML = rosterHTML(lg, roster, statsById, hlIds);
       return;
     }
@@ -313,13 +322,14 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
   // titulares: os do depth chart (NFL) ou os mais produtivos de cada posição na temporada
   const starters = new Set();
   (depth?.depthchart || []).forEach((c) => Object.values(c.positions || {}).forEach((p) => p.athletes?.[0] && starters.add(String(p.athletes[0].id))));
-  const prod = (p) => (p ? offScore(p) + defScore(p) + (p.fgm || 0) * 3 + (p.punts || 0) * 0.5 : 0);
+  const fa = LEAGUES[lg].sport === "fa";
+  const prod = (p) => (p ? kit(lg).score(p) + (p.fgm || 0) * 3 + (p.punts || 0) * 0.5 : 0);
   const byGroup = {};
-  Object.values(statsById).forEach((p) => (byGroup[posGroup(p.p)] = byGroup[posGroup(p.p)] || []).push(p));
+  if (fa) Object.values(statsById).forEach((p) => (byGroup[posGroup(p.p)] = byGroup[posGroup(p.p)] || []).push(p));
   Object.entries(byGroup).forEach(([g, ps]) => ps.sort((a, b) => prod(b) - prod(a)).slice(0, STARTER_SLOTS[g] || 0).forEach((p) => prod(p) > 0 && starters.add(String(p.id))));
   list.forEach((r) => {
     r.starter = starters.has(r.id);
-    r.w = POS_W[r.pos] ?? POS_W[posGroup(r.pos)] ?? 30;
+    r.w = !fa ? 0 : POS_W[r.pos] ?? POS_W[posGroup(r.pos)] ?? 30;
     r.prod = prod(statsById[r.id]);
   });
   list.sort((a, b) => b.starter - a.starter || (a.starter ? b.w - a.w : 0) || b.prod - a.prod || b.w - a.w);
@@ -396,7 +406,7 @@ async function renderCoaches(only) {
     const nm = (x) => (x ? esc(x.name) : '<span class="muted">—</span>');
     return `<tr><td>${teamLink(lg, t)}</td><td class="l">${c.head ? esc(c.head.name) : '<span class="muted">—</span>'}</td>${LEAGUES[lg].has.coordinators
       ? `<td class="l">${nm(findRole(s, /^offensive coordinator/i))}</td><td class="l">${nm(findRole(s, /^defensive coordinator/i))}</td><td class="l hide-sm">${nm(findRole(s, /special teams coordinator/i))}</td>`
-      : `<td class="l">${esc(t.conference)}</td>`}</tr>`;
+      : `<td class="l">${esc(CONF_PT[t.conference] || t.conference)}</td>`}</tr>`;
   }).join("");
   document.getElementById("coach-table").innerHTML = `<div class="card scroll"><table><thead><tr><th>Time</th><th class="l">Técnico principal</th>${LEAGUES[lg].has.coordinators ? '<th class="l">Coord. ofensivo</th><th class="l">Coord. defensivo</th><th class="l hide-sm">Special teams</th>' : '<th class="l">Conferência</th>'}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }

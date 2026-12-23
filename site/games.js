@@ -6,6 +6,7 @@ const ICON = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5V7M16 2.5V7"/>',
   star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.300L12 17.100l-5.6 3.1 1.2-6.300L3 9.600l6.3-.8z"/>',
   football: '<path d="M4 20C2 10 10 2 20 4c2 10-6 18-16 16zM9 15l6-6M10.5 11l2.5 2.5M12.5 9l2.5 2.5"/>',
+  basketball: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c3.7 3.7 3.7 9.1 0 12.8M18.4 5.6c-3.7 3.7-3.7 9.1 0 12.8"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -64,7 +65,7 @@ function gameRow(lg, g, withDay = false) {
     return isKnown(t) ? `<a class="gr-team ${cls(t)}" href="#/time/${lg}/${esc(t.id)}">${name}</a>` : `<span class="gr-team lose">${name}</span>`;
   };
   const time = g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-  const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g);
+  const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
   const extra = [gameNote(g) ? `<span class="gr-note">${esc(gameNote(g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
   const day = withDay ? `<span>${shortDay(dayOf(g.date))}</span>` : "";
   return `<div class="gr${isXmas(g) ? " xmas" : ""}${isLiveNow(g) ? " is-live" : ""}${open ? " clickable" : ""}" ${open ? `data-href="${gameHref(lg, g.id)}"` : ""}>${xmasDeco(g)}${extra ? `<div class="gr-top">${extra}</div>` : ""}

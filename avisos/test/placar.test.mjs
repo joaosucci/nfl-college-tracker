@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diff, isBackwards } from "../src/games.js";
+import { diff, isBackwards, readGame } from "../src/games.js";
 import { detail } from "../src/football.js";
 import { pushHost } from "../src/push.js";
-import { game } from "./fake.mjs";
+import { game, event } from "./fake.mjs";
 
 const titles = (a, b) => diff(a, b).map((n) => n.title);
 
@@ -75,4 +75,14 @@ test("quem pontuou, em frases reais da ESPN", () => {
 test("só fala com os serviços de aviso dos navegadores", () => {
   assert.equal(pushHost("https://web.push.apple.com/abc"), "https://web.push.apple.com");
   for (const bad of ["http://web.push.apple.com/a", "https://push.apple.com.evil.com/a", "https://evilpush.apple.com.br/", "https://localhost/", "x"]) assert.equal(pushHost(bad), null);
+});
+
+test("NBA: cesta não avisa; final apertado avisa uma vez", () => {
+  const nba = (state, a, b, period, clock, name) => { const e = event(state, a, b, { period, name }); e.status.displayClock = clock; return readGame("nba", e); };
+  const run = (...gs) => gs.slice(1).flatMap((g, i) => titles(gs[i], g));
+  assert.deepEqual(run(nba("in", 50, 50, 3, "2:00"), nba("in", 52, 50, 3, "1:40"), nba("in", 50, 50, 3, "1:30")), []);
+  assert.deepEqual(run(nba("in", 90, 88, 4, "5:20"), nba("in", 90, 88, 4, "4:58"), nba("in", 99, 88, 4, "3:00"), nba("in", 99, 97, 4, "45.2"), nba("post", 99, 97, 4, "0.0")),
+    ["Final apertado", "Final: vitória de Seahawks"]);
+  assert.deepEqual(run(nba("in", 99, 88, 4, "4:00"), nba("in", 99, 88, 4, "30.1"), nba("post", 99, 88, 4, "0.0")), ["Final: vitória de Seahawks"]);
+  assert.deepEqual(run(nba("in", 90, 80, 4, "6:00"), nba("in", 99, 99, 4, "0.0", "STATUS_END_PERIOD"), nba("in", 99, 99, 5, "5:00")), ["Prorrogação", "Final apertado"]);
 });

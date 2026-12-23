@@ -19,7 +19,7 @@ function worthWatching(g) {
   w.ls.slice(0, 4).forEach((v, i) => { if (i === 3) before4 = diff; diff += v - (l.ls[i] || 0); worst = Math.min(worst, diff); });
   return worst <= -10 || (before4 < 0 && margin <= 8);
 }
-const worthTag = (g) => (worthWatching(g) ? '<span class="worth">Vale ver</span>' : "");
+const worthTag = (g, lg) => (kit(lg).worth(g) ? '<span class="worth">Vale ver</span>' : "");
 const shortName = (lg, t) => teamMap(lg)[t.id]?.short || t.name || t.abbr || "A definir";
 // os dados salvos podem ter parado no meio de um jogo que já acabou; vale até a ESPN responder
 const isStaleLive = (g) => g.state === "in" && !state.liveAt && Date.now() - new Date(g.date) > 6 * 36e5;
@@ -156,7 +156,7 @@ async function renderGame(lg, id, sim = null) {
   const live = status.state === "in";
   const teamBlock = (c) => {
     const t = c.team || {};
-    const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean);
+    const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean).slice(0, fa ? 9 : 2);
     const rank = c.rank && c.rank < 99 ? `<span class="muted">#${esc(c.rank)}</span> ` : "";
     const poss = d.situation?.possession === t.id || comp.situation?.possession === t.id;
     return `<a style="--tc:${teamColor(lg, t)}" class="bowl-team ${status.completed ? (c.winner ? "win" : "lose") : ""}" href="#/time/${lg}/${esc(t.id)}">
@@ -168,23 +168,24 @@ async function renderGame(lg, id, sim = null) {
   const lineScore = showScore ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
     ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
   const sit = d.situation || comp.situation;
-  const ctx = pfContext(d, lg);
+  const K = kit(lg), fa = !K.flow; // campo, drives e formações só existem no futebol americano
+  const ctx = fa && pfContext(d, lg);
   const lastPlay = sit?.lastPlay && (pfPlays(d).find((p) => p.id === sit.lastPlay.id || p.text === sit.lastPlay.text) || sit.lastPlay);
-  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
-  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
+  const sitHTML = live && sit && fa ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
+  const scoring = (fa && d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
   const pv = pre ? previewHTML(d, lg, home, away) : null;
-  const box = pre || sim ? "" : boxScoreHTML(d, lg);
-  const drives = drivesHTML(d, lg, home, away);
-  const teams = sim ? "" : lineupsHTML(lg, away, home);
+  const box = pre || sim ? "" : (K.box || boxScoreHTML)(d, lg);
+  const drives = fa ? drivesHTML(d, lg, home, away) : "";
+  const teams = sim || !fa ? "" : lineupsHTML(lg, away, home);
   const replay = status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : "";
-  const reel = status.state === "post" && pickHighlights(d, pfPlays(d).filter(pfAnimatable), lg).length > 0;
+  const reel = fa && status.state === "post" && pickHighlights(d, pfPlays(d).filter(pfAnimatable), lg).length > 0;
   // só entram as abas que têm conteúdo
   const tabs = [
-    ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}${reel ? '<details class="sec" open><summary><h2>Melhores momentos</h2></summary><div id="hl-host"></div></details>' : '<div id="pf-host"></div>'}
+    ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}${reel ? '<details class="sec" open><summary><h2>Melhores momentos</h2></summary><div id="hl-host"></div></details>' : fa ? '<div id="pf-host"></div>' : ""}
       ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
-      ${pv ? pv.main : ""}${winProbSVG(d, home, away, lg)}
+      ${pv ? pv.main : ""}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
     ["confrontos", "Confrontos", pv ? pv.h2h : ""],
     ["jogadas", "Jogadas", drives ? replay + drives : ""],
@@ -205,7 +206,7 @@ async function renderGame(lg, id, sim = null) {
       <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${pre && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}</div>
     ${tabsHTML(["resumo", "confrontos", "jogadas", "estatisticas", "times"].map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
   bindTabs(state.gameTab);
-  if (live) mountPlayField(d, lg, sim?.jump);
+  if (live && fa) mountPlayField(d, lg, sim?.jump);
   else if (reel) mountHighlights(d, lg);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
@@ -259,16 +260,14 @@ function previewHTML(d, lg, home, away) {
   const duel = (off, def) => {
     const o = ts[off.id]?.off, df = ts[def.id]?.def;
     if (!o || !df) return "";
-    const items = [["Pontos/jogo", "ppg", 1, -1], ["Passing yds/jogo", "pypg", 1, -1], ["Rushing yds/jogo", "rypg", 1, -1], ["Yards/play", "ypp", 1, -1], ["3rd down %", "third", 1, -1]];
-    return `<div class="card"><h3>Ataque do ${esc(off.shortDisplayName || off.abbreviation)} x defesa do ${esc(def.shortDisplayName || def.abbreviation)}</h3><table class="cmp duel"><thead><tr><th>${esc(off.abbreviation)} ataque</th><th></th><th>${esc(def.abbreviation)} defesa</th></tr></thead><tbody>${items.map(([label, k, d1, d2]) => {
+    return `<div class="card"><h3>Ataque do ${esc(off.shortDisplayName || off.abbreviation)} x defesa do ${esc(def.shortDisplayName || def.abbreviation)}</h3><table class="cmp duel"><thead><tr><th>${esc(off.abbreviation)} ataque</th><th></th><th>${esc(def.abbreviation)} defesa</th></tr></thead><tbody>${kit(lg).duel.map(([label, k, d1, d2]) => {
       const ro = rank("off", k, d1)[off.id], rd = rank("def", k, d2)[def.id];
-      const fmt = (v) => (k === "third" ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : v.toFixed(1).replace(".", ","));
-      return `<tr><td>${fmt(o[k])} <span class="rk">${ro}º</span></td><td class="l muted small">${label}</td><td>${fmt(df[k])} <span class="rk">${rd}º</span></td></tr>`;
+      return `<tr><td>${teamFmt(k, o[k])} <span class="rk">${ro}º</span></td><td class="l muted small">${label}</td><td>${teamFmt(k, df[k])} <span class="rk">${rd}º</span></td></tr>`;
     }).join("")}</tbody></table></div>`;
   };
   // líderes de cada lado
   const L = Object.fromEntries((d.leaders || []).map((l) => [l.team?.id, l.leaders || []]));
-  const cats = [["passingYards", "Passe"], ["rushingYards", "Corrida"], ["receivingYards", "Recepção"], ["sacks", "Sacks"], ["totalTackles", "Tackles"]];
+  const cats = kit(lg).gameLeaders;
   const leaderCell = (tid, cat) => {
     const x = (L[tid] || []).find((y) => y.name === cat)?.leaders?.[0];
     if (!x) return "<td>—</td>";
@@ -282,7 +281,7 @@ function previewHTML(d, lg, home, away) {
   // lesões
   const inj = Object.fromEntries((d.injuries || []).map((x) => [x.team?.id, x.injuries || []]));
   const injList = (t) => {
-    const xs = (inj[t.id] || []).filter((i) => /Out|Doubtful|Questionable|Injured Reserve/i.test(i.status || "")).slice(0, 8);
+    const xs = (inj[t.id] || []).filter((i) => /Out|Doubtful|Questionable|Injured Reserve|Day-To-Day/i.test(i.status || "")).slice(0, 8);
     return `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4>${xs.length ? `<ul class="inj-mini">${xs.map((i) => `<li><a href="${playerHref(lg, i.athlete?.id)}">${esc(i.athlete?.displayName || "")}</a> <span class="muted small">${esc(i.athlete?.position?.abbreviation || "")}</span> <span class="inj-st">${esc(INJ_STATUS[i.status]?.[0] || i.status)}</span></li>`).join("")}</ul>` : '<p class="muted small">Ninguém de fora.</p>'}</div>`;
   };
   return {
@@ -293,7 +292,7 @@ function previewHTML(d, lg, home, away) {
   };
 }
 async function loadH2H(lg, home, away, season, here) {
-  const years = Array.from({ length: 6 }, (_, i) => season - i);
+  const years = Array.from({ length: LEAGUES[lg].split ? 3 : 6 }, (_, i) => season - i);
   const all = await Promise.all(years.map((y) => espn(`${espnSite(lg)}/teams/${encodeURIComponent(home.team.id)}/schedule?season=${y}`).catch(() => null)));
   if (location.hash !== here) return;
   const games = all.flatMap((d) => d?.events || []).filter((e) => {
@@ -313,7 +312,7 @@ async function loadH2H(lg, home, away, season, here) {
     const w = h.winner ? home.team.abbreviation : a.winner ? away.team.abbreviation : "Empate";
     return `<li><span class="muted small">${new Date(e.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })}</span> <b>${esc(w)}</b> venceu · ${esc(away.team.abbreviation)} ${esc(sc(a))} x ${esc(sc(h))} ${esc(home.team.abbreviation)}</li>`;
   });
-  el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b> <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${years[years.length - 1]})</span></p><ul class="news">${rows.join("")}</ul>`;
+  el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b> <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${seasonName(lg, years[years.length - 1])})</span></p><ul class="news">${rows.join("")}</ul>`;
 }
 
 // ------------------------------------------------------------------ Onde assistir no Brasil

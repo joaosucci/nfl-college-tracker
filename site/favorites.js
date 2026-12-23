@@ -6,6 +6,7 @@ const pickTile = (lg, t) => `<button type="button" class="fav-pick" data-lg="${l
 // escolha dos times: uma liga por vez; por divisão ou, onde não há, por conferência (fechadas, porque no college são muitas)
 function pickerHTML() {
   const lg = (state.pickLg ||= "nfl");
+  if (!state[lg]) loadLeague(lg).then(() => { const box = app.querySelector(".picker"); if (box && state.pickLg === lg) box.querySelector("#pick-lg .on").click(); }, () => {});
   const grid = (teams) => `<div class="fav-grid">${teams.map((t) => pickTile(lg, t)).join("")}</div>`;
   const conf = (c) => ({ name: confLabel(c), teams: [...c.teams].sort((a, b) => (a.short || a.name).localeCompare(b.short || b.name)) });
   const confs = state[lg]?.conferences || [];
@@ -86,9 +87,9 @@ async function renderFavorites() {
     const g = nextAndLast(lg, id);
     let players = [];
     try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
-    const h = teamHighlights(players, id);
+    const best = kit(lg).highlights(players, id).filter(([name]) => name !== "Special teams");
     const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
-    const pos = t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
+    const pos = kit(lg).place ? kit(lg).place(t) : t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
       <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record)}</span></span></a>
       <div class="fav-alerts">${followHTML(`${lg}:${id}`)}</div>${panelHTML(`${lg}:${id}`)}
@@ -98,8 +99,7 @@ async function renderFavorites() {
         <dt>Último jogo</dt><dd>${gameText(g.last, id)}</dd>
         <dt>Próximo</dt><dd>${gameText(g.next, id)}</dd>
         ${lg === "nfl" && !nflPlayoffsStarted() ? `<dt>Torcer para</dt><dd data-root="${esc(id)}">…</dd>` : ""}
-        <dt>Ataque</dt><dd>${star(h.offense[0])}</dd>
-        <dt>Defesa</dt><dd>${star(h.defense[0])}</dd>
+        ${best.map(([name, ps]) => `<dt>${name}</dt><dd>${star(ps[0]?.[0])}</dd>`).join("\n        ")}
       </dl></div>`);
   }
   if (location.hash !== "#/favoritos") return;

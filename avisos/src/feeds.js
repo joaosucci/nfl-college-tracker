@@ -8,6 +8,7 @@ const MIN = 60e3;
 export const FEEDS = [
   { name: "news:nfl", lg: "nfl", type: "news", label: "Notícias da NFL", every: 5 * MIN, url: () => `${ESPN}/football/nfl/news?limit=50`, read: (d) => news(d, "nfl", "NFL"), all: "#/report/nfl" },
   { name: "news:cfb", lg: "cfb", type: "news", label: "Notícias do College", every: 5 * MIN, url: () => `${ESPN}/football/college-football/news?limit=50`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(news(d, "cfb", "College"), cfb), all: "#/report/cfb" },
+  { name: "news:nba", lg: "nba", type: "news", label: "Notícias da NBA", every: 5 * MIN, url: () => `${ESPN}/basketball/nba/news?limit=50`, read: (d) => news(d, "nba", "NBA"), all: "#/report/nba" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: transactions, all: "#/transferencias" },
   // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
   { name: "moves:cfb", lg: "cfb", type: "moves", label: "Transfer portal", every: 60 * MIN, url: (site) => `${site}data/portal-cfb.json`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(portal(d, cfb), cfb), all: "#/transferencias/cfb" },

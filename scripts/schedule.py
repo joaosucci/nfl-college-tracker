@@ -9,7 +9,8 @@ from __future__ import annotations
 import datetime as dt
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
-LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400")}
+LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400"), "nba": ("basketball/nba", "")}
+BY_MONTH = {"nba"}  # ligas sem semanas no calendário da ESPN: baixadas mês a mês e separadas aqui por semana, de segunda a domingo
 SETTLED = dt.timedelta(hours=24)  # a ESPN ainda corrige placares depois do jogo
 NFL_POST = {"Wild Card": "Wild Card", "Divisional Round": "Divisional", "Conference Championships": "Finais de conferência"}
 
@@ -97,9 +98,66 @@ def build(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     return {"season": season, "teams": teams, "weeks": weeks}
 
 
+MONTHS = "jan fev mar abr mai jun jul ago set out nov dez".split()
+NBA_ROUNDS = (("1st Round", "1ª rodada"), ("Semifinals", "Semifinais de conferência"), ("NBA Finals", "Finais da NBA"), ("Finals", "Finais de conferência"))
+ROUND_ORDER = ["Playoffs", "1ª rodada", "Semifinais de conferência", "Finais de conferência", "Finais da NBA"]
+
+
+def when(g: dict) -> dt.datetime:
+    return dt.datetime.fromisoformat(g["d"].replace("Z", "+00:00"))
+
+
+def week_by_date(stype: int, g: dict) -> tuple:
+    """(chave, nome) da semana do jogo, pelo dia em Brasília; pré-temporada, play-in e cada rodada dos playoffs ficam juntos."""
+    if stype == 1:
+        return "1-1", "Pré-temporada"
+    if stype == 5:
+        return "5-1", "Play-in"
+    if stype == 3:
+        name = next((pt for en, pt in NBA_ROUNDS if en in g.get("n", "")), "Playoffs")
+        return f"3-{ROUND_ORDER.index(name)}", name
+    day = (when(g) - dt.timedelta(hours=3)).date()
+    a = day - dt.timedelta(days=day.weekday())
+    b = a + dt.timedelta(days=6)
+    start = f"{a.day}" if a.month == b.month else f"{a.day} {MONTHS[a.month - 1]}"
+    return f"2-{a}", f"{start} a {b.day} {MONTHS[b.month - 1]}"
+
+
+def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
+    """Um pedido por mês: o ano inteiro passa do limite de 1000 jogos da ESPN e vem cortado sem avisar."""
+    slug = LEAGUES[lg][0]
+    s = get_json(f"{SITE}/{slug}/scoreboard")["leagues"][0]["season"]
+    if saved.get("season") != s["year"]:
+        saved = {}
+    old: dict = {}
+    for w in saved.get("weeks", []):
+        for g in w["games"]:
+            old.setdefault(g["m"], []).append((w["k"], w["n"], g))
+    first, last = (dt.date.fromisoformat(s[k][:10]) for k in ("startDate", "endDate"))
+    teams, weeks = dict(saved.get("teams", {})), {}
+    y, m = first.year, first.month
+    while (y, m) <= (last.year, last.month):
+        month = f"{y}{m:02}"
+        rows = old.get(month, [])
+        if not (month < now.strftime("%Y%m") and is_settled({"games": [g for *_, g in rows]}, now)):
+            try:
+                events = get_json(f"{SITE}/{slug}/scoreboard?dates={month}&limit=1000").get("events", [])
+                pairs = [(e["season"]["type"], brief(e, teams)) for e in events if e["season"]["year"] == s["year"]]
+                rows = [(*week_by_date(stype, g), {**g, "m": month}) for stype, g in pairs if g]
+            except RuntimeError as e:
+                print(f"Calendário {lg} {month}: {e}")
+        for k, n, g in rows:
+            weeks.setdefault(k, {"k": k, "n": n, "games": []})["games"].append(g)
+        y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    out = sorted(weeks.values(), key=lambda w: min(g["d"] for g in w["games"]))
+    for w in out:
+        w["games"].sort(key=lambda g: g["d"])
+    return {"season": s["year"], "teams": teams, "weeks": out}
+
+
 def run(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     try:
-        out = build(lg, get_json, saved, now)
+        out = (build_months if lg in BY_MONTH else build)(lg, get_json, saved, now)
     except (RuntimeError, KeyError, IndexError) as e:
         print(f"Calendário {lg}: {e}")
         out = saved or {"season": None, "teams": {}, "weeks": []}
