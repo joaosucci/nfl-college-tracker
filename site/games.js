@@ -1,5 +1,5 @@
 /* Jogos: calendário da temporada, aba Jogos (dia a dia, por liga) e a aba Jogos de cada liga (semana a semana).
-   data/schedule.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o app.js mantém em state, entra por cima. */
+   data/schedule.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o live.js mantém em state, entra por cima. */
 "use strict";
 
 const ICON = {
@@ -36,7 +36,7 @@ const loadSchedule = () => (schedule.loading = schedule.loading || load("schedul
     schedule.base[lg] = s.weeks.flatMap((w) => w.games.map((g) => {
       const [as, hs] = (g.s || ["0", "0"]).map(Number);
       return {
-        id: g.i, date: g.d, week: w.n, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
+        id: g.i, date: g.d, week: w.n, k: w.k, note: g.n || null, status: g.x || "", state: g.st, broadcast: g.b || null, completed: !!g.c, tbd: !!g.u,
         teams: g.t.map((id, i) => {
           const [abbr, name, logo] = s.teams[id] || [];
           return { id, abbr, name, logo, score: g.s?.[i] ?? "0", ls: g.l?.[i] || [], winner: !!g.c && (i ? hs > as : as > hs), homeAway: i ? "home" : "away" };

@@ -21,7 +21,7 @@ let lastLeague = "nfl"; // as pÃ¡ginas que servem para todas (regras) abrem na Ã
 function leagueAt() {
   const [a, b, c] = location.hash.replace(/^#\/?/, "").split("/");
   const of = (x) => (LEAGUES[x] ? x : null);
-  if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || "tabela" };
+  if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", simulador: "playoffs", torcer: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || "tabela" };
   if (a === "estatisticas") return { lg: of(b) || state.statsLg, tab: c === "power" ? "mais" : "stats" };
   if (a === "transferencias") return { lg: b === "cfb" ? "cfb" : "nfl", tab: "transf" };
   if (a === "draft") return { lg: "nfl", tab: "transf" };

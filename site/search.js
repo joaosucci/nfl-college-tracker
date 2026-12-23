@@ -267,6 +267,8 @@ function searchPages() {
   both("Técnicos", (lg) => `#/tecnicos/${lg}`, "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { tags: "hc oc dc stc" });
   add("NFL · Classificação", "#/nfl", `nfl classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
   add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
+  add("Simulador de playoffs", "#/nfl/simulador", `${PO} simular simulacao simulator simulation machine cenarios scenarios e se what if escolher vencedores pick winners ${LEAGUE_WORDS.nfl}`);
+  add("Para quem torcer", "#/nfl/torcer", `torcida torcendo rooting guide root for secar resultados que ajudam vaga ${PO} ${LEAGUE_WORDS.nfl}`);
   add("College · Rankings", "#/cfb/rankings", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp ${now("cfb")}`, { tags: "ap" });
   add("College · Classificação", "#/cfb", `${LEAGUE_WORDS.cfb} football classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`);
   add("Playoffs College", "#/cfb/playoffs", `${PO} ${LEAGUE_WORDS.cfb} cfp cfbp ncg cfpnc qf sf national championship campeonato nacional ${now("cfb")}`, { tags: "cfp ncg" });
@@ -367,7 +369,7 @@ const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Pro
 const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
-  teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster".split(" ")),
+  teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),
   players: new Set("jogador jogadores player players estatistica estatisticas stats".split(" ")),
   stats: new Set("estatistica estatisticas stats stat lider lideres leader leaders ranking mais most melhores best".split(" ")),
 };
@@ -389,7 +391,7 @@ function runSearch() {
 
   const secs = [
     { title: "Páginas", hits: pick(pages, words, 5), row: (p) => ({ h: p.h, html: `<span>${esc(p.t)}</span>`, r: p.s, go: p.go, find: p.find }) },
-    { title: "Times", hits: pick(inLg(searchTeams()), only("teams"), 6), row: (t) => ({ h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
+    { title: "Times", hits: pick(inLg(searchTeams()), only("teams"), 6), row: (t) => (words.includes("retrospectiva") && retroReady(t.lg, t.id) ? { h: retroHref(t.lg, t.id), html: `${img(t.logo)}<span>Retrospectiva: ${esc(t.name)}</span>`, r: LG_NAME[t.lg] } : { h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
     { title: "Estádios", hits: pick(inLg(searchStadiums()), only("stadiums"), 5), row: ({ id, v, lg, t }) => ({ h: `#/time/${lg}/${esc(id)}`, html: `${t ? img(t.logo) : ""}<span>${esc(v.name)}</span>`, r: t?.short || "" }) },
     { title: "Jogadores", hits: pick(inLg([...searchPlayers("nfl"), ...searchPlayers("cfb")]), only("players"), 8), row: (p) => { const t = allTeams(p.lg).find((x) => x.id === p.t); return { h: playerHref(p.lg, p.id), html: `${t ? img(t.logo) : ""}<span>${esc(p.n)} <span class="muted small">${esc(p.p || "")}</span></span>`, r: `${t?.short || ""} · ${LG_NAME[p.lg]}` }; } },
     { title: "Estatísticas", hits: pick(statEntries(lgw || "nfl"), only("stats"), 5), row: (b) => ({ h: `#/estatisticas/${b.lg}/${b.k}`, html: `<span>${esc(b.label)}</span>`, r: lgw === "cfb" ? `${b.g} · ${LG_NAME.cfb}` : b.g }) },

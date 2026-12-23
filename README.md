@@ -14,6 +14,7 @@ completo e a formação titular desenhada no campo. Tem modo claro e escuro.
   última hora, atualiza os dados, salva no repositório e publica no GitHub Pages. Fora disso
   não faz nada. O GitHub costuma atrasar ou pular execuções: por isso cada uma também confere se
   algum jogo acabou desde a última atualização e, se acabou, atualiza. Uma vez por dia (7h15 de Brasília) também confere as últimas 36 horas.
+- Quando um jogo acaba, o Worker dos avisos pede essa atualização na hora, sem esperar o agendamento (veja "Atualizar quando o jogo acaba").
 - A página aberta no navegador recarrega os dados sozinha a cada 5 minutos.
 
 ## Rodar localmente
@@ -36,7 +37,18 @@ npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
 
+## Atualizar quando o jogo acaba
+
+`avisos/src/rotina.js` vigia os jogos da NFL e do college, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
+fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as estatísticas. Jogos que acabam juntos viram um pedido só.
+
+Precisa do segredo `GITHUB_KEY` no Worker (Cloudflare → `sport-stats-avisos` → Settings → Variables and Secrets): um *fine-grained
+token* do GitHub só deste repositório, com a permissão *Actions: Read and write*. Sem ele, tudo segue pelo agendamento.
+O campo `rotina` do `GET /status` mostra o último pedido e o erro, se houver (`HTTP 401` = chave vencida ou errada).
+
 ## Organização das páginas
+
+Cada página tem o seu arquivo em `site/` (`game.js`, `team.js`, `player.js`, `stats.js`...), com uma linha no alto que diz o que há nele. `base.js` traz o que todas usam, `live.js` busca os dados na ESPN e `app.js` tem as rotas e a abertura do site. Os scripts dividem as mesmas funções, sem módulos: arquivo novo entra na lista do `index.html`, antes do `app.js`.
 
 O menu tem só o que é geral: Jogos, Favoritos, Notícias e Buscar. Todo o resto fica dentro da liga: `site/league.js` desenha a
 faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada endereço pertence. Página nova de uma liga entra em
@@ -44,6 +56,12 @@ faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada ender
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
+
+## Simulador de playoffs
+
+`site/seeding.js` calcula os seeds da NFL com os critérios oficiais de desempate (dá os mesmos 16 lugares por conferência que a ESPN
+nas temporadas de 2021 a 2025). `site/simulator.js` tem as duas telas: o simulador, em que a pessoa escolhe os vencedores que faltam
+(guardados no navegador), e "Para quem torcer", que joga o resto da temporada 20 mil vezes com o ESPN FPI e compara os resultados da rodada.
 
 ## Melhores momentos
 
@@ -82,7 +100,7 @@ com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `C
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
-altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/app.js`).
+altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/prefs.js`).
 
 ## Conta do Google
 
