@@ -42,6 +42,12 @@ de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
 sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, completa com as pontuações.
 
+## Notícias em português
+
+`scripts/translate.py` traduz títulos e resumos com o Workers AI, na cota grátis do Cloudflare, usando o mesmo `CLOUDFLARE_API_TOKEN` dos
+avisos. A tradução fica no campo `pt` de cada notícia em `report.json`, ao lado do original. Se um número mudar na tradução, ela é
+recusada; o que não foi traduzido aparece em inglês e é tentado de novo na rodada seguinte.
+
 ## Transferências
 
 `site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa

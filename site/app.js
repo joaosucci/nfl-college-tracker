@@ -2920,8 +2920,18 @@ function reportItemHTML(lg, it, mark = false) {
   return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}${mark ? lgMark(lg) : ""}</div>
     <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
 }
-const newsLink = (n) => `<li><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a>${n.desc ? `<div class="muted small">${esc(n.desc)}</div>` : ""}</li>`;
-const recapLink = (r) => `<li><span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.headline)}</a>${r.desc ? `<div class="muted small">${esc(r.desc)}</div>` : ""}</li>`;
+// Título e resumo em português, com um botão que troca pelo original; sem tradução, fica só o inglês.
+// As regras que olham o texto (recapWeight, reportTopHTML) usam sempre o original em inglês.
+const inBoth = (n, k) => n.pt?.[k] ? `<span class="tr-pt">${esc(n.pt[k])}</span><span class="tr-en" lang="en">${esc(n[k])}</span>` : `<span lang="en">${esc(n[k])}</span>`;
+const trBtn = (n) => n.pt ? `<button type="button" class="tr-btn" aria-pressed="false" aria-label="Ver o original em inglês"><span class="tr-pt">EN</span><span class="tr-en">PT</span></button>` : "";
+function bindTranslations(root) {
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest(".tr-btn");
+    if (b) b.setAttribute("aria-pressed", b.closest(".tr").classList.toggle("show-en"));
+  });
+}
+const newsLink = (n) => `<li class="tr">${trBtn(n)}<a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${inBoth(n, "headline")}</a>${n.desc ? `<div class="muted small">${inBoth(n, "desc")}</div>` : ""}</li>`;
+const recapLink = (r) => `<li class="tr">${trBtn(r)}<span class="rep-score">${esc(r.game)}</span> <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${inBoth(r, "headline")}</a>${r.desc ? `<div class="muted small">${inBoth(r, "desc")}</div>` : ""}</li>`;
 const lgMark = (lg) => `<img class="rep-lgmark" src="${esc(LEAGUES[lg].logo)}" alt="${esc(LG_NAME[lg])}">`;
 // "CIN 20 x 45 CAR" (visitante primeiro) em dois lados, com o time de cada um
 function recapSides(lg, r) {
@@ -2940,8 +2950,8 @@ function recapWeight(lg, r) {
 function reportGameHTML(lg, r) {
   const s = recapSides(lg, r);
   const row = (x, y) => `<span class="rep-side${x.score < y.score ? " lost" : ""}">${img(x.t?.logo)}<span>${esc(x.abbr)}</span><b>${x.score}</b></span>`;
-  return `<div class="rep-game"><a class="rep-sides" href="${gameHref(lg, r.event)}">${s ? row(s[0], s[1]) + row(s[1], s[0]) : esc(r.game)}</a>
-    <a class="rep-head" href="${safeUrl(r.url)}" target="_blank" rel="noopener">${lgMark(lg)}${esc(r.headline)}</a></div>`;
+  return `<div class="rep-game tr"><a class="rep-sides" href="${gameHref(lg, r.event)}">${s ? row(s[0], s[1]) + row(s[1], s[0]) : esc(r.game)}</a>
+    <a class="rep-head" href="${safeUrl(r.url)}" target="_blank" rel="noopener">${lgMark(lg)}${inBoth(r, "headline")}</a>${trBtn(r)}</div>`;
 }
 // O principal das ligas ligadas, alternado entre elas (1º de cada, 2º de cada...). Tudo aparece também nos dropdowns.
 function reportTopHTML(on, rep) {
@@ -2957,7 +2967,7 @@ function reportTopHTML(on, rep) {
   return `<h2>Principais</h2>
     <div class="rep-top">${items.map(([lg, it]) => reportItemHTML(lg, it, true)).join("")}</div>
     <div class="rep-games">${games.map(([lg, r]) => reportGameHTML(lg, r)).join("")}</div>
-    <div class="rep-top">${news.map(([lg, n]) => `<a class="rep-newsrow" href="${safeUrl(n.url)}" target="_blank" rel="noopener">${lgMark(lg)}<span>${esc(n.headline)}</span></a>`).join("")}</div>`;
+    <div class="rep-top">${news.map(([lg, n]) => `<div class="rep-newsrow tr"><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${lgMark(lg)}<span>${inBoth(n, "headline")}</span></a>${trBtn(n)}</div>`).join("")}</div>`;
 }
 // Cada parte do report, com um dropdown por liga
 const REPORT_PARTS = [
@@ -2979,9 +2989,10 @@ async function renderReport(lg) {
   app.innerHTML = `<h1>Notícias</h1><p class="muted">Carregando…</p>`;
   const rep = await loadReport();
   if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
-  app.innerHTML = `<h1>Notícias</h1>${lgFilterHTML(f)}<div id="rep-top"></div>
+  app.innerHTML = `<div class="rep-all"><h1>Notícias</h1>${lgFilterHTML(f)}<div id="rep-top"></div>
     ${REPORT_PARTS.map((p) => reportPartHTML(p, rep)).join("")}
-    <p class="muted" id="rep-none">Nenhuma liga ligada.</p>`;
+    <p class="muted" id="rep-none">Nenhuma liga ligada.</p></div>`;
+  bindTranslations(app.querySelector(".rep-all"));
   // ligar e desligar refaz só o topo; os dropdowns apenas somem e voltam, para não fechar o que estava aberto
   const show = () => {
     const on = Object.keys(LEAGUES).filter((id) => lgOn(f, id));

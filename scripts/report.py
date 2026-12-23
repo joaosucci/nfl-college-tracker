@@ -11,6 +11,8 @@ import json
 import os
 import re
 
+import translate
+
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football"
 SLUG = {"nfl": "nfl", "cfb": "college-football"}
 
@@ -319,6 +321,7 @@ def run(get_json, boards, nfl, cfb, data_dir):
     for k in ("nfl", "cfb"):
         if out.get(k) is not None:
             out[k] = {**out[k], "news": news(get_json, k, 12)}
+    translate.reuse(out, old)
     with open(path, "w") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     for k in ("nfl", "cfb"):
