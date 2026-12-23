@@ -158,13 +158,13 @@ def from_wikipedia(lg: str, year: int, teams: list, seen: dict) -> list:
     for t in teams:
         key = f"{year}:{t['id']}"
         got = [] if names else None  # sem o artigo da liga não dá para saber os títulos
-        for title in ([pages[key]] if pages.get(key) else [futebol.LEAGUES[lg]["club_wiki"].format(y=year, club=c) for c in names.get(t["id"], [])[:3]]):
+        for title in ([pages[key]] if pages.get(key) else [futebol.LEAGUES[lg]["club_wiki"].format(y=futebol.span(lg, year), club=re.sub(r" \(.*?\)$", "", c)) for c in names.get(t["id"], [])[:3]]):
             raw = futebol.wiki_page(title)
             time.sleep(1)  # a Wikipedia recusa pedidos em sequência
             go = re.match(r"#REDIRECT\s*\[\[([^\]#]+)", raw or "", re.I)
             if go:
                 title, raw = go[1], futebol.wiki_page(go[1])
-            if raw:
+            if raw and futebol.span(lg, year) in title:  # sem artigo da temporada, o endereço às vezes leva ao do clube
                 pages[key], got = title, club_rows(raw)
                 break
             got = [] if raw == "" else None
@@ -298,8 +298,10 @@ def update(lg: str, now: dt.datetime) -> None:
         if not futebol.is_cup(x):
             shared.update({t["id"]: x for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] if t["id"] in ids})
     alone = [t for t in teams if t["id"] not in shared]
-    year = max(now.year, league["season"])
-    years = [year + 1, year] if now.month >= 11 else [year]
+    split = futebol.LEAGUES[lg].get("split")  # um artigo só cobre o verão europeu e janeiro
+    year = league["season"] if split else max(now.year, league["season"])
+    years = [year + 1, year] if now.month >= 11 and not split else [year]
+    since = f"{year}-06-01" if split else f"{year - 1}-11-01"
     groups = [g for y in years for g in from_wikipedia(lg, y, alone, seen)]
     rows = finish(groups, teams, players)
     # artigo que não respondeu: valem as linhas da última vez
@@ -311,7 +313,7 @@ def update(lg: str, now: dt.datetime) -> None:
             if shared.get(r.get("fi")) or shared.get(r.get("ti")):
                 # o id só vale para clube que está na copa: é ele que tem página lá
                 rows.append({**{k: v for k, v in r.items() if k not in ("fi", "ti") or v in ids}, "o": x})
-    rows = [r for r in merge(rows) if not r["d"] or r["d"] >= f"{year - 1}-11-01"]
+    rows = [r for r in merge(rows) if not r["d"] or r["d"] >= since]
     rows.sort(key=lambda r: r["d"] or "", reverse=True)
     if old.get("rows") and len(rows) < len(old["rows"]) / 2 and old.get("year") == year:
         print(f"transferências {lg}: poucas linhas ({len(rows)}), mantém o arquivo anterior")

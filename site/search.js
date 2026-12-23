@@ -186,6 +186,7 @@ const SEARCH_STATS = {
 const SEARCH_ABBR = {
   bra: { FLA: "mengao mengo rubro-negro urubu", PAL: "verdao porco", COR: "timao coringao", SAO: "spfc tricolor paulista", SAN: "peixe santastico", FLU: "tricolor carioca nense", VAS: "vascao gigante da colina", BOT: "fogao glorioso", CAM: "galo atletico mineiro", CRU: "raposa cabuloso", GRE: "imortal tricolor gaucho", INT: "colorado inter", CAP: "furacao atletico paranaense cap", CFC: "coxa", BAH: "esquadrao tricolor de aco bahea", VIT: "leao da barra", BRA: "red bull massa bruta rb", MIR: "leao caipira", REMO: "leao azul", CHA: "chape", FOR: "leao do pici", CEA: "vozao" },
   lib: { BOC: "xeneize la bombonera", RAC: "academia", EST: "pincha", PEN: "carbonero manya", NAC: "bolso", LDU: "liga de quito ldu", IDV: "independiente del valle", CCP: "ciclon", OLI: "decano" },
+  ucl: { RMA: "merengues madridistas", BAR: "barca blaugrana", PSG: "paris", LIV: "reds", ARS: "gunners", AVL: "villa", MNC: "city", MAN: "united red devils", INT: "inter de milao milan nerazzurri", MUN: "bayern de munique", DOR: "bvb", ATM: "atletico de madrid colchoneros", FCP: "porto dragoes", SCP: "sporting de lisboa", NAP: "napoles", SLP: "slavia praga", COMO: "como 1907" },
   nba: { BKN: "brk njn", CHA: "cho", GS: "gsw", NO: "nop noh", NY: "nyk", PHX: "pho", SA: "sas", UTAH: "uta", WSH: "was", OKC: "thunder", LAL: "la lakers", LAC: "clippers", PHI: "sixers 76ers", MIN: "wolves", DAL: "mavs", CLE: "cavs", POR: "blazers" },
   nfl: { ARI: "az arz", BAL: "blt", CLE: "clv", GB: "gnb", HOU: "hst htx", JAX: "jac", KC: "kan kcc", LAC: "la sdg sd", LAR: "la ram stl", LV: "lvr rai oak", NE: "nwe nep", NO: "nor nos", NYG: "ny", NYJ: "ny", SF: "sfo", TB: "tam tbb", TEN: "oti", WSH: "was wft", IND: "clt" },
   cfb: { ALA: "bama ua ut", ARIZ: "uofa ua", ARK: "ua", AUB: "au", BAY: "bu", BOIS: "bsu", BUFF: "ub", CAL: "ucb", CIN: "uc", CLEM: "cu", COLO: "cu", CONN: "uconn", FLA: "uf", GT: "gatech gtu", HOU: "uh", ILL: "uiuc ui", IOWA: "ui", JXST: "jsu", KENN: "ksu", LOU: "ul uofl", LIB: "lu", MASS: "umass", MD: "umd", MEM: "uofm", MIA: "um", MICH: "um", MINN: "umn", MISS: "olemiss um", MIZ: "mizzou mu", MSST: "msu", "M-OH": "moh", NCSU: "ncst", NEB: "unl", NEV: "unr", ND: "ndu", OKST: "osu okstate", ORE: "uo", ORST: "osu", PITT: "upitt", RUTG: "ru", SC: "usc scar", STAN: "stanford su", SYR: "cuse su", "TA&M": "tamu atm am", TENN: "ut utk", TEX: "ut uta", TLSA: "tu", TXST: "tsu", UL: "ull", UGA: "ga", UK: "uky", USF: "sfla", UTAH: "uu", VAN: "vandy vu", VT: "vtech vatech", WAKE: "wfu wf", WASH: "uw udub", WIS: "uw wisc", WSU: "wazzu", WYO: "uw", AFA: "af usafa", ARMY: "usma", NAVY: "usna", CLT: "uncc", GAST: "gsu", GASO: "gsu", MRSH: "mu", FRES: "fsu", ARST: "asu", APP: "asu appst", SAC: "csus sacst", HAW: "uh", TOL: "ut", TULN: "tu", DEL: "ud", USA: "sala", SDSU: "sdst", MSU: "mich st", PSU: "pennst", OU: "okla", KU: "kan", KSU: "kst", ISU: "iast", IU: "ind", NU: "nw nwu", OSU: "ohst tosu", FSU: "flst", ASU: "azst", TTU: "tt", UVA: "va", WVU: "wva", UNC: "nc" },
@@ -281,7 +282,7 @@ function pick(entries, words, n) {
 function searchPages() {
   const out = [];
   const add = (t, h, alt, o = {}) => out.push(entry({ t, h, s: o.s || "", go: o.go, find: o.find }, t, alt, 0.3, o.base || 0, o.tags));
-  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa ncaaf ncaafb cf fbs universitario universitaria faculdade", nba: "nba basquete basketball basquetebol", bra: "brasileirao brasileiro serie a futebol soccer campeonato brasileiro", lib: "copa libertadores da america conmebol futebol soccer" };
+  const LEAGUE_WORDS = { nfl: "nfl profissional pro", cfb: "college cfb ncaa ncaaf ncaafb cf fbs universitario universitaria faculdade", nba: "nba basquete basketball basquetebol", bra: "brasileirao brasileiro serie a futebol soccer campeonato brasileiro", lib: "copa libertadores da america conmebol futebol soccer", ucl: "champions league liga dos campeoes uefa europa futebol soccer ucl" };
   const both = (t, h, alt, o = {}) => (o.lgs || leaguesOf("fa")).forEach((lg) => add(t, h(lg), `${alt} ${LEAGUE_WORDS[lg]}`, { ...o, s: LG_NAME[lg], go: o.go && (() => o.go(lg)) }));
   const PO = "playoffs playoff picture chave chaveamento bracket mata-mata matamata pos-temporada postseason chances chance odds probabilidade probability seeds seed cabeca de chave classificados vaga garantidos clinched eliminados eliminated final semifinal quartas titulo title";
   const pastLgs = Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].first);
@@ -302,6 +303,9 @@ function searchPages() {
   add("Libertadores", "#/lib/resumo", `liga league ${LEAGUE_WORDS.lib} ${now("lib")}`, { base: -0.2 });
   add("Libertadores · Grupos", "#/lib", `${LEAGUE_WORDS.lib} grupo grupos group groups fase de grupos stage classificacao tabela standings table pontos ${now("lib")}`);
   add("Libertadores · Mata-mata", "#/lib/playoffs", `${LEAGUE_WORDS.lib} mata-mata matamata chave chaveamento bracket knockout playoffs oitavas quartas quarterfinals semifinal semifinais final campeao champion confrontos ida volta penaltis ${now("lib")}`);
+  add("Champions", "#/ucl/resumo", `liga league ${LEAGUE_WORDS.ucl} ${now("ucl")}`, { base: -0.2, tags: "ucl" });
+  add("Champions · Classificação", "#/ucl", `${LEAGUE_WORDS.ucl} classificacao tabela standings table pontos fase de liga league phase ${now("ucl")}`);
+  add("Champions · Mata-mata", "#/ucl/playoffs", `${LEAGUE_WORDS.ucl} mata-mata matamata chave chaveamento bracket knockout playoffs oitavas quartas quarterfinals semifinal semifinais final campeao champion confrontos ida volta penaltis ${now("ucl")}`);
   add("NFL · Classificação", "#/nfl", `nfl classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
   add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
   add("Playoffs NBA", "#/nba/playoffs", `${PO} ${LEAGUE_WORDS.nba} play-in playin finals finais serie series final de conferencia ${now("nba")}`);
@@ -331,6 +335,7 @@ function searchPages() {
   add("Draft da NBA", "#/draft/nba", `draft drafts pick picks escolha escolhas rodada round primeira calouros rookies rookie recrutamento ${LEAGUE_WORDS.nba}`);
   add("Transferências Brasileirão", "#/transferencias/bra", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt valor mais caras ${LEAGUE_WORDS.bra}`);
   add("Transferências Libertadores", "#/transferencias/lib", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt ${LEAGUE_WORDS.lib}`);
+  add("Transferências Champions", "#/transferencias/ucl", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt ${LEAGUE_WORDS.ucl}`);
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   if (typeof notices === "object" && notices.url) add("Código do dono", "#/preferencias/dono", "dono owner administrador admin sem limite de avisos");
   if (typeof notices === "object" && notices.url) add("Avisos", "#/preferencias", "notificacoes notificacao notifications alertas alerta alerts push avisar celular iphone");
@@ -354,7 +359,7 @@ function searchPages() {
   // cada temporada passada, pelo ano
   for (const lg of pastLgs.filter((x) => state[x])) {
     for (let y = (+state[lg].season || new Date().getFullYear()) - 1; y >= LEAGUES[lg].first; y--) {
-      out.push({ ...entry({ t: `Temporada ${y}`, h: `#/temporadas/${lg}/${y}`, s: LG_NAME[lg] }, `Temporada ${y}`, `${PAST} ${LEAGUE_WORDS[lg]}`, 0.3), year: String(y) });
+      out.push({ ...entry({ t: `Temporada ${LEAGUES[lg].sport === "fut" ? seasonName(lg, y) : y}`, h: `#/temporadas/${lg}/${y}`, s: LG_NAME[lg] }, `Temporada ${y}`, `${PAST} ${LEAGUE_WORDS[lg]}`, 0.3), year: String(y) });
     }
   }
   return out;
@@ -410,7 +415,7 @@ let searchPlayersLoading = null;
 const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all(Object.keys(LEAGUES).map((lg) => loadLeague(lg).then(() => loadPlayers(lg)).catch(() => null))));
 
 // ------------------------------------------------------------------ busca
-const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib" };
+const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", champions: "ucl", uefa: "ucl", ucl: "ucl" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
   teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),

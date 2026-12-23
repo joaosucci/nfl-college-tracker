@@ -269,6 +269,7 @@ const LIVE = {
   },
   bra: () => liveSoccer("bra"),
   lib: () => liveSoccer("lib"),
+  ucl: () => liveSoccer("ucl"),
 };
 async function refreshLive() {
   const ok = await settle(loadedLeagues().filter((lg) => LIVE[lg]).map((lg) => LIVE[lg]()));

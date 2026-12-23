@@ -66,7 +66,7 @@ export function diff(prev, g) {
     add("soon", "soon", `Começa em ${Math.max(1, Math.round((Date.parse(g.date) - Date.now()) / 60e3))} min`, `${a.name} x ${b.name} · ${at}`);
   }
   if (prev.state === "pre" && g.state === "in") add("start", "start", "Começou o jogo", `${a.name} x ${b.name}`);
-  const { score, soccer } = LEAGUES[g.lg];
+  const { score, soccer, extra } = LEAGUES[g.lg];
   const d = g.teams.map((t, i) => (score ? t.score - prev.teams[i].score : 0));
   g.afterTd = prev.afterTd ?? null;
   if (!score) {
@@ -91,7 +91,8 @@ export function diff(prev, g) {
       if (soccer) { // 1 = intervalo; 2 com empate, e o jogo ainda aberto = prorrogação
         if (p === 1) add("quarter", "q1", "Intervalo", line(g));
         else if (p === 2 && !g.tie && a.score === b.score) add("quarter", "q2", "Prorrogação", line(g));
-        else if (p === 2 && g.tie && !tieWinner(g)) add("quarter", "q2", g.tie.final ? "Prorrogação" : "Disputa de pênaltis", line(g));
+        else if (p === 2 && g.tie && !tieWinner(g)) add("quarter", "q2", g.tie.final || extra ? "Prorrogação" : "Disputa de pênaltis", line(g));
+        else if (p === 4 && g.tie && !tieWinner(g)) add("quarter", "q4", "Disputa de pênaltis", line(g));
       } else if (p < 4) add("quarter", `q${p}`, p === 2 ? "Intervalo" : `Fim do ${p}º quarto`, line(g));
       // empate no 4º: vem prorrogação; sem empate, o aviso é o de fim de jogo
       else if (p === 4 && a.score === b.score) add("quarter", "q4", "Prorrogação", line(g));

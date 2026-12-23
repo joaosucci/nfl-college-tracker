@@ -13,12 +13,12 @@ const SPORTS = [
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
    start = os dados são baixados ao abrir o site (as outras só quando fazem falta)
    games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
-   first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos (2026-27); money = moeda dos salários, se a liga tem contratos no site
+   first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos (2026-27): true quando ela leva o ano do fim (NBA), "start" quando leva o do começo (futebol europeu); money = moeda dos salários, se a liga tem contratos no site
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
-   cup = copa com grupos e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
+   cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
@@ -84,6 +84,19 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/lib/j"], ["person", "Técnicos", "#/tecnicos/lib"], ["cup", "Temporadas passadas", "#/temporadas/lib/ultima"]],
     pages: { "": () => renderSoccer("lib"), playoffs: () => renderCup("lib") },
   },
+  ucl: {
+    name: "Champions", sport: "fut", path: "soccer/uefa.champions", board: "", photos: "soccer", split: "start", first: 2003, pro: true, lang: "&lang=pt&region=br", cup: { shift: 0 },
+    logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png",
+    has: {},
+    transfers: ["Transferências", "#/transferencias/ucl/"],
+    market: "https://www.transfermarkt.com.br/uefa-champions-league/startseite/pokalwettbewerb/CL",
+    notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
+    games: () => state.ucl?.games || [],
+    tabs: [["resumo", "Resumo", "#/ucl/resumo"], ["jogos", "Jogos", "#/ucl/jogos"], ["tabela", "Classificação", "#/ucl"], ["playoffs", "Mata-mata", "#/ucl/playoffs"], ["stats", "Estatísticas", "#/estatisticas/ucl"],
+      ["transf", "Transferências", "#/transferencias/ucl"], ["mais", "Mais", "#/ucl/mais"]],
+    more: [["versus", "Comparar", "#/comparar/ucl/j"], ["person", "Técnicos", "#/tecnicos/ucl"], ["cup", "Temporadas passadas", "#/temporadas/ucl/ultima"]],
+    pages: { "": () => renderSoccer("ucl"), playoffs: () => renderCup("ucl") },
+  },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.
    boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
@@ -98,7 +111,10 @@ const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
 // campanha como o esporte mostra: "24-10-4" ou "24V 10E 4D"
 const recText = (lg, r) => (kit(lg).record ? kit(lg).record(r) : r || "");
-const seasonName = (lg, y) => (LEAGUES[lg].split ? `${y - 1}-${String(y).slice(2)}` : String(y));
+const seasonName = (lg, y) => {
+  const { split } = LEAGUES[lg], from = split === "start" ? +y : y - 1;
+  return split ? `${from}-${String(from + 1).slice(2)}` : String(y);
+};
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);
 const loadedLeagues = () => Object.keys(LEAGUES).filter((lg) => state[lg]);

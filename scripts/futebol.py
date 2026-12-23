@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 # zones = zonas usadas enquanto o artigo não responde: posição -> zona (nomes em ZONES, no site/soccer.js)
 # cup = copa com fases (grupos, mata-mata): os jogos são separados por fase, e os números dos times vêm da soma dos jogos.
 #   first = primeira temporada do histórico (data/cup-<liga>.json); shift = até este ano a ESPN chama a temporada pelo ano anterior
+#   bracket, bracket_at = artigo do mata-mata e o que vem logo antes dos oito confrontos das oitavas
+# split = a temporada cruza o ano e, como na ESPN, vale o ano em que ela começa (2026 = 2026-27)
 LEAGUES = {
     "bra": {
         "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A", "club_wiki": "{y} {club} season",
@@ -25,18 +27,24 @@ LEAGUES = {
     },
     "lib": {
         "path": "soccer/conmebol.libertadores", "name": "Libertadores", "wiki": "{y}_Copa_Libertadores", "club_wiki": "{y} {club} season",
-        "zones": {1: "oit", 2: "oit", 3: "sula"}, "cup": {"first": 2005, "shift": 2015, "bracket": "{y}_Copa_Libertadores_final_stages"},
+        "zones": {1: "oit", 2: "oit", 3: "sula"}, "cup": {"first": 2005, "shift": 2015, "bracket": "{y}_Copa_Libertadores_final_stages", "bracket_at": r"\{\{16TeamBracket"},
+    },
+    "ucl": {
+        "path": "soccer/uefa.champions", "name": "Champions League", "wiki": "{y}_UEFA_Champions_League", "club_wiki": "{y} {club} season", "split": True,
+        "zones": {**{n: "oit" for n in range(1, 9)}, **{n: "kp" for n in range(9, 25)}},
+        "cup": {"first": 2003, "shift": 0, "bracket": "{y}_UEFA_Champions_League_knockout_phase", "bracket_at": r"<!--\s*Round of 16\s*-->"},
     },
 }
 # nomes que a Wikipedia escreve diferente da ESPN
-WIKI_TEAM = {"atleticomineiro": "atleticomg", "lduquito": "ligadequito", "junior": "atleticojunior", "universidadcentral": "ucvfc", "nacionalpotosi": "nacionalpotosi", "universidadcatolicaecuador": "universidadcatolicaquito"}
+WIKI_TEAM = {"atleticomineiro": "atleticomg", "lduquito": "ligadequito", "junior": "atleticojunior", "universidadcentral": "ucvfc", "nacionalpotosi": "nacionalpotosi", "universidadcatolicaecuador": "universidadcatolicaquito",
+             "bodglimt": "bodoglimt", "porto": "fcporto", "roma": "asroma", "lask": "lasklinz", "viking": "vikingfk"}
 # fases de copa pelo nome da ESPN (event.season.slug): chave, nome no site
 PHASES = (
     (r"first-stage|first-round", "f1", "1ª fase"), (r"second-stage|second-round", "f2", "2ª fase"), (r"third-stage|third-round", "f3", "3ª fase"),
-    (r"round-of-16", "r16", "Oitavas"), (r"quarter-?finals?", "qf", "Quartas"), (r"semi-?finals?", "sf", "Semifinais"), (r"finals?", "fin", "Final"),
+    (r"knockout-round-play-?offs", "kp", "Playoffs"), (r"round-of-16", "r16", "Oitavas"), (r"quarter-?finals?", "qf", "Quartas"), (r"semi-?finals?", "sf", "Semifinais"), (r"finals?", "fin", "Final"),
     (r"play-?offs?(-\w)?", "po", "Fase preliminar"), (r"group-stage.*|league-phase", "g", "Grupos"),
 )
-KNOCKOUT = ("r16", "qf", "sf", "fin")
+KNOCKOUT = ("kp", "r16", "qf", "sf", "fin")
 SHOW_NEXT = dt.timedelta(days=14)  # a temporada nova só entra no lugar da que acabou quando falta isto para o primeiro jogo
 
 POS = {"G": "GOL", "D": "DEF", "M": "MEI", "F": "ATA"}
@@ -62,6 +70,11 @@ def core(lg: str) -> str:
 
 def is_cup(lg: str) -> bool:
     return bool(LEAGUES.get(lg, {}).get("cup"))
+
+
+def span(lg: str, year: int) -> str:
+    """A temporada como a Wikipedia escreve: "2026" ou "2026–27"."""
+    return f"{year}–{(year + 1) % 100:02}" if LEAGUES[lg].get("split") else str(year)
 
 
 def phase(slug: str) -> tuple:
@@ -407,7 +420,7 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
             continue
         espn = year - 1 if year <= cup["shift"] else year
         try:
-            events = [e for span in (f"{year}", f"{year + 1}01") for e in get_json(f"{site(lg)}/scoreboard?dates={span}&limit=1000").get("events", [])]
+            events = [e for dates in (f"{year}", f"{year + 1}" if LEAGUES[lg].get("split") else f"{year + 1}01") for e in get_json(f"{site(lg)}/scoreboard?dates={dates}&limit=1000").get("events", [])]
         except RuntimeError as e:
             print(f"histórico {lg} {year}: {e}")
             continue
@@ -415,7 +428,7 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
         for e in events:
             if e["season"]["year"] == espn and phase(e["season"].get("slug"))[0] in KNOCKOUT:
                 g = brief(e, out["teams"])
-                if g:
+                if g and g.get("c"):  # o jogo adiado que foi remarcado com outro id não conta
                     games.append((e["season"]["slug"], {k: v for k, v in g.items() if k not in ("l", "x", "n", "b")}))
         weeks = cup_weeks(games)
         if not any(w["k"] == "fin" for w in weeks):
@@ -429,8 +442,8 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
 
 def bracket(lg: str, year: int, teams: list) -> list:
     """Confrontos das oitavas na ordem da chave, [[id, id], ...], pelo artigo do mata-mata. A ESPN não manda a chave."""
-    raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=year)) or ""
-    at = re.search(r"\{\{16TeamBracket", raw)
+    raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=span(lg, year))) or ""
+    at = re.search(LEAGUES[lg]["cup"]["bracket_at"], raw)
     if not at:
         return []
     ids = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}
@@ -449,12 +462,13 @@ def bracket(lg: str, year: int, teams: list) -> list:
 
 def top_scorer(raw: str) -> list | None:
     """[nomes, gols] do artilheiro na ficha do artigo da temporada."""
-    m = re.search(r"\|\s*top_scorers?\s*=(.*?)\((\d+)(?:&nbsp;|\s)+goals", raw, re.S)
+    m = re.search(r"\|\s*top_scorers?\s*=(.*?)(?:\(|<br\s*/?>|\n)\s*(\d+)(?:&nbsp;|\s)+goals", raw, re.S)
     if not m:
         return None
     text = re.sub(r"<ref.*?(?:/>|</ref>)|<!--.*?-->", "", m[1], flags=re.S)
     text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)
     text = re.sub(r"\{\{(?:flagicon|fbicon)[^{}]*\}\}|\{\{\w*\s*\w*\||[{}]|'{2,}", "", text)
+    text = re.sub(r"\([^()]*\)", "", text)  # clube de cada um
     names = [x for x in (n.strip(" *") for n in re.split(r"<br\s*/?>|\n|,|\|", text)) if x and not re.fullmatch(r"\w+ players", x)]
     return [", ".join(names), int(m[2])] if names else None
 
@@ -477,7 +491,7 @@ def wiki_page(title: str) -> str | None:
 
 def wiki(lg: str, year: int) -> str:
     """Artigo da temporada da liga."""
-    return wiki_page(LEAGUES[lg]["wiki"].format(y=year)) or ""
+    return wiki_page(LEAGUES[lg]["wiki"].format(y=span(lg, year))) or ""
 
 
 ZONE_WORDS = ((r"relegat", "reb"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
@@ -542,7 +556,7 @@ def articles(lg: str, year: int, teams: list) -> dict:
     for target, label in re.findall(r"\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", wiki(lg, year)):
         n = norm(label or target)
         tid = ids.get(WIKI_TEAM.get(n, n))
-        if tid and target not in out.setdefault(tid, []) and not re.search(r"\d{4}|season|derby|rivalry", target):
+        if tid and target not in out.setdefault(tid, []) and not re.search(r"^\d{4}|\d{4}[–-]|season|derby|rivalry", target):
             out[tid].append(target)
     return out
 

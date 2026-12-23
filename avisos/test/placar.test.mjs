@@ -109,12 +109,12 @@ test("futebol: gols, intervalo, gol anulado e fim", () => {
 });
 
 test("copa: quem se classifica, pênaltis e campeão", () => {
-  const g = (state, away, home, { leg, slug, agg, pens, name, period = 2 } = {}) => {
+  const g = (state, away, home, { leg, slug, agg, pens, name, period = 2, lg = "lib" } = {}) => {
     const e = event(state, away, home, { period, name }), c = e.competitions[0];
     e.season = { slug };
     if (leg) c.leg = { value: leg };
     c.competitors.forEach((t) => { const i = t.homeAway === "home" ? 1 : 0; if (agg) t.aggregateScore = agg[i]; if (pens) t.shootoutScore = pens[i]; });
-    return readGame("lib", e);
+    return readGame(lg, e);
   };
   const end = (away, home, x) => diff(g("in", away, home, x), g("post", away, home, x)).filter((n) => n.type === "final").map((n) => [n.title, n.body.replace(/^.*? · /, "")])[0];
   const { teams: [h, a] } = g("in", 0, 0);
@@ -129,6 +129,11 @@ test("copa: quem se classifica, pênaltis e campeão", () => {
   assert.deepEqual(over({ leg: 2, agg: [1, 1] }), ["Disputa de pênaltis"]);
   assert.deepEqual(over({ leg: 2, agg: [0, 1] }), []);
   assert.deepEqual(titles(g("in", 1, 1, { slug: "final" }), g("in", 1, 1, { slug: "final", name: "STATUS_END_PERIOD" })), ["Prorrogação"]);
+  // Champions: prorrogação no jogo de volta, e pênaltis se continuar tudo igual
+  assert.deepEqual(over({ lg: "ucl", leg: 2, agg: [1, 1] }), ["Prorrogação"]);
+  assert.deepEqual(over({ lg: "ucl", leg: 2, agg: [1, 1], period: 4 }), ["Disputa de pênaltis"]);
+  assert.deepEqual(over({ lg: "ucl", leg: 2, agg: [1, 2], period: 4 }), []);
+  assert.deepEqual(over({ lg: "ucl", leg: 1, agg: [0, 1] }), []);
 });
 
 test("transferências do futebol", () => {
