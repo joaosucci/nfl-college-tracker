@@ -650,7 +650,7 @@ def stadiums(raws: list, teams: list) -> dict:
                 out.setdefault(tid, {"name": r[3], "city": r[1], "grass": not re.search("artificial", r[4], re.I), "indoor": False, "capacity": int(cap) if cap else None})
             elif len(r) == 4:
                 cap = re.sub(r"\D", "", r[3])
-                out.setdefault(tid, {"name": r[2], "city": r[1], "capacity": int(cap) if cap else None})
+                out.setdefault(tid, {"name": r[2], "city": "Londres" if r[1] == "London" else r[1], "capacity": int(cap) if cap else None})
     return out
 
 

@@ -26,6 +26,7 @@ HEAD = re.compile(r"^(?:(=+)[ \t]*(.+?)[ \t]*=+|'''([^'\n]+)''':?|;[ \t]*([^\n]+
 SECTION = re.compile(r"transfer|loan|released|out of contract|arrivals|departures|^(?:players? |summer |winter )?(?:in|out)$", re.I)
 SKIP = re.compile(r"^(new )?contracts?$|contract (extension|renewal)s?|renewal|overall|squad|statist|out on loan", re.I)  # quem só renovou
 YOUTH = re.compile(r"academy|youth|reserve|b team|under-?\d|\bU-?\d\d", re.I)  # base: só entra quem teve valor divulgado
+LINK = re.compile(r"\[\[|\{\{\s*(?:sortname|ill|interlanguage)", re.I)
 WOMEN = re.compile(r"\bwomen|feminin", re.I)
 NOTE = re.compile(r"\{\{\s*(?:efn|refn)\s*\|(?:\s*\w+\s*=[^|{}]*\|)*([^{}]*)\}\}", re.I)  # nota de rodapé: só interessa no valor
 REF = re.compile(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->", re.S)
@@ -162,19 +163,20 @@ def sections(raw: str) -> list:
     return out
 
 
-def club_rows(raw: str) -> list:
-    """[(entrada?, linha)] das tabelas de transferências do artigo."""
+def club_rows(raw: str, linked: bool = False) -> list:
+    """[(entrada?, linha)] das tabelas de transferências do artigo. Da base, só quem teve valor divulgado.
+    linked = os artigos misturam a base com o time principal: quem não tem artigo próprio na Wikipedia conta como da base."""
     out = []
     raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
     for path, text in sections(raw):
         if not any(SECTION.search(h) for h in path) or SKIP.search(path[-1]) or not SECTION.search(path[-1]) and SKIP.search(" ".join(path[-2:-1])) or any(WOMEN.search(h) for h in path):
             continue
         for body in re.findall(r"^\{\|[^\n]*(\n.*?)\n\|\}(?!\})", text, re.S | re.M):
-            out += transfer_table(path, body)
+            out += transfer_table(path, body, linked)
     return out
 
 
-def transfer_table(path: list, body: str) -> list:
+def transfer_table(path: list, body: str, linked: bool) -> list:
     """As linhas de uma tabela. path = títulos acima dela, do maior para o menor."""
     # as fontes saem do texto, mas a data delas serve quando a tabela não tem data
     cites = []
@@ -210,12 +212,12 @@ def transfer_table(path: list, body: str) -> list:
         if not name or "|" in name + club or max(len(name), len(club)) > 45 or re.search(r"^promoted", club, re.I):  # marcação que não soubemos ler, ou veio da base
             continue
         terms = " ".join(words(re.sub(r"\x03\d+\x04", "", get(k))) for k in ("v", "k", "k2"))
-        free_agent = re.search(r"unattached|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tbd|tba", club, re.I)
+        free_agent = re.search(r"unattached|contract|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
         what = " ".join([h for h in path[-2:-1] if not re.search(r"transfer", h, re.I)] + [path[-1], club_head])
         gone = re.search(r"released|out of contract", what, re.I)
         k = "volta" if re.search(r"loans? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
         seen = [cites[int(n)] for n in re.findall(r"\x03(\d+)\x04", "".join(cs)) if cites[int(n)]]
-        if young and not money(terms):
+        if (young or linked and not LINK.search(get("n"))) and not money(terms):
             continue
         out.append((came, {"d": day_of(get("d")) if "d" in cols else min(seen, default=None), "n": name, "p": position(words(get("p"))),
                            "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": money(terms)}))
@@ -247,7 +249,7 @@ def from_wikipedia(lg: str, year: int, teams: list, seen: dict) -> list:
             if go:
                 title, raw = go[1], futebol.wiki_page(go[1])
             if raw and futebol.span(lg, year) in title:  # sem artigo da temporada, o endereço às vezes leva ao do clube
-                pages[key], got = title, club_rows(raw)
+                pages[key], got = title, club_rows(raw, bool(futebol.LEAGUES[lg].get("split")))
                 break
             got = [] if raw == "" else None
         out.append((t["id"], year, got))
@@ -342,6 +344,11 @@ def merge(rows: list) -> list:
                     twin[k] = v
         else:
             out.append(dict(r))
+    # o clube novo diz só que ele estava livre: de onde saiu está na linha da dispensa
+    for x in out:
+        gone = next((r for r in out if not x["f"] and x["t"] and r["f"] and not r["t"] and left_for(r, {**x, "f": r["f"]})), None)
+        if gone:
+            x.update({k: gone[k] for k in ("f", "fi", "fc") if k in gone})
     # "ficou sem clube" e, semanas depois, o clube novo: é a mesma saída
     return [r for r in out if r["t"] or not any(left_for(r, x) for x in out)]
 
@@ -380,10 +387,12 @@ def update(lg: str, now: dt.datetime) -> None:
         if not futebol.is_cup(x):
             shared.update({t["id"]: x for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] if t["id"] in ids})
     alone = [t for t in teams if t["id"] not in shared]
-    split = futebol.LEAGUES[lg].get("split")  # um artigo só cobre o verão europeu e janeiro
-    year = league["season"] if split else max(now.year, league["season"])
-    years = [year + 1, year] if now.month >= 11 and not split else [year]
-    since = f"{year}-06-01" if split else f"{year - 1}-11-01"
+    year = max(now.year, league["season"])
+    years = [year + 1, year] if now.month >= 11 else [year]
+    since = f"{year - 1}-11-01"
+    if futebol.LEAGUES[lg].get("split"):  # um artigo só cobre a janela do verão europeu e a de janeiro
+        year = now.year if now.month >= 6 else now.year - 1
+        years, since = [year], f"{year}-06-01"
     groups = [g for y in years for g in from_wikipedia(lg, y, alone, seen)]
     rows = finish(groups, teams, players)
     # artigo que não respondeu: valem as linhas da última vez

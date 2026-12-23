@@ -73,7 +73,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const page = await ctx.newPage();
   await page.addInitScript(() => localStorage.setItem("favs", '["nba:13","nfl:2","bra:819","lib:8","eng:359","ucl:86"]'));
   await page.goto(`${base}/#/favoritos`);
-  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 5, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
+  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 6, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   await ctx.close();
@@ -88,9 +88,12 @@ async function checkSize(browser, base, name, [width, height]) {
   });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
-  for (const [name, size] of Object.entries(SIZES)) await checkSize(browser, base, name, size);
-  await browser.close();
+  // um navegador por tamanho: com todas as páginas no mesmo, ele cai
+  for (const [name, size] of Object.entries(SIZES)) {
+    const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
+    await checkSize(browser, base, name, size);
+    await browser.close();
+  }
   server.close();
   if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
   console.log(`${PAGES.length} páginas em ${Object.keys(SIZES).length} tamanhos, sem problema.`);

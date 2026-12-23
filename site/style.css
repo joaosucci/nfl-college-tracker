@@ -1637,7 +1637,7 @@ table.lead td.small { white-space: nowrap; }
 .sc-shead img { width: 24px; height: 24px; object-fit: contain; }
 .sc-stats, .sc-prev, .sc-evs { max-width: 640px; }
 .sc-prev table { table-layout: fixed; width: 100%; }
-.sc-prev td { width: 30%; } .sc-prev td.mid { width: 40%; }
+.sc-prev td { width: 34%; white-space: normal; overflow-wrap: anywhere; } .sc-prev td.mid { width: 32%; }
 .sc-prev .sc-form i { width: 14px; height: 15px; }
 @media (min-width: 900px) { .sc-lineups { grid-template-columns: 480px 1fr; align-items: start; } .sc-pitch { margin: 0; } .sc-lineups > .sc-benches:only-child { grid-column: 1 / -1; } }
 @media (max-width: 385px) { .sc-card { padding: 6px 4px; } .sc-st .sc-form { gap: 1px; } .sc-st .sc-form i { width: 5px; } .sc-st [title="Favorito"] { display: none; } }
