@@ -39,6 +39,9 @@ jobs:
         if: github.event_name != 'push'
         env:
           CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+          # traduz as notícias na cota grátis do Workers AI
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
             python scripts/update_data.py --force
@@ -47,6 +50,7 @@ jobs:
           else
             python scripts/update_data.py --window 1
           fi
+          python scripts/translate.py || true
           python scripts/update_stadiums.py || true
           python scripts/update_depth.py || true
           python scripts/update_athletes.py || true

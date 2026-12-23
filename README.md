@@ -68,6 +68,12 @@ nas temporadas de 2021 a 2025). `site/simulator.js` tem as duas telas: o simulad
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
 sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, completa com as pontuações.
 
+## Notícias em português
+
+`scripts/translate.py` traduz títulos e resumos com o Workers AI, na cota grátis do Cloudflare, usando o mesmo `CLOUDFLARE_API_TOKEN` dos
+avisos. A tradução fica no campo `pt` de cada notícia em `report.json`, ao lado do original. Se um número mudar na tradução, ela é
+recusada; o que não foi traduzido aparece em inglês e é tentado de novo na rodada seguinte.
+
 ## Faltas nas jogadas
 
 `site/fouls.js` transforma o nome da falta, no texto da jogada, em botão que abre a explicação da página Regras. O texto vem de
