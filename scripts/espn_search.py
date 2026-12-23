@@ -7,6 +7,8 @@ from update_depth import get
 
 URL = "https://site.web.api.espn.com/apis/search/v2?type=player&limit=20&query="
 
+LEAGUE_IDS = {28: "nfl", 23: "cfb", 46: "nba"}
+
 
 def key(name):
     """Igual ao txKey do site/transactions.js: sem acento, pontuação nem sufixo (Jr., III)."""
@@ -17,7 +19,7 @@ def key(name):
 
 
 def players(name):
-    """[(id, liga "nfl"/"cfb", nome, time)] ou None se a busca falhou."""
+    """[(id, liga "nfl"/"cfb"/"nba", nome, time)] ou None se a busca falhou."""
     d = get(URL + urllib.parse.quote(name))
     if d is None:
         return None
@@ -25,7 +27,7 @@ def players(name):
     for r in d.get("results") or []:
         for c in r.get("contents") or []:
             uid = c.get("uid") or ""
-            lg = "nfl" if "~l:28~" in uid else "cfb" if "~l:23~" in uid else None
+            lg = next((lg for code, lg in LEAGUE_IDS.items() if f"~l:{code}~" in uid), None)
             if lg and "~a:" in uid:
                 out.append((uid.split("~a:")[1], lg, c.get("displayName") or "", c.get("subtitle") or ""))
     return out

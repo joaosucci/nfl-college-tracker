@@ -10,7 +10,7 @@ function leagueAt() {
   if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", simulador: "playoffs", palpites: "playoffs", torcer: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || "tabela" };
   if (a === "estatisticas") return { lg: of(b) || state.statsLg, tab: c === "power" ? "mais" : "stats" };
   if (a === "transferencias") return { lg: of(b) || "nfl", tab: "transf" };
-  if (a === "draft") return { lg: "nfl", tab: "transf" };
+  if (a === "draft") return { lg: of(b) || "nfl", tab: "transf" };
   if (a === "temporadas") return { lg: of(b) || "nfl", tab: null, year: pastYear(of(b) || "nfl", c) };
   if (a === "comparar" || a === "recordes" || a === "mapa") return { lg: of(b) || "nfl", tab: "mais" };
   if (a === "tecnicos") return { lg: of(b) || state.coachLg, tab: "mais" };
@@ -48,7 +48,9 @@ document.addEventListener("click", (e) => { if (e.target.closest?.("[data-reload
 
 // duas ou três páginas dentro da mesma aba
 const subTabs = (on, list) => `<div class="seg fill">${list.map(([k, name, href]) => `<a class="${k === on ? "on" : ""}" href="${href}">${name}</a>`).join("")}</div>`;
-const txTabs = (on) => subTabs(on, [["transferencias", "Transferências", "#/transferencias"], ["draft", "Draft", "#/draft"]]);
+// a NFL ficou com o endereço curto, de quando era a única: "#/draft" e "#/draft/nba"
+const txHref = (page, lg) => `#/${page}${lg === "nfl" ? "" : `/${lg}`}`;
+const txTabs = (on, lg = "nfl") => subTabs(on, [["transferencias", "Transferências", txHref("transferencias", lg)], ["draft", "Draft", txHref("draft", lg)]]);
 const cfbPostTabs = (on) => subTabs(on, [["playoffs", "Playoff", "#/cfb/playoffs"], ["bowls", "Bowls", "#/cfb/bowls"]]);
 
 function renderLeagueMore(lg) {

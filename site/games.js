@@ -51,6 +51,7 @@ function leagueGames(lg) {
 // ------------------------------------------------------------------ linha do jogo
 // "Allstate Sugar Bowl Presented by X" sem o patrocinador do fim
 const gameNote = (g) => (g.note || "").replace(/ Pres(ented|\.) by .*/i, "");
+const rowNote = (lg, g) => (kit(lg).note || String)(gameNote(g));
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
@@ -66,7 +67,7 @@ function gameRow(lg, g, withDay = false) {
   };
   const time = g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
   const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
-  const extra = [gameNote(g) ? `<span class="gr-note">${esc(gameNote(g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
+  const extra = [gameNote(g) ? `<span class="gr-note">${esc(rowNote(lg, g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
   const day = withDay ? `<span>${shortDay(dayOf(g.date))}</span>` : "";
   return `<div class="gr${isXmas(g) ? " xmas" : ""}${isLiveNow(g) ? " is-live" : ""}${open ? " clickable" : ""}" ${open ? `data-href="${gameHref(lg, g.id)}"` : ""}>${xmasDeco(g)}${extra ? `<div class="gr-top">${extra}</div>` : ""}
     ${open ? `<a class="gr-when" href="${gameHref(lg, g.id)}">${day}${when}</a>` : `<span class="gr-when">${day}${when}</span>`}

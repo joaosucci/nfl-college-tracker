@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draft da NFL, da ESPN: um arquivo por ano em site/data/draft/ e os prospects do próximo em site/data/draft/next.json.
+"""Draft da NFL e da NBA, da ESPN: um arquivo por ano em site/data/draft/ (NBA em draft/nba/) e os prospects do próximo em next.json.
 Ano fechado não muda mais. O ano atual é refeito a cada 20 horas, e nos dias do draft a cada execução (--force refaz tudo).
 """
 import datetime as dt
@@ -14,7 +14,7 @@ from functools import lru_cache
 from update_depth import DATA, get
 
 OUT = os.path.join(DATA, "draft")
-BASE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/seasons/{}/draft"
+CORE = "https://sports.core.api.espn.com/v2/sports/{}/seasons/{}/draft"
 COLLEGE = "https://sports.core.api.espn.com/v2/colleges/{}"
 FIRST = 2004  # antes disso quase ninguém tem id, e a lista ficaria sem fotos
 
@@ -31,15 +31,47 @@ TEAMS = {"ATL": 1, "Atlanta": 1, "Falcons": 1, "BUF": 2, "Buffalo": 2, "Bills": 
          "SF": 25, "San Francisco": 25, "San Fransico": 25, "49ers": 25, "SEA": 26, "Seattle": 26, "Seahawks": 26, "TB": 27, "Tampa Bay": 27, "Buccaneers": 27,
          "WSH": 28, "WAS": 28, "Washington": 28, "Redskins": 28, "CAR": 29, "Carolina": 29, "Panthers": 29, "JAX": 30, "JAC": 30, "Jacksonville": 30, "Jaguars": 30,
          "BAL": 33, "Baltimore": 33, "Ravens": 33, "HOU": 34, "Houston": 34, "Texans": 34}
-ORIGIN = re.compile(r"\b(?:from|fr)\s+(" + "|".join(re.escape(t) for t in sorted(TEAMS, key=len, reverse=True)) + r")\b", re.I)
-BY_NAME = {k.lower(): str(v) for k, v in TEAMS.items()}
+NBA_TEAMS = {i: names.split("|") for i, names in {
+    1: "ATL|Atlanta|Hawks", 2: "BOS|Boston|Celtics", 3: "NO|NOP|New Orleans|Pelicans", 4: "CHI|Chicago|Bulls", 5: "CLE|Cleveland|Cavaliers", 6: "DAL|Dallas|Mavericks",
+    7: "DEN|Denver|Nuggets", 8: "DET|Detroit|Pistons", 9: "GS|GSW|Golden State|Warriors", 10: "HOU|Houston|Houson|Rockets", 11: "IND|Indiana|Pacers",
+    12: "LAC|LA Clippers|L.A. Clippers|Clippers", 13: "LAL|LA Lakers|L.A. Lakers|Lakers", 14: "MIA|Miami|Heat", 15: "MIL|Milwaukee|Bucks", 16: "MIN|Minnesota|Timberwolves",
+    17: "BKN|BRK|NJ|Brooklyn|New Jersey|Nets", 18: "NY|NYK|New York|NY Knicks|Knicks", 19: "ORL|Orlando|Magic", 20: "PHI|Philadelphia|Sixers|76ers", 21: "PHX|Phoenix|Suns",
+    22: "POR|Portland|Trail Blazers", 23: "SAC|Sacramento|Kings", 24: "SA|SAS|San Antonio|Spurs", 25: "OKC|Oklahoma City|Thunder|Seattle|SuperSonics",
+    26: "UTAH|UTA|UTH|Utah|Jazz", 27: "WSH|WAS|Washington|Wizards", 28: "TOR|Toronto|Raptors", 29: "MEM|Memphis|Grizzlies", 30: "CHA|Charlotte|Hornets|Bobcats"}.items()}
 
 
-def origin(note, team):
-    """Time que era dono da pick, ou None se ela não foi trocada."""
-    m = ORIGIN.search(note or "")
-    i = BY_NAME[m[1].lower()] if m else None
-    return i if i != team else None
+def finder(lead, teams):
+    """Acha nas notas o time que vem depois de "lead" (from, traded to...)."""
+    by_name = {k.lower(): str(v) for k, v in teams.items()}
+    rx = re.compile(lead + r"\s+(?:the\s+)?(" + "|".join(re.escape(t) for t in sorted(teams, key=len, reverse=True)) + r")\b", re.I)
+
+    def find(note):
+        m = rx.search(note or "")
+        return by_name[m[1].lower()] if m else None
+    return find
+
+
+nba_names = {n: i for i, names in NBA_TEAMS.items() for n in names}
+nfl_from, nba_from = finder(r"\b(?:from|fr)", TEAMS), finder(r"\bfrom", nba_names)
+nba_via, nba_to = finder(r"\bvia", nba_names), finder(r"\btraded to", nba_names)
+
+
+def owners(lg, note, team):
+    """(time que ficou com o jogador, time de quem veio a pick ou None se ela não foi trocada)"""
+    if lg == "nfl":
+        i = nfl_from(note)
+        return team, i if i != team else None
+    # na NBA quase metade das trocas é feita na noite do draft: um time escolhe e o jogador já vai para outro
+    last = nba_to(note) or team
+    first = nba_from(note) or (nba_via(note) if last == team else None) or team
+    return last, first if first != last else None
+
+
+# prospects da NBA: a ESPN não tem lista (a de 2027 veio vazia em 23/12/2026); quando tiver, entra sozinha
+LEAGUES = {
+    "nfl": {"path": "football/leagues/nfl", "out": OUT, "live": ((4, 20), (5, 3))},
+    "nba": {"path": "basketball/leagues/nba", "out": os.path.join(OUT, "nba"), "live": ((6, 20), (7, 10))},
+}
 
 
 def ref(o):
@@ -67,8 +99,8 @@ def player(d):
     return [pid, name, (d.get("position") or {}).get("abbreviation"), cid, college(cid) if cid else None]
 
 
-def picks(year):
-    d = get(BASE.format(year) + "/rounds")
+def picks(lg, year):
+    d = get(CORE.format(LEAGUES[lg]["path"], year) + "/rounds")
     todo = [p for r in (d or {}).get("items", []) for p in r.get("picks", [])]
     with ThreadPoolExecutor(8) as ex:
         ath = list(ex.map(lambda p: get(ref(p["athlete"])) if p.get("athlete") else None, todo))
@@ -78,13 +110,13 @@ def picks(year):
     # rodada, pick geral, time, dono original da pick, compensatória (0 ou 1), jogador
     out = []
     for p, w in zip(todo, who):
-        team, note = ref_id(p.get("team")), p.get("tradeNote") or ""
-        out.append([p["round"], p["overall"], team, origin(note, team), int("compensatory" in note.lower()), *w])
+        note = p.get("tradeNote") or ""
+        out.append([p["round"], p["overall"], *owners(lg, note, ref_id(p.get("team"))), int("compensatory" in note.lower()), *w])
     return out
 
 
-def prospects(year):
-    d = get(BASE.format(year) + "/athletes?limit=300")
+def prospects(lg, year):
+    d = get(CORE.format(LEAGUES[lg]["path"], year) + "/athletes?limit=300")
     with ThreadPoolExecutor(8) as ex:
         ath = [a for a in ex.map(lambda x: get(ref(x)), (d or {}).get("items", [])) if a]
         rank = [next((int(x.get("value") or 0) for x in a.get("attributes") or [] if x.get("name") == "overall"), 0) for a in ath]
@@ -92,38 +124,45 @@ def prospects(year):
     return sorted([[r, *w] for r, w in zip(rank, who) if r], key=lambda x: x[0])
 
 
-def write(name, data):
-    with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
+def write(folder, name, data):
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    force = "--force" in sys.argv
+def update(lg, force):
+    out = LEAGUES[lg]["out"]
+    os.makedirs(out, exist_ok=True)
     today = dt.date.today()
     try:
-        with open(os.path.join(OUT, "next.json"), encoding="utf-8") as f:
+        with open(os.path.join(out, "next.json"), encoding="utf-8") as f:
             old = json.load(f)
     except (OSError, ValueError):
         old = {}
-    live = today.month == 4 and today.day >= 20 or today.month == 5 and today.day <= 3
+    first, last = LEAGUES[lg]["live"]
+    live = first <= (today.month, today.day) <= last
     fresh = time.time() - old.get("updated", 0) < 20 * 3600 and not live
     for year in range(FIRST, today.year + 1):
-        path = os.path.join(OUT, f"{year}.json")
+        path = os.path.join(out, f"{year}.json")
         if os.path.exists(path) and not force and (year < today.year or fresh):
             continue
-        rows = picks(year)
+        rows = picks(lg, year)
         if rows:
-            write(f"{year}.json", rows)
-        print(f"draft {year}: {len(rows or [])} picks")
+            write(out, f"{year}.json", rows)
+        print(f"draft {lg} {year}: {len(rows or [])} picks")
     if fresh and not force:
         return
-    years = [y for y in range(FIRST, today.year + 1) if os.path.exists(os.path.join(OUT, f"{y}.json"))]
+    years = [y for y in range(FIRST, today.year + 1) if os.path.exists(os.path.join(out, f"{y}.json"))]
     # até o draft do ano acontecer, o próximo é o deste ano
     nxt = years[-1] + 1 if years else today.year
-    rows = prospects(nxt) or (old.get("prospects") if old.get("year") == nxt else [])
-    write("next.json", {"updated": int(time.time()), "years": years, "year": nxt, "prospects": rows})
-    print(f"prospects {nxt}: {len(rows)}")
+    rows = prospects(lg, nxt) or (old.get("prospects") if old.get("year") == nxt else [])
+    write(out, "next.json", {"updated": int(time.time()), "years": years, "year": nxt, "prospects": rows})
+    print(f"prospects {lg} {nxt}: {len(rows)}")
+
+
+def main():
+    only = [a for a in sys.argv[1:] if a in LEAGUES]
+    for lg in only or LEAGUES:
+        update(lg, "--force" in sys.argv)
 
 
 if __name__ == "__main__":
