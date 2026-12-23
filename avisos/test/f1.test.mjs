@@ -28,7 +28,7 @@ test("quali e sprint; treino não avisa", () => {
 });
 
 test("ultrapassagem e volta não mudam nada", () => {
-  const read = (o) => JSON.stringify(readEvent("f1", gp(run(1, "Race", "in", o))));
+  const read = (o) => JSON.stringify(readEvent("f1", gp(run(1, "Race", "in", { date: "2027-03-14T15:00Z", ...o }))));
   assert.equal(read({ lap: 3 }), read({ lap: 9, order: [5829, 868, 5579, 4665] }));
 });
 
