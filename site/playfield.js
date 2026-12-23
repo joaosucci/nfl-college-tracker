@@ -780,7 +780,7 @@ class PlayField {
       if (!run) return;
       const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
       this.last = now;
-      this.advance(dt);
+      if (!document.getElementById("sheet")?.open) this.advance(dt); // espera quem abriu a explicação de uma falta
       this.draw();
       this.raf = requestAnimationFrame(tick);
     };
@@ -938,8 +938,13 @@ class PlayField {
     tag.textContent = done ? s.tag : "Jogada";
     tag.className = `pf-tag${!done ? "" : s.tdSide || s.fg ? " good" : s.turnover ? " turn" : s.noPlay ? " flag" : s.fail ? " fail" : ""}`;
     // o resultado só aparece quando a jogada termina na tela
-    this.$(".pf-text").textContent = done ? s.text : "…";
-    this.$(".pf-sub").textContent = done ? [s.sub, s.tdSide ? pfConversion(p) : ""].filter(Boolean).join(" ") : "";
+    const fouls = done ? foulsIn(pfText(p).pen, p, this.ctx) : [];
+    const own = s.noPlay && fouls.find((f) => s.text.includes(f.name)); // jogada anulada: a falta já é o texto da legenda
+    let text = esc(done ? s.text : "…");
+    if (own) text = text.replace(esc(own.name), () => foulBtn(own, this.ctx.lg));
+    const rest = fouls.filter((f, i) => f !== own && fouls.findIndex((g) => g.name === f.name) === i);
+    this.$(".pf-text").innerHTML = text;
+    this.$(".pf-sub").innerHTML = done ? [esc([s.sub, s.tdSide ? pfConversion(p) : ""].filter(Boolean).join(" ")), ...rest.map((f) => foulBtn(f, this.ctx.lg))].filter(Boolean).join(" ") : "";
   }
 }
 

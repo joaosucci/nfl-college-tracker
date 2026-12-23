@@ -82,8 +82,14 @@ jobs:
           [ -f site/push.json ] || exit 0
           curl -fsS -m 20 -o /dev/null "$(python3 -c 'import json; print(json.load(open("site/push.json"))["url"])')/status" || true
 
-  deploy:
+  # abre as páginas principais antes de publicar; se alguma quebrar, o site continua na versão anterior
+  test:
     needs: update
+    if: needs.update.outputs.changed == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/testes.yml
+
+  deploy:
+    needs: [update, test]
     if: needs.update.outputs.changed == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:

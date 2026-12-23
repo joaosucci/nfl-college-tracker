@@ -24,6 +24,14 @@ cd site && python3 -m http.server 8000
 # abra http://localhost:8000
 ```
 
+## Testes
+
+`tests/site.test.js` abre as páginas principais nos tamanhos de celular, tablet e computador, com os dados salvos e sem a ESPN. Roda em cada pull request e antes de cada publicação; se falhar, o site continua na versão anterior.
+
+```bash
+npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
+```
+
 ## Atualizar na hora
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
@@ -47,6 +55,11 @@ sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, co
 `scripts/translate.py` traduz títulos e resumos com o Workers AI, na cota grátis do Cloudflare, usando o mesmo `CLOUDFLARE_API_TOKEN` dos
 avisos. A tradução fica no campo `pt` de cada notícia em `report.json`, ao lado do original. Se um número mudar na tradução, ela é
 recusada; o que não foi traduzido aparece em inglês e é tentado de novo na rodada seguinte.
+
+## Faltas nas jogadas
+
+`site/fouls.js` transforma o nome da falta, no texto da jogada, em botão que abre a explicação da página Regras. O texto vem de
+`PENALTIES` e `CFB_DIFF` (`site/rules.js`); falta nova precisa entrar também em `FOULS`.
 
 ## Transferências
 
@@ -108,6 +121,8 @@ só com o site aberto pelo ícone na tela de início.
 - Além de liga e time, dá para seguir uma conferência, um bowl, o playoff ou as finais de conferência do college (`tagsOf`, em `games.js`).
 - Cada pessoa (conta do Google ou, sem ela, o aparelho) recebe até `DAILY_LIMIT` avisos por dia (`wrangler.jsonc`); o do dono não tem limite e é o único que usa o simulador.
   O dono vale para a conta: basta entrar com ela em outro aparelho. Sem conta: buscar "Código do dono" no site e digitar o código que aparece nas Preferências do primeiro.
+- Resumo da manhã e horário de silêncio (`avisos/src/manha.js`): no silêncio, o aviso é guardado e entra no resumo, que sai às 8h
+  (ou no fim do silêncio, se ele passar das 8h) com os resultados de ontem dos times favoritos ou com aviso ligado.
 - `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
   sem esse arquivo, a opção não aparece no site.
 - A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.
