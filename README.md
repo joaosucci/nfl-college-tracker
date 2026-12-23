@@ -108,6 +108,8 @@ só com o site aberto pelo ícone na tela de início.
 - Além de liga e time, dá para seguir uma conferência, um bowl, o playoff ou as finais de conferência do college (`tagsOf`, em `games.js`).
 - Cada pessoa (conta do Google ou, sem ela, o aparelho) recebe até `DAILY_LIMIT` avisos por dia (`wrangler.jsonc`); o do dono não tem limite e é o único que usa o simulador.
   O dono vale para a conta: basta entrar com ela em outro aparelho. Sem conta: buscar "Código do dono" no site e digitar o código que aparece nas Preferências do primeiro.
+- Resumo da manhã e horário de silêncio (`avisos/src/manha.js`): no silêncio, o aviso é guardado e entra no resumo, que sai às 8h
+  (ou no fim do silêncio, se ele passar das 8h) com os resultados de ontem dos times favoritos ou com aviso ligado.
 - `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
   sem esse arquivo, a opção não aparece no site.
 - A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.

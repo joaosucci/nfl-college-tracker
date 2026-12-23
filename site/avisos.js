@@ -50,6 +50,14 @@ const notices = {
   get on() { return !!this.rules && this.supported && Notification.permission === "granted"; },
   has(key, type) { return this.on && !!this.rules[key]?.includes(type); },
 
+  // resumo da manhã e horário de silêncio: { manha: true, silencio: [0, 7] }; quem envia é avisos/src/manha.js
+  get hours() { try { return JSON.parse(localStorage.getItem("avisosHora")) || {}; } catch { return {}; } },
+  async setHours(change) {
+    await this.allow();
+    localStorage.setItem("avisosHora", JSON.stringify({ ...this.hours, ...change }));
+    this.syncSoon();
+  },
+
   async post(path, body) {
     const r = await fetch(this.url + path, { method: "POST", body: JSON.stringify(body), keepalive: true });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -67,7 +75,7 @@ const notices = {
   session() { try { return JSON.parse(localStorage.getItem("conta"))?.token || ""; } catch { return ""; } },
   async sync() {
     if (!this.url || !this.on) return;
-    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
+    this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, hora: { ...this.hours, times: favs.list() }, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
     localStorage.setItem("avisosCodigo", this.me.code); // se o iPhone trocar a inscrição, o serviço reconhece o aparelho
   },
   syncSoon() {
@@ -127,6 +135,9 @@ function noticesHTML() {
   if (!notices.supported) return `<div class="pref"><span>Avisos</span><span class="muted">Abra o site pelo ícone na tela de início</span></div>`;
   return `<div class="pref-h">Avisos</div><p class="pref-msg" data-nmsg role="status" hidden></p>
     ${Object.entries(LEAGUES).map(([lg, l]) => `<details class="nt" data-nt="${lg}"><summary>${img(l.logo)}<b>${esc(l.name)}</b><span class="muted small" data-count="${lg}"></span></summary><div class="nt-body"></div></details>`).join("")}
+    <div class="pref"><span>Resumo da manhã<small class="muted" data-morning></small></span><button type="button" class="sw" role="switch" data-hour="manha" aria-label="Resumo da manhã"></button></div>
+    <div class="pref"><span>Horário de silêncio</span><button type="button" class="sw" role="switch" data-hour="silencio" aria-label="Horário de silêncio"></button></div>
+    <div class="quiet" data-quiet hidden>${[["De", "Início"], ["às", "Fim"]].map(([t, label]) => `<label>${t} <select class="btn" aria-label="${label} do silêncio">${Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h}h</option>`).join("")}</select></label>`).join("")}</div>
     <div class="pref"><span>Aviso de teste</span><button type="button" class="btn" data-ntest>Enviar</button></div>
     <div class="pref" data-me="used" hidden><span>Avisos de hoje</span><b></b></div>
     <div class="pref" data-me="code" hidden><span>Código do simulador</span><code class="pref-code"></code></div>
@@ -226,6 +237,17 @@ function paintNotices() {
     const count = (re, one, many) => { const n = mine.filter((k) => re.test(k)).length; return n ? `${n} ${n === 1 ? one : many}` : ""; };
     text(s, [lit(lg) ? "Toda a liga" : "", count(/:c\d+$/, "conferência", "conferências"), count(/:(g\d+|cfp|ccg)$/, "bowl", "bowls"), count(/:\d+$/, "time", "times")].filter(Boolean).join(" · "));
   });
+  const hours = notices.on ? notices.hours : {}, quiet = hours.silencio;
+  each("[data-hour]", (b) => {
+    // com silêncio, o resumo vem sempre: é nele que aparece o que ficou guardado
+    attr(b, "aria-checked", !!quiet || (b.dataset.hour === "manha" && !!hours.manha));
+    b.disabled = b.dataset.hour === "manha" && !!quiet;
+  });
+  each("[data-morning]", (el) => text(el, `às ${quiet && (quiet[0] < quiet[1] ? quiet[0] <= 8 && 8 < quiet[1] : quiet[0] <= 8 || 8 < quiet[1]) ? quiet[1] : 8}h`));
+  each("[data-quiet]", (d) => {
+    d.hidden = !quiet;
+    if (quiet) d.querySelectorAll("select").forEach((x, i) => { if (+x.value !== quiet[i]) x.value = quiet[i]; });
+  });
   each("[data-nmsg]", (p) => { p.hidden = !notices.msg; text(p, notices.msg); });
   each("[data-me]", (d) => {
     const { me } = notices, k = d.dataset.me;
@@ -238,9 +260,9 @@ function paintNotices() {
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest?.("[data-star], [data-bell], [data-sw], [data-ntest]");
+  const b = e.target.closest?.("[data-star], [data-bell], [data-sw], [data-hour], [data-ntest]");
   if (!b || b.disabled) return;
-  const { star, bell, sw, type } = b.dataset;
+  const { star, bell, sw, type, hour } = b.dataset;
   notices.msg = "";
   if (star) {
     if (isTeamKey(star)) favs.toggle(...star.split(":")); else { favLeagues.toggle(star); if (!favLeagues.has(star)) notices.clear(star); }
@@ -249,9 +271,18 @@ document.addEventListener("click", (e) => {
   else {
     notices.busy = true;
     // começa dentro do toque: o iPhone exige para pedir a permissão
-    (sw ? notices.toggle(sw, type) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
+    const { manha, silencio } = notices.on ? notices.hours : {};
+    (sw ? notices.toggle(sw, type) : hour === "manha" ? notices.setHours({ manha: !manha }) : hour ? notices.setHours({ silencio: silencio ? null : [0, 7] }) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
   }
   paintNotices();
+});
+document.addEventListener("change", (e) => {
+  const box = e.target.closest?.("[data-quiet]");
+  if (!box) return;
+  const [from, to] = [...box.querySelectorAll("select")].map((x) => +x.value);
+  // início igual ao fim não é um horário: empurra o outro uma hora
+  const silencio = from !== to ? [from, to] : e.target === box.querySelector("select") ? [from, (from + 1) % 24] : [(to + 23) % 24, to];
+  notices.setHours({ silencio }).catch((err) => { notices.msg = err.message; }).then(paintNotices);
 });
 document.addEventListener("submit", (e) => {
   if (!e.target.matches("[data-claim]")) return;
