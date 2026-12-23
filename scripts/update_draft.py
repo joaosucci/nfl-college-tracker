@@ -149,17 +149,23 @@ def fill_ids(out):
         if name[:4].isdigit():
             with open(os.path.join(out, name), encoding="utf-8") as f:
                 years[name] = json.load(f)
+    words = {p["id"]: {name_key(w) for w in p["n"].split()} for p in players}
+    changed = dict.fromkeys(years, 0)
+    for name, rows in years.items():
+        for r in rows:
+            if r[5] in words and not words[r[5]] & {name_key(w) for w in r[6].split()}:  # id de outra pessoa (Turiaf vinha com o de Drummond)
+                r[5] = None
+                changed[name] += 1
     used = {r[5] for rows in years.values() for r in rows}
     for name, rows in years.items():
-        found = 0
         for r in rows:
             who = ids.get(name_key(r[6])) or ()
             if not r[5] and len(who) == 1 and not used & who:  # nome repetido (pai e filho) fica sem
                 r[5] = next(iter(who))
-                found += 1
-        if found:
+                changed[name] += 1
+        if changed[name]:
             write(out, name, rows)
-            print(f"draft nba {name[:4]}: {found} ids pelo nome")
+            print(f"draft nba {name[:4]}: {changed[name]} ids acertados pelo nome")
 
 
 def update(lg, force):
