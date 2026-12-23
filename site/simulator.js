@@ -3,7 +3,7 @@
 "use strict";
 
 const nflPlayoffsStarted = () => (state.nfl.playoffGames || []).some((g) => g.teams.every(isKnown));
-const nflPostTabs = (on) => subTabs(on, [["playoffs", "Playoffs", "#/nfl/playoffs"], ["simulador", "Simulador", "#/nfl/simulador"],
+const nflPostTabs = (on) => subTabs(on, [["playoffs", "Playoffs", "#/nfl/playoffs"], ["simulador", "Simulador", "#/nfl/simulador"], ["palpites", "Palpites", "#/nfl/palpites"],
   ...(nflPlayoffsStarted() ? [] : [["torcer", "Para quem torcer", "#/nfl/torcer"]])]);
 
 // ------------------------------------------------------------------ dados

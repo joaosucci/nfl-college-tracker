@@ -9,48 +9,50 @@ function advance(a, b, games) {
   return a.team.id === w ? a : b;
 }
 
-// Chave da NFL. confs: [{ abbr, seeds: [{ team, seed }] }]; winner(a, b) dá o id de quem passou (ou nada);
-// match(a, b) monta o quadro do jogo. Usada nos playoffs de verdade e no simulador.
-function nflBracketHTML({ key, confs, winner, match }) {
-  const passed = (a, b) => {
-    const w = a?.team && b?.team ? winner(a, b) : null;
+// Chave da NFL. confs: [{ abbr, seeds: [{ team, seed }] }]; winner(a, b, rodada) dá o id de quem passou (ou nada);
+// match(a, b, rodada) monta o quadro do jogo; rodada 0 = Wild Card, 3 = Super Bowl. points: pontos de cada rodada, nos palpites.
+// Usada nos playoffs de verdade, no simulador e nos palpites.
+function nflBracketHTML({ key, confs, winner, match, points }) {
+  const passed = (a, b, round) => {
+    const w = a?.team && b?.team ? winner(a, b, round) : null;
     return w ? (a.team.id === w ? a : b) : null;
   };
   const sides = confs.map((c) => {
     const s = Object.fromEntries(c.seeds.map((t) => [t.seed, t]));
     const wc = [[2, 7], [3, 6], [4, 5]].map(([x, y]) => [s[x], s[y]]);
-    const wcWinners = wc.map(([x, y]) => passed(x, y));
+    const wcWinners = wc.map(([x, y]) => passed(x, y, 0));
     let div = [[s[1], { fallback: "Pior seed restante" }], [{ fallback: "Vencedor WC" }, { fallback: "Vencedor WC" }]];
     if (wcWinners.every(Boolean)) {
       const r = [...wcWinners].sort((p, q) => p.seed - q.seed);
       div = [[s[1], r[2]], [r[0], r[1]]];
     }
-    const divWinners = div.map(([x, y]) => passed(x, y));
+    const divWinners = div.map(([x, y]) => passed(x, y, 1));
     const confGame = [divWinners[0] || { fallback: "Vencedor" }, divWinners[1] || { fallback: "Vencedor" }];
-    const champ = passed(confGame[0], confGame[1]);
+    const champ = passed(confGame[0], confGame[1], 2);
     return { c, s, wc, div, confGame, champ };
   });
   // árvore de cada conferência: Wild Card → Divisional → final de conferência
   const tree = (x) => {
-    const wcNodes = x.wc.map(([a, b]) => ({ match: match(a, b) }));
+    const wcNodes = x.wc.map(([a, b]) => ({ match: match(a, b, 0) }));
     const nodeOf = (t) => (t?.team ? (t.seed === 1 ? { bye: t } : wcNodes.find((_, i) => x.wc[i].some((w) => w?.team?.id === t.team.id))) : null);
     const decided = x.div.every(([a, b]) => a?.team && b?.team);
     const loose = [wcNodes[2], wcNodes[1], wcNodes[0]].map((n) => ({ ...n, loose: true }));
     const divNodes = x.div.map(([a, b], i) => ({
-      match: match(a, b),
+      match: match(a, b, 1),
       kids: decided ? [nodeOf(a), nodeOf(b)] : i === 0 ? [{ bye: x.s[1] }, loose[0]] : [loose[1], loose[2]],
     }));
-    return { match: match(x.confGame[0], x.confGame[1]), kids: divNodes };
+    return { match: match(x.confGame[0], x.confGame[1], 2), kids: divNodes };
   };
+  const head = (name, i) => (points ? `${name} · ${points[i]} ${points[i] > 1 ? "pts" : "pt"}` : name);
   return bracketHTML({
     key,
     left: tree(sides[0]),
     right: tree(sides[1]),
-    final: { match: match(...sides.map((x) => x.champ || { fallback: `Campeão ${x.c.abbr}` })) },
-    heads: ["Wild Card", "Divisional", "Final"],
+    final: { match: match(...sides.map((x) => x.champ || { fallback: `Campeão ${x.c.abbr}` }), 3) },
+    heads: ["Wild Card", "Divisional", "Final"].map(head),
     leftTitle: confs[0].abbr,
     rightTitle: confs[1].abbr,
-    finalTitle: "Super Bowl",
+    finalTitle: head("Super Bowl", 3),
   });
 }
 

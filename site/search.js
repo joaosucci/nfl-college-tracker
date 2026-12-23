@@ -268,6 +268,7 @@ function searchPages() {
   add("NFL · Classificação", "#/nfl", `nfl classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
   add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
   add("Simulador de playoffs", "#/nfl/simulador", `${PO} simular simulacao simulator simulation machine cenarios scenarios e se what if escolher vencedores pick winners ${LEAGUE_WORDS.nfl}`);
+  add("Palpites dos playoffs", "#/nfl/palpites", `${PO} palpite palpitar bolao aposta apostas picks pick em pickem predictions previsao prediction challenge acertos ${LEAGUE_WORDS.nfl}`);
   add("Para quem torcer", "#/nfl/torcer", `torcida torcendo rooting guide root for secar resultados que ajudam vaga ${PO} ${LEAGUE_WORDS.nfl}`);
   add("College · Rankings", "#/cfb/rankings", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp ${now("cfb")}`, { tags: "ap" });
   add("College · Classificação", "#/cfb", `${LEAGUE_WORDS.cfb} football classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`);

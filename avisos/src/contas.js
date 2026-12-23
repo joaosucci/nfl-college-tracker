@@ -8,6 +8,7 @@
 // pessoa o digita no app. O segredo impede que um código visto por outra pessoa sirva para ela entrar.
 import { DurableObject } from "cloudflare:workers";
 import { json } from "./http.js";
+import { seasonOf, maxAge, fetchWildCard, validPicks, cleanName } from "./bolao.js";
 
 const CERTS = "https://www.googleapis.com/oauth2/v3/certs";
 const LOGIN_TTL = 10 * 60e3; // tempo para digitar o código
@@ -63,9 +64,9 @@ export async function accounts(req, env, url) {
     const user = await db.claim(await sha(b.secret), String(b.code || ""), await sha(token));
     return user ? json({ token, user }) : json({ error: "código errado ou vencido" }, 403);
   }
-  if (!["/dados", "/sair", "/apagar"].includes(path)) return json({ error: "não existe" }, 404);
+  if (!["/dados", "/bolao", "/sair", "/apagar"].includes(path)) return json({ error: "não existe" }, 404);
   const session = typeof b?.token === "string" ? await sha(b.token) : "";
-  const out = path === "/dados" ? await db.sync(session, b.set) : path === "/sair" ? await db.leave(session) : await db.erase(session);
+  const out = path === "/dados" ? await db.sync(session, b.set) : path === "/bolao" ? await db.bolao(session, b) : path === "/sair" ? await db.leave(session) : await db.erase(session);
   if (path === "/apagar" && out) { await env.VIGIA.get(env.VIGIA.idFromName("unico")).forget(out.id); return json({}); }
   return out ? json(out) : json({ error: "sessão encerrada" }, 401);
 }
@@ -107,7 +108,9 @@ export class Contas extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT, name TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS data (user TEXT, k TEXT, v TEXT, PRIMARY KEY (user, k));
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT, seen INTEGER);
-      CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, user TEXT, code TEXT, tries INTEGER, at INTEGER);`);
+      CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, user TEXT, code TEXT, tries INTEGER, at INTEGER);
+      CREATE TABLE IF NOT EXISTS bolao (id INTEGER PRIMARY KEY, user TEXT, season INTEGER, name TEXT, picks TEXT, UNIQUE (user, season));
+      CREATE TABLE IF NOT EXISTS bolao_info (season INTEGER PRIMARY KEY, json TEXT, at INTEGER);`);
   }
   one(q, ...a) { return [...this.sql.exec(q, ...a)][0]; }
 
@@ -163,12 +166,45 @@ export class Contas extends DurableObject {
     return { user, data };
   }
 
+  // jogos do Wild Card e hora de fechar; sem resposta da ESPN, vale a última que veio
+  async wildCard(season) {
+    const old = this.one("SELECT * FROM bolao_info WHERE season = ?", season);
+    const info = old && JSON.parse(old.json), now = Date.now();
+    if (old && now - old.at < maxAge(info, now)) return info;
+    try {
+      const fresh = await fetchWildCard(season) || info;
+      this.sql.exec("INSERT OR REPLACE INTO bolao_info VALUES (?, ?, ?)", season, JSON.stringify(fresh || null), now);
+      return fresh;
+    } catch (e) { console.log("bolao", String(e)); return info; }
+  }
+
+  // palpites dos playoffs: grava os da pessoa, se ainda dá tempo, e devolve quem está no ranking
+  async bolao(hash, { picks, name }) {
+    if (!this.who(hash)) return null;
+    const season = seasonOf(Date.now()), info = await this.wildCard(season);
+    const user = this.who(hash); // a conta pode ter sido apagada durante a espera
+    if (!user) return null;
+    const closed = !!info && (info.started || Date.now() >= info.lock);
+    let refused = false;
+    if (picks !== undefined) {
+      if (info && !closed && validPicks(picks, info.games)) {
+        this.sql.exec("INSERT INTO bolao (user, season, name, picks) VALUES (?, ?, ?, ?) ON CONFLICT (user, season) DO UPDATE SET picks = excluded.picks", user.id, season, cleanName(user.name.split(" ")[0]) || "Sem nome", JSON.stringify(picks));
+      } else refused = true;
+    }
+    if (typeof name === "string" && cleanName(name)) this.sql.exec("UPDATE bolao SET name = ? WHERE user = ? AND season = ?", cleanName(name), user.id, season);
+    const players = [...this.sql.exec("SELECT * FROM bolao WHERE season = ? ORDER BY id", season)].map((r) => {
+      const p = JSON.parse(r.picks), me = r.user === user.id;
+      return { id: r.id, name: r.name, n: p.flat().length, ...(me && { me }), ...((me || closed) && { picks: p }) };
+    }).filter((p) => p.n || p.me);
+    return { season, open: !!info && !closed, closed, lock: info?.lock, tbd: info?.tbd, games: info?.games, refused, players };
+  }
+
   leave(hash) { this.sql.exec("DELETE FROM sessions WHERE hash = ?", hash); return {}; }
 
   erase(hash) {
     const user = this.who(hash);
     if (!user) return null;
-    for (const t of ["data", "sessions", "logins"]) this.sql.exec(`DELETE FROM ${t} WHERE user = ?`, user.id);
+    for (const t of ["data", "bolao", "sessions", "logins"]) this.sql.exec(`DELETE FROM ${t} WHERE user = ?`, user.id);
     this.sql.exec("DELETE FROM users WHERE id = ?", user.id);
     return { id: user.id };
   }

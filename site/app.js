@@ -55,6 +55,7 @@ function route(keepScroll = false, force = false) {
   // atualização automática: só a lista de jogos é redesenhada (e só o que mudou). A página do jogo tem o próprio relógio;
   // as outras páginas ficam paradas para não fechar o que você abriu nem piscar.
   if (keepScroll && a === "time") { drawTeamSchedule(); drawTeamNext(); } // placar ao vivo na página do time
+  if (keepScroll && a === "nfl" && b === "palpites") { updateBolao(); return; }
   if (keepScroll && !force && !(a === "jogos" || !parts.length || b === "jogos")) return;
   if (keepScroll && (["time", "jogador", "bowl", "jogo", "simular", "mapa"].includes(a) || (a === "favoritos" && state.editFavs))) return;
   try {
@@ -95,6 +96,7 @@ function route(keepScroll = false, force = false) {
     else if (LEAGUES[a] && b === "mais") renderLeagueMore(a);
     else if (a === "nfl" && b === "playoffs") renderNFLPlayoffs();
     else if (a === "nfl" && b === "simulador") renderSimulator();
+    else if (a === "nfl" && b === "palpites") renderBolao();
     else if (a === "nfl" && b === "torcer") renderRooting(c);
     else if (a === "cfb" && b === "playoffs") renderCFBPlayoffs();
     else if (a === "cfb") renderCFB(b);
