@@ -1,4 +1,4 @@
-/* Dados ao vivo da ESPN: placar, classificação, estatística dos jogos em andamento e botão Atualizar. */
+/* Dados ao vivo da ESPN (uma função por liga, em LIVE): placar, classificação, estatística dos jogos em andamento e botão Atualizar. */
 "use strict";
 
 // ------------------------------------------------------------------ Estatística ao vivo
@@ -109,11 +109,10 @@ async function refreshLiveStats(lg) {
     const c = boxCache[g.id];
     return !c || (c.state !== "post" && Date.now() - c.at > wait);
   });
-  const slug = lg === "cfb" ? "college-football" : "nfl";
   for (let i = 0; i < due.length; i += 6) {
     await Promise.all(due.slice(i, i + 6).map(async (g) => {
       try {
-        const d = await espn(`${ESPN_SITE}/${slug}/summary?event=${encodeURIComponent(g.id)}`);
+        const d = await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(g.id)}`);
         boxCache[g.id] = { at: Date.now(), state: d.header?.competitions?.[0]?.status?.type?.state, d: { boxscore: { players: d.boxscore?.players }, scoringPlays: d.scoringPlays } };
       } catch (e) { /* tenta de novo na próxima */ }
     }));
@@ -128,8 +127,6 @@ async function updateLiveStats() {
 }
 
 // ------------------------------------------------------------------ atualização na hora (direto da ESPN)
-const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/football";
-const ESPN_STAND = "https://site.api.espn.com/apis/v2/sports/football";
 async function espn(url) {
   const r = await fetch(url, { cache: "no-store" });
   if (!r.ok) throw new Error(`ESPN respondeu ${r.status}`);
@@ -177,74 +174,81 @@ async function nflNextWeek(sb) {
   const type = sb.season?.type, w = sb.week?.number;
   if (!w || (type !== 2 && type !== 3) || (type === 3 && w >= 4)) return [];
   const [t, n] = type === 2 ? (w < 18 ? [2, w + 1] : [3, 1]) : [3, w + 1];
-  return (await espn(`${ESPN_SITE}/nfl/scoreboard?seasontype=${t}&week=${n}`)).events || [];
+  return (await espn(`${espnSite("nfl")}/scoreboard?seasontype=${t}&week=${n}`)).events || [];
 }
 // Cada parte vale sozinha: se a ESPN falhar numa (rankings, por exemplo), as outras atualizam e ela fica como estava.
-const CFB_SB = `${ESPN_SITE}/college-football/scoreboard?groups=80&limit=300`;
-async function refreshLive() {
-  const nflNow = espn(`${ESPN_SITE}/nfl/scoreboard`), cfbNow = espn(CFB_SB);
-  const got = await Promise.allSettled([
-    nflNow,
-    nflNow.then(nflNextWeek),
-    cfbNow,
-    // na época dos bowls, o placar da semana já é o da pós-temporada
-    cfbNow.catch(() => null).then((d) => (d?.season?.type === 3 ? d : espn(`${CFB_SB}&seasontype=3`))),
-    espn(`${ESPN_STAND}/nfl/standings?level=3`),
-    espn(`${ESPN_STAND}/college-football/standings?group=80&level=3`),
-    espn(`${ESPN_SITE}/college-football/rankings`),
-  ]);
-  const [nflSb, nflNext, cfbSb, cfbPost, nflSt, cfbSt, rk] = got.map((r) => (r.status === "fulfilled" ? r.value : null));
-  const part = (data, apply) => {
-    if (!data) return false;
-    try { apply(data); return true; } catch (e) { console.error(e); return false; }
-  };
-  const nflOk = part(nflSb, (d) => {
-    const now = (d.events || []).map(jsGame), nowIds = new Set(now.map((g) => g.id));
-    // se a semana seguinte falhar, fica com a que já estava na tela
-    const later = nflNext ? nflNext.map(jsGame) : (state.nfl.games || []).filter((g) => g.state === "pre");
-    state.nfl.games = [...now, ...later.filter((g) => !nowIds.has(g.id))];
-    state.nfl.week = d.week?.number ?? state.nfl.week;
-    if (d.season?.type === 3) {
-      const byId = Object.fromEntries((state.nfl.playoffGames || []).map((g) => [g.id, g]));
-      state.nfl.games.forEach((g) => (byId[g.id] = { ...byId[g.id], ...g }));
-      state.nfl.playoffGames = Object.values(byId);
-    }
-  });
-  const cfbOk = part(cfbSb, (d) => { state.cfb.games = (d.events || []).map(jsGame); });
-  part(cfbPost, (d) => {
-    const games = (d.events || []).map(jsGame);
-    state.cfb.postGames = games;
-    state.cfb.cfpGames = games.filter((g) => g.note && g.note.includes("Playoff"));
-  });
-  part(nflSt, (d) => {
-    state.nfl.conferences = d.children.map((conf) => {
-      const divisions = conf.children.map((dv) => ({ name: dv.name, abbr: dv.abbreviation, teams: dv.standings.entries.map(jsStandingRow) }));
-      const seeds = divisions.flatMap((x) => x.teams).filter((t) => /^\d+$/.test(t.seed || "") && +t.seed <= 7).sort((a, b) => +a.seed - +b.seed);
-      return { name: conf.name, abbr: conf.abbreviation, divisions, seeds };
+const settle = async (list) => (await Promise.allSettled(list)).map((r) => (r.status === "fulfilled" ? r.value : null));
+function part(data, apply) {
+  if (!data) return false;
+  try { apply(data); return true; } catch (e) { console.error(e); return false; }
+}
+// Quem busca placar, classificação e o que mais a liga tiver. Liga nova: uma função aqui, que devolve true se o placar chegou.
+const LIVE = {
+  async nfl() {
+    const now = espn(boardUrl("nfl"));
+    const [board, next, table] = await settle([now, now.then(nflNextWeek), espn(`${espnStand("nfl")}/standings?level=3`)]);
+    const d = state.nfl;
+    part(table, (x) => {
+      d.conferences = x.children.map((conf) => {
+        const divisions = conf.children.map((dv) => ({ name: dv.name, abbr: dv.abbreviation, teams: dv.standings.entries.map(jsStandingRow) }));
+        const seeds = divisions.flatMap((v) => v.teams).filter((t) => /^\d+$/.test(t.seed || "") && +t.seed <= 7).sort((a, b) => +a.seed - +b.seed);
+        return { name: conf.name, abbr: conf.abbreviation, divisions, seeds };
+      });
     });
-  });
-  part(cfbSt, (d) => {
-    const confs = [];
-    const collect = (node) => {
-      if (node.standings?.entries?.length) confs.push({ name: node.name, abbr: node.abbreviation, teams: node.standings.entries.map(jsStandingRow) });
-      (node.children || []).forEach(collect);
-    };
-    (d.children || []).forEach(collect);
-    if (confs.length) state.cfb.conferences = sortConfs(confs);
-  });
-  part(rk, (d) => {
-    const rankings = {};
-    for (const r of d.rankings || []) {
-      rankings[r.type] = {
-        name: r.name, headline: r.headline,
-        teams: (r.ranks || []).map((x) => ({ rank: x.current, previous: x.previous, record: x.recordSummary, ...jsTeamBrief(x.team) })),
+    return part(board, (x) => {
+      const games = (x.events || []).map(jsGame), ids = new Set(games.map((g) => g.id));
+      // se a semana seguinte falhar, fica com a que já estava na tela
+      const later = next ? next.map(jsGame) : (d.games || []).filter((g) => g.state === "pre");
+      d.games = [...games, ...later.filter((g) => !ids.has(g.id))];
+      d.week = x.week?.number ?? d.week;
+      if (x.season?.type === 3) {
+        const byId = Object.fromEntries((d.playoffGames || []).map((g) => [g.id, g]));
+        d.games.forEach((g) => (byId[g.id] = { ...byId[g.id], ...g }));
+        d.playoffGames = Object.values(byId);
+      }
+    });
+  },
+  async cfb() {
+    const now = espn(boardUrl("cfb"));
+    const [board, post, table, polls] = await settle([
+      now,
+      // na época dos bowls, o placar da semana já é o da pós-temporada
+      now.catch(() => null).then((x) => (x?.season?.type === 3 ? x : espn(`${boardUrl("cfb")}&seasontype=3`))),
+      espn(`${espnStand("cfb")}/standings?group=80&level=3`),
+      espn(`${espnSite("cfb")}/rankings`),
+    ]);
+    const d = state.cfb;
+    part(post, (x) => {
+      d.postGames = (x.events || []).map(jsGame);
+      d.cfpGames = d.postGames.filter((g) => g.note && g.note.includes("Playoff"));
+    });
+    part(table, (x) => {
+      const confs = [];
+      const collect = (node) => {
+        if (node.standings?.entries?.length) confs.push({ name: node.name, abbr: node.abbreviation, teams: node.standings.entries.map(jsStandingRow) });
+        (node.children || []).forEach(collect);
       };
-    }
-    if (Object.keys(rankings).length) state.cfb.rankings = rankings;
-  });
+      (x.children || []).forEach(collect);
+      if (confs.length) d.conferences = sortConfs(confs);
+    });
+    part(polls, (x) => {
+      const rankings = {};
+      for (const r of x.rankings || []) {
+        rankings[r.type] = {
+          name: r.name, headline: r.headline,
+          teams: (r.ranks || []).map((y) => ({ rank: y.current, previous: y.previous, record: y.recordSummary, ...jsTeamBrief(y.team) })),
+        };
+      }
+      if (Object.keys(rankings).length) d.rankings = rankings;
+    });
+    return part(board, (x) => { d.games = (x.events || []).map(jsGame); });
+  },
+};
+async function refreshLive() {
+  const ok = await settle(loadedLeagues().filter((lg) => LIVE[lg]).map((lg) => LIVE[lg]()));
   normalize();
   // sem nenhum placar, a página continua dizendo de quando são os dados
-  if (!nflOk && !cfbOk) throw new Error("ESPN sem placar");
+  if (!ok.some(Boolean)) throw new Error("ESPN sem placar");
   state.rosters = {};
   state.liveAt = state.fullAt = new Date();
 }
@@ -252,9 +256,8 @@ async function refreshLive() {
 // Classificação e rankings pesam 5 vezes mais e só mudam quando um jogo acaba. Devolve true se algum acabou.
 const isOn = (g) => g.state === "in" || (g.state === "pre" && !g.tbd && Math.abs(Date.now() - new Date(g.date) - 30 * 60e3) < 32 * 60e3);
 async function refreshScores() {
-  const urls = { nfl: `${ESPN_SITE}/nfl/scoreboard`, cfb: CFB_SB };
-  const on = Object.keys(urls).filter((lg) => LEAGUES[lg].games().some(isOn));
-  const got = await Promise.allSettled(on.map((lg) => espn(urls[lg])));
+  const on = loadedLeagues().filter((lg) => LEAGUES[lg].games().some(isOn));
+  const got = await Promise.allSettled(on.map((lg) => espn(boardUrl(lg))));
   if (!got.some((r) => r.status === "fulfilled")) throw new Error("ESPN sem placar");
   let ended = false;
   got.forEach((r, i) => {
@@ -276,7 +279,7 @@ function showUpdated() {
   const el = document.getElementById("updated");
   if (state.liveAt) el.textContent = `Atualizado às ${state.liveAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}, direto da ESPN`;
   else {
-    const up = state.nfl.updated || state.cfb.updated;
+    const up = loadedLeagues().map((lg) => state[lg].updated).find(Boolean);
     if (up) el.textContent = `Atualizado em ${new Date(up).toLocaleString("pt-BR")}`;
   }
 }
@@ -320,7 +323,7 @@ async function onRefreshClick() {
     const files = [...doc.querySelectorAll("script[src], link[rel=stylesheet]")]
       .map((el) => new URL(el.getAttribute("src") || el.getAttribute("href"), location.href))
       .filter((u) => u.origin === location.origin);
-    await Promise.all([...files, "data/nfl.json", "data/cfb.json"].map((u) => again(u).catch(() => {})));
+    await Promise.all([...files, ...loadedLeagues().map((lg) => `data/${lg}.json`)].map((u) => again(u).catch(() => {})));
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) reg.update().catch(() => {});
   } catch (e) {

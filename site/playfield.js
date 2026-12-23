@@ -522,9 +522,8 @@ async function pfParticipants(ctx, p) {
   };
   let parts = null;
   try {
-    const league = ctx.lg === "cfb" ? "college-football" : "nfl";
     const ev = encodeURIComponent(ctx.event);
-    const j = await get(`https://sports.core.api.espn.com/v2/sports/football/leagues/${league}/events/${ev}/competitions/${ev}/plays/${encodeURIComponent(p.id)}`);
+    const j = await get(`${espnCore(ctx.lg)}/events/${ev}/competitions/${ev}/plays/${encodeURIComponent(p.id)}`);
     parts = (j.participants || []).map((x) => ({ type: x.type, id: (x.athlete?.$ref || "").match(/athletes\/(\d+)/)?.[1] })).filter((x) => x.id);
     const passer = (j.participants || []).find((x) => x.type === "passer");
     if (ctx.lg === "nfl" && passer?.playStatistics?.$ref && /reception|passing touchdown|fumble/i.test(p.type?.text || "")) {
@@ -1007,11 +1006,11 @@ function simSnapshot(full, playId) {
 async function simLoad(lg, id) {
   const S = (state.sim = state.sim || { games: {} });
   const k = `${lg}:${id}`;
-  if (!S.games[k]) S.games[k] = await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(id)}`);
+  if (!S.games[k]) S.games[k] = await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}`);
   return S.games[k];
 }
 async function renderSim(lg = SIM_GAME.lg, id = SIM_GAME.id) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
+  lg = LEAGUES[lg] ? lg : "nfl";
   const here = location.hash;
   app.innerHTML = '<p class="muted">Carregando simulação…</p>';
   const S = (state.sim = state.sim || { games: {} });

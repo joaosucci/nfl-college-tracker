@@ -2,19 +2,11 @@
 "use strict";
 
 const state = {
-  nfl: null, cfb: null, players: {}, basePlayers: {}, rosters: {},
+  nfl: null, cfb: null, depth: {}, players: {}, basePlayers: {}, rosters: {},
   nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || "{}"),
   liveAt: null,
 };
 const app = document.getElementById("app");
-// Ligas do site. Para uma liga nova aparecer nas bolinhas de Jogos e do Report, basta incluir aqui.
-// games = placar mais novo da liga (o calendário inteiro vem de data/schedule.json, em games.js); money = moeda dos salários, se a liga tem contratos no site
-const LEAGUES = {
-  nfl: { name: "NFL", logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png", money: "USD", games: () => [...(state.nfl.playoffGames || []), ...(state.nfl.games || [])] },
-  cfb: { name: "College", logo: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png", games: () => [...(state.cfb.postGames || []), ...(state.cfb.cfpGames || []), ...(state.cfb.games || [])] },
-};
-const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
-const HEADSHOT = { nfl: "nfl", cfb: "college-football" };
 
 // ------------------------------------------------------------------ utilidades
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -44,7 +36,7 @@ const num = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR"));
 // número que a ESPN manda como texto: "1,595" vira "1.595" e "3.9" vira "3,9"
 const brNum = (s) => String(s ?? "").replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+/g, (m) => m.replace(/[.,]/g, (c) => (c === "," ? "." : ",")));
 const playerHref = (lg, id) => `#/jogador/${lg}/${encodeURIComponent(id)}`;
-const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${HEADSHOT[lg]}/players/full/${id}.png`;
+const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${LEAGUES[lg].photos}/players/full/${id}.png`;
 
 // Filtro de ligas: bolinha com o logo, colorida = ligada, cinza = desligada. Liga que nunca foi mexida começa ligada.
 const lgOn = (filter, lg) => filter[lg] !== false;
@@ -71,6 +63,9 @@ async function load(name) {
   if (!r.ok) throw new Error(`Não consegui carregar ${name}.json`);
   return r.json();
 }
+// dados de uma liga (data/<liga>.json), baixados uma vez só; quem não é "start" chega por aqui quando faz falta
+const leagueLoads = {};
+const loadLeague = (lg) => (leagueLoads[lg] = leagueLoads[lg] || load(lg).then((d) => { state[lg] = d; normalize(); }).catch((e) => { delete leagueLoads[lg]; throw e; }));
 async function loadPlayers(lg, again = false) {
   if (!state.basePlayers[lg] || again) {
     const ps = await load(`players-${lg}`);
@@ -120,16 +115,15 @@ const CONF_ORDER = ["sec", "big10", "big12", "acc", "ind", "american", "mwest", 
 const confRank = (c) => { const i = CONF_ORDER.indexOf(String(c.abbr || "").toLowerCase()); return i < 0 ? 99 : i; };
 const sortConfs = (list) => [...list].sort((a, b) => confRank(a) - confRank(b));
 function normalize() {
-  state.cfb.conferences = sortConfs(state.cfb.conferences);
-  state.nfl.conferences.forEach((c) => c.divisions.forEach((d) => (d.teams = sortTeams(d.teams))));
-  state.cfb.conferences.forEach((c) => (c.teams = sortTeams(c.teams)));
+  if (state.cfb) state.cfb.conferences = sortConfs(state.cfb.conferences);
+  loadedLeagues().forEach((lg) => state[lg].conferences?.forEach((c) => (c.divisions || [c]).forEach((d) => (d.teams = sortTeams(d.teams)))));
 }
 
 function allTeams(lg) {
   const d = state[lg];
   if (!d) return [];
-  if (lg === "nfl") return d.conferences.flatMap((c) => c.divisions.flatMap((dv) => dv.teams.map((t, i) => ({ ...t, conference: c.abbr, division: dv.name, divRank: i + 1 }))));
-  return d.conferences.flatMap((c) => c.teams.map((t, i) => ({ ...t, conference: confLabel(c), divRank: i + 1 })));
+  // com divisões (NFL) ou só com conferências (college)
+  return (d.conferences || []).flatMap((c) => (c.divisions ? c.divisions.flatMap((dv) => dv.teams.map((t, i) => ({ ...t, conference: c.abbr, division: dv.name, divRank: i + 1 }))) : c.teams.map((t, i) => ({ ...t, conference: confLabel(c), divRank: i + 1 }))));
 }
 const teamMap = (lg) => Object.fromEntries(allTeams(lg).map((t) => [t.id, t]));
 

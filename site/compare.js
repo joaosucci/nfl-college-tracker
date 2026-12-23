@@ -4,7 +4,7 @@
 // ------------------------------------------------------------------ Comparador de jogadores e de times
 const LOWER_BETTER = new Set(["int", "fum", "fl"]);
 async function renderCompare(lg, mode, a, b) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
+  lg = LEAGUES[lg] ? lg : "nfl";
   mode = mode === "t" ? "t" : "j";
   const seg = `<h1>Comparar</h1>${subTabs(mode, [["j", "Jogadores", `#/comparar/${lg}/j`], ["t", "Times", `#/comparar/${lg}/t`]])}`;
   const go = (x, y) => { location.hash = `#/comparar/${lg}/${mode}/${encodeURIComponent(x || "-")}/${encodeURIComponent(y || "-")}`; };
@@ -74,7 +74,7 @@ async function renderCompare(lg, mode, a, b) {
   }
   app.innerHTML = `${seg}
     <div class="cmp-pick">${sel("cmp-a", T[0])}<span>x</span>${sel("cmp-b", T[1])}</div>
-    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(lg === "nfl" ? t.division || "" : t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
+    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(t.division || t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
     ${body}`;
   ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => go(i === 0 ? e.target.value : T[0]?.id, i === 1 ? e.target.value : T[1]?.id)));
 }

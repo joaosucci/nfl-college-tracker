@@ -62,8 +62,7 @@ function playerCard(lg, p, label) {
 // ------------------------------------------------------------------ Página do jogador
 async function renderPlayer(lg, id) {
   app.innerHTML = '<p class="muted">Carregando jogador…</p>';
-  const slug = lg === "nfl" ? "nfl" : "college-football";
-  const base = `https://site.web.api.espn.com/apis/common/v3/sports/football/${slug}/athletes/${encodeURIComponent(id)}`;
+  const base = `${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`;
   let info, stats, log;
   try {
     [info, stats, log] = await Promise.all([espn(base), espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog`).catch(() => null)]);
@@ -85,9 +84,9 @@ async function renderPlayer(lg, id) {
     ["Altura", fmtHeight(a.displayHeight)],
     ["Peso", fmtWeight(a.displayWeight)],
     ["Nascimento", [a.displayDOB, a.displayBirthPlace].filter(Boolean).join(" · ")],
-    [lg === "nfl" ? "Experiência" : "Ano", a.displayExperience],
+    [LEAGUES[lg].pro ? "Experiência" : "Ano", a.displayExperience],
     ["Draft", a.displayDraft],
-    ["College", lg === "nfl" ? a.college?.name : ""],
+    ["College", LEAGUES[lg].pro ? a.college?.name : ""],
   ].filter(([, v]) => v);
   const status = a.status?.name && a.status.name !== "Active" ? `<span class="tag">${esc(a.status.name)}</span>` : "";
   const inj = (a.injuries || [])[0];
@@ -137,6 +136,6 @@ async function renderPlayer(lg, id) {
     <div id="contract"></div>
     ${gamelog}
     ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
-  if (lg === "nfl") fillContract(String(id), location.hash);
+  if (LEAGUES[lg].has.salary) fillContract(String(id), location.hash);
 }
 const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral" };

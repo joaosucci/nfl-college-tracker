@@ -1,4 +1,4 @@
-"""Calendário da temporada inteira (site/data/schedule.json): todos os jogos de cada liga, separados por semana.
+"""Calendário da temporada inteira (site/data/schedule-<liga>.json): todos os jogos da liga, separados por semana.
 
 A aba Jogos e a aba Jogos de cada liga abrem qualquer dia ou semana a partir daqui; o placar ao vivo entra por cima, no navegador.
 Semana que já acabou não é baixada de novo.
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import datetime as dt
 
-SITE = "https://site.api.espn.com/apis/site/v2/sports/football"
-LEAGUES = {"nfl": ("nfl", ""), "cfb": ("college-football", "&groups=80&limit=400")}
+SITE = "https://site.api.espn.com/apis/site/v2/sports"
+LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400")}
 SETTLED = dt.timedelta(hours=24)  # a ESPN ainda corrige placares depois do jogo
 NFL_POST = {"Wild Card": "Wild Card", "Divisional Round": "Divisional", "Conference Championships": "Finais de conferência"}
 
@@ -97,13 +97,11 @@ def build(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     return {"season": season, "teams": teams, "weeks": weeks}
 
 
-def run(get_json, saved: dict, now: dt.datetime) -> dict:
-    out = {}
-    for lg in LEAGUES:
-        try:
-            out[lg] = build(lg, get_json, saved.get(lg) or {}, now)
-        except (RuntimeError, KeyError, IndexError) as e:
-            print(f"Calendário {lg}: {e}")
-            out[lg] = saved.get(lg) or {"season": None, "teams": {}, "weeks": []}
-        print(f"Calendário {lg}: {sum(len(w['games']) for w in out[lg]['weeks'])} jogos")
+def run(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
+    try:
+        out = build(lg, get_json, saved, now)
+    except (RuntimeError, KeyError, IndexError) as e:
+        print(f"Calendário {lg}: {e}")
+        out = saved or {"season": None, "teams": {}, "weeks": []}
+    print(f"Calendário {lg}: {sum(len(w['games']) for w in out['weeks'])} jogos")
     return out

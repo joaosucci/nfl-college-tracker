@@ -2,20 +2,6 @@
    playoffs...). leagueAt() diz de qual liga e aba é o endereço aberto; paintLeagueBar() desenha a faixa. */
 "use strict";
 
-// Abas de cada liga: [chave, nome, endereço]. Liga nova: uma entrada aqui, com as abas que ela tiver.
-const LEAGUE_TABS = {
-  nfl: [["resumo", "Resumo", "#/nfl/resumo"], ["jogos", "Jogos", "#/nfl/jogos"], ["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"],
-    ["stats", "Estatísticas", "#/estatisticas/nfl"], ["transf", "Transferências", "#/transferencias"], ["mais", "Mais", "#/nfl/mais"]],
-  cfb: [["resumo", "Resumo", "#/cfb/resumo"], ["jogos", "Jogos", "#/cfb/jogos"], ["ranking", "Rankings", "#/cfb/rankings"], ["tabela", "Classificação", "#/cfb"], ["playoffs", "Playoffs", "#/cfb/playoffs"],
-    ["stats", "Estatísticas", "#/estatisticas/cfb"], ["transf", "Transferências", "#/transferencias/cfb"], ["mais", "Mais", "#/cfb/mais"]],
-};
-// O que fica dentro de "Mais": [ícone, nome, endereço]
-const LEAGUE_MORE = {
-  nfl: [["bars", "Power ranking", "#/estatisticas/nfl/power"], ["versus", "Comparar", "#/comparar/nfl/j"], ["person", "Técnicos", "#/tecnicos/nfl"], ["cup", "Recordes", "#/recordes/nfl"], ["map", "Mapa", "#/mapa/nfl"], ["book", "Regras", "#/regras"]],
-  cfb: [["bars", "Power ranking", "#/estatisticas/cfb/power"], ["versus", "Comparar", "#/comparar/cfb/j"], ["person", "Técnicos", "#/tecnicos/cfb"], ["map", "Mapa", "#/mapa/cfb"], ["book", "Como funciona o college", "#/cfb/como-funciona"], ["book", "Regras", "#/regras"]],
-};
-const FIRST_SEASON = { nfl: 2002, cfb: 2004 }; // a primeira que a ESPN tem completa
-
 let lastLeague = "nfl"; // as páginas que servem para todas (regras) abrem na última liga vista
 // { lg, tab, year } do endereço aberto, ou null fora das páginas de liga
 function leagueAt() {
@@ -23,7 +9,7 @@ function leagueAt() {
   const of = (x) => (LEAGUES[x] ? x : null);
   if (LEAGUES[a]) return { lg: a, tab: { playoffs: "playoffs", simulador: "playoffs", palpites: "playoffs", torcer: "playoffs", bowls: "playoffs", resumo: "resumo", jogos: "jogos", rankings: "ranking", mais: "mais", "como-funciona": "mais" }[b] || "tabela" };
   if (a === "estatisticas") return { lg: of(b) || state.statsLg, tab: c === "power" ? "mais" : "stats" };
-  if (a === "transferencias") return { lg: b === "cfb" ? "cfb" : "nfl", tab: "transf" };
+  if (a === "transferencias") return { lg: of(b) || "nfl", tab: "transf" };
   if (a === "draft") return { lg: "nfl", tab: "transf" };
   if (a === "temporadas") return { lg: of(b) || "nfl", tab: null, year: pastYear(of(b) || "nfl", c) };
   if (a === "comparar" || a === "recordes" || a === "mapa") return { lg: of(b) || "nfl", tab: "mais" };
@@ -41,14 +27,14 @@ function paintLeagueBar() {
   if (!at) { beforeLeague = location.hash || "#/jogos"; bar.innerHTML = ""; return; }
   const { lg, tab, year } = at, now = +state[lg].season;
   lastLeague = lg;
-  const years = Array.from({ length: now - FIRST_SEASON[lg] + 1 }, (_, i) => now - i);
+  const years = Array.from({ length: now - LEAGUES[lg].first + 1 }, (_, i) => now - i);
   bar.innerHTML = `<div class="lgbar-in">
       <a class="lgbar-btn" href="${esc(beforeLeague)}" aria-label="Voltar">${icon("left")}</a>
       <a class="lgbar-logo" href="#/${lg}/resumo" aria-label="${esc(LG_NAME[lg])}"><img src="${esc(LEAGUES[lg].logo)}" alt=""></a>
       <div class="lgbar-name"><h1>${esc(LG_NAME[lg])}</h1><select id="league-season" aria-label="Temporada">${years.map((y) => `<option ${y === (year || now) ? "selected" : ""}>${y}</option>`).join("")}</select></div>
       <button type="button" class="lgbar-btn lgbar-reload" data-reload aria-label="Atualizar">${icon("reload")}</button>${followHTML(lg)}
     </div>
-    ${year ? "" : `<nav class="lgbar-tabs" aria-label="${esc(LG_NAME[lg])}">${LEAGUE_TABS[lg].map(([k, name, href]) => `<a href="${href}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`}`;
+    ${year ? "" : `<nav class="lgbar-tabs" aria-label="${esc(LG_NAME[lg])}">${LEAGUES[lg].tabs.map(([k, name, href]) => `<a href="${href}" ${k === tab ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>`}`;
   document.getElementById("league-panel").innerHTML = panelHTML(lg);
   document.getElementById("league-season").addEventListener("change", (e) => {
     location.hash = +e.target.value === now ? `#/${lg}/resumo` : `#/temporadas/${lg}/${e.target.value}`;
@@ -65,7 +51,7 @@ const txTabs = (on) => subTabs(on, [["transferencias", "Transferências", "#/tra
 const cfbPostTabs = (on) => subTabs(on, [["playoffs", "Playoff", "#/cfb/playoffs"], ["bowls", "Bowls", "#/cfb/bowls"]]);
 
 function renderLeagueMore(lg) {
-  app.innerHTML = `<h2 class="sr-only">Mais</h2><div class="tiles">${LEAGUE_MORE[lg].map(([ic, name, href]) => `<a href="${href}">${icon(ic)}<span>${name}</span></a>`).join("")}</div>`;
+  app.innerHTML = `<h2 class="sr-only">Mais</h2><div class="tiles">${LEAGUES[lg].more.map(([ic, name, href]) => `<a href="${href}">${icon(ic)}<span>${name}</span></a>`).join("")}</div>`;
 }
 
 // líderes da temporada: um quadro só, com a troca entre as quatro estatísticas

@@ -3,14 +3,15 @@
 
 // ------------------------------------------------------------------ Meus times
 const pickTile = (lg, t) => `<button type="button" class="fav-pick" data-lg="${lg}" data-id="${esc(t.id)}" aria-pressed="${favs.has(lg, t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span></button>`;
-// escolha dos times: uma liga por vez; NFL por divisão, college por conferência (fechadas, porque são muitas)
+// escolha dos times: uma liga por vez; por divisão ou, onde não há, por conferência (fechadas, porque no college são muitas)
 function pickerHTML() {
   const lg = (state.pickLg ||= "nfl");
   const grid = (teams) => `<div class="fav-grid">${teams.map((t) => pickTile(lg, t)).join("")}</div>`;
   const conf = (c) => ({ name: confLabel(c), teams: [...c.teams].sort((a, b) => (a.short || a.name).localeCompare(b.short || b.name)) });
-  const groups = lg === "nfl"
-    ? `<div class="pick-divs">${state.nfl.conferences.flatMap((c) => c.divisions).map((dv) => `<section><h4>${esc(dv.name)}</h4>${grid(dv.teams)}</section>`).join("")}</div>`
-    : state.cfb.conferences.map(conf).map((c) => `<details class="pick-conf" ${state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
+  const confs = state[lg]?.conferences || [];
+  const groups = confs[0]?.divisions
+    ? `<div class="pick-divs">${confs.flatMap((c) => c.divisions).map((dv) => `<section><h4>${esc(dv.name)}</h4>${grid(dv.teams)}</section>`).join("")}</div>`
+    : confs.map(conf).map((c) => `<details class="pick-conf" ${state.pickOpen?.has(c.name) ? "open" : ""} data-conf="${esc(c.name)}"><summary><b>${esc(c.name)}</b><span class="muted small" data-n></span></summary>${grid(c.teams)}</details>`).join("");
   return `<div class="card picker">
     <input id="pick-filter" class="btn" type="search" placeholder="Procurar time" aria-label="Procurar time" autocomplete="off">
     <div id="pick-hits" hidden></div>
@@ -87,7 +88,7 @@ async function renderFavorites() {
     try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
     const h = teamHighlights(players, id);
     const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
-    const pos = lg === "nfl" ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
+    const pos = t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
       <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record)}</span></span></a>
       <div class="fav-alerts">${followHTML(`${lg}:${id}`)}</div>${panelHTML(`${lg}:${id}`)}

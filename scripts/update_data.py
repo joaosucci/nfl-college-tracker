@@ -633,6 +633,50 @@ def write(name: str, data) -> None:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def update_nfl(board: dict, now: str) -> dict:
+    nfl = build_nfl()
+    write("players-nfl.json", fetch_players("nfl", nfl["season"]))
+    nfl["games"] = [game_brief(e) for e in board.get("events", []) + nfl_next_week(board)]
+    nfl["week"] = (board.get("week") or {}).get("number")
+    nfl["updated"] = now
+    nfl["odds"] = fetch_odds("nfl", nfl["season"])
+    nfl["teamStats"] = fetch_teamstats("nfl")
+    print(f"NFL: {sum(len(d['teams']) for c in nfl['conferences'] for d in c['divisions'])} times")
+    return nfl
+
+
+def update_cfb(board: dict, now: str) -> dict:
+    cfb = build_cfb()
+    teams = [t for c in cfb["conferences"] for t in c["teams"]]
+    ids = sorted({t["id"] for t in teams})
+    players = enrich_cfb_offense(fetch_players("cfb", cfb["season"]), cfb["season"], ids)
+    write("players-cfb.json", cfbd.enrich(players, cfb["season"], teams, os.path.join(DATA_DIR, "cfbd-cfb.json")))
+    cfb["games"] = [game_brief(e) for e in board.get("events", [])]
+    cfb["updated"] = now
+    cfb["odds"] = fetch_odds("college-football", cfb["season"])
+    cfb["teamStats"] = fetch_teamstats("college-football")
+    print(f"College: {len(ids)} times")
+    return cfb
+
+
+# Liga nova: a chave é a do LEAGUES do site (site/leagues.js) e a função devolve o que vai em data/<liga>.json.
+UPDATES = {"nfl": update_nfl, "cfb": update_cfb}
+
+
+def update_all(boards: dict, saved: dict, now: str) -> tuple[dict, list]:
+    """Atualiza cada liga por conta própria: a que falhar fica com os dados que já tinha. Devolve (dados, ligas que falharam)."""
+    data, failed = {}, []
+    for lg, update in UPDATES.items():
+        try:
+            data[lg] = update(boards.get(lg) or {"events": []}, now)
+            write(f"{lg}.json", data[lg])
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::{lg} não atualizou ({type(e).__name__}: {e})")  # aparece no resumo da rotina no GitHub
+            data[lg] = saved.get(lg) or {}
+            failed.append(lg)
+    return data, failed
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true", help="atualiza mesmo sem jogos recentes")
@@ -649,34 +693,17 @@ def main() -> int:
 
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
 
-    nfl = build_nfl()
-    nfl_ids = [t["id"] for c in nfl["conferences"] for d in c["divisions"] for t in d["teams"]]
-    write("players-nfl.json", fetch_players("nfl", nfl["season"]))
-    nfl["games"] = [game_brief(e) for e in boards["nfl"].get("events", []) + nfl_next_week(boards["nfl"])]
-    nfl["week"] = (boards["nfl"].get("week") or {}).get("number")
-    nfl["updated"] = now
-    nfl["odds"] = fetch_odds("nfl", nfl["season"])
-    nfl["teamStats"] = fetch_teamstats("nfl")
-    write("nfl.json", nfl)
-    print(f"NFL: {len(nfl_ids)} times")
-
-    cfb = build_cfb()
-    cfb_ids = sorted({t["id"] for c in cfb["conferences"] for t in c["teams"]})
-    cfb_players = enrich_cfb_offense(fetch_players("cfb", cfb["season"]), cfb["season"], cfb_ids)
-    cfb_teams = [t for c in cfb["conferences"] for t in c["teams"]]
-    cfb_players = cfbd.enrich(cfb_players, cfb["season"], cfb_teams, os.path.join(DATA_DIR, "cfbd-cfb.json"))
-    write("players-cfb.json", cfb_players)
-    cfb["games"] = [game_brief(e) for e in boards["cfb"].get("events", [])]
-    cfb["updated"] = now
-    cfb["odds"] = fetch_odds("college-football", cfb["season"])
-    cfb["teamStats"] = fetch_teamstats("college-football")
-    write("cfb.json", cfb)
-    print(f"College: {len(cfb_ids)} times")
-
-    write("coaches.json", build_coaches(nfl, cfb))
-    report.run(get_json, boards, nfl, cfb, DATA_DIR)
-    write("schedule.json", schedule.run(get_json, load_saved("schedule.json"), dt.datetime.now(dt.timezone.utc)))
-    write("meta.json", {"updated": now})
+    data, failed = update_all(boards, saved, now)
+    if len(failed) == len(UPDATES):
+        return 1
+    if data["nfl"] and data["cfb"]:
+        write("coaches.json", build_coaches(data["nfl"], data["cfb"]))
+        report.run(get_json, boards, data["nfl"], data["cfb"], DATA_DIR)
+    for lg in UPDATES:
+        name = f"schedule-{lg}.json"
+        write(name, schedule.run(lg, get_json, load_saved(name), dt.datetime.now(dt.timezone.utc)))
+    if not failed:  # com falha, a próxima rodada tenta de novo
+        write("meta.json", {"updated": now})
     return 0
 
 

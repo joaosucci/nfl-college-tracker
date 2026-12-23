@@ -1,0 +1,53 @@
+/* Fichas: o que muda de um esporte e de uma liga para outra. É o primeiro script; as páginas leem daqui em vez de perguntar "é a NFL?".
+   Esporte novo: uma linha em SPORTS. Liga nova: uma entrada em LEAGUES, os dados em data/<liga>.json e data/schedule-<liga>.json
+   (scripts/) e quem busca o placar em LIVE (live.js). Aba que a liga não tem fica fora de "tabs". */
+"use strict";
+
+// Bolinhas da aba Jogos. As ligas de cada esporte são as do LEAGUES com o mesmo "sport", na ordem de lá.
+const SPORTS = [
+  { id: "fa", name: "Futebol americano", icon: "football" },
+];
+
+/* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
+   start = os dados são baixados ao abrir o site (as outras só quando fazem falta)
+   games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
+   first = primeira temporada que a ESPN tem completa; money = moeda dos salários, se a liga tem contratos no site
+   pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
+   has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
+   transfers = [nome, começo do endereço] da página de transferências
+   tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
+   pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
+const LEAGUES = {
+  nfl: {
+    name: "NFL", sport: "fa", path: "football/nfl", board: "", photos: "nfl", start: true, first: 2002, money: "USD", pro: true,
+    logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
+    has: { depth: true, draft: true, salary: true, coordinators: true },
+    transfers: ["Transferências", "#/transferencias/"],
+    games: () => [...(state.nfl?.playoffGames || []), ...(state.nfl?.games || [])],
+    tabs: [["resumo", "Resumo", "#/nfl/resumo"], ["jogos", "Jogos", "#/nfl/jogos"], ["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"],
+      ["stats", "Estatísticas", "#/estatisticas/nfl"], ["transf", "Transferências", "#/transferencias"], ["mais", "Mais", "#/nfl/mais"]],
+    more: [["bars", "Power ranking", "#/estatisticas/nfl/power"], ["versus", "Comparar", "#/comparar/nfl/j"], ["person", "Técnicos", "#/tecnicos/nfl"], ["cup", "Recordes", "#/recordes/nfl"], ["map", "Mapa", "#/mapa/nfl"], ["book", "Regras", "#/regras"]],
+    pages: { "": () => renderNFL(), playoffs: () => renderNFLPlayoffs(), simulador: () => renderSimulator(), palpites: () => renderBolao(), torcer: (id) => renderRooting(id) },
+  },
+  cfb: {
+    name: "College", sport: "fa", path: "football/college-football", board: "?groups=80&limit=300", photos: "college-football", start: true, first: 2004,
+    logo: "https://a.espncdn.com/redesign/assets/img/icons/NCAASports_Football.png",
+    has: {},
+    transfers: ["Transfer portal", "#/transferencias/cfb/"],
+    games: () => [...(state.cfb?.postGames || []), ...(state.cfb?.cfpGames || []), ...(state.cfb?.games || [])],
+    tabs: [["resumo", "Resumo", "#/cfb/resumo"], ["jogos", "Jogos", "#/cfb/jogos"], ["ranking", "Rankings", "#/cfb/rankings"], ["tabela", "Classificação", "#/cfb"], ["playoffs", "Playoffs", "#/cfb/playoffs"],
+      ["stats", "Estatísticas", "#/estatisticas/cfb"], ["transf", "Transferências", "#/transferencias/cfb"], ["mais", "Mais", "#/cfb/mais"]],
+    more: [["bars", "Power ranking", "#/estatisticas/cfb/power"], ["versus", "Comparar", "#/comparar/cfb/j"], ["person", "Técnicos", "#/tecnicos/cfb"], ["map", "Mapa", "#/mapa/cfb"], ["book", "Como funciona o college", "#/cfb/como-funciona"], ["book", "Regras", "#/regras"]],
+    pages: { "": (item, page) => renderCFB(page), playoffs: () => renderCFBPlayoffs() },
+  },
+};
+const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
+const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);
+const loadedLeagues = () => Object.keys(LEAGUES).filter((lg) => state[lg]);
+
+// ------------------------------------------------------------------ endereços da ESPN
+const espnSite = (lg) => `https://site.api.espn.com/apis/site/v2/sports/${LEAGUES[lg].path}`;
+const espnStand = (lg) => `https://site.api.espn.com/apis/v2/sports/${LEAGUES[lg].path}`;
+const espnWeb = (lg) => `https://site.web.api.espn.com/apis/common/v3/sports/${LEAGUES[lg].path}`;
+const espnCore = (lg) => `https://sports.core.api.espn.com/v2/sports/${LEAGUES[lg].path.replace("/", "/leagues/")}`;
+const boardUrl = (lg) => `${espnSite(lg)}/scoreboard${LEAGUES[lg].board}`;

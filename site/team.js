@@ -6,8 +6,7 @@ async function fetchRoster(lg, id) {
   const cache = state.rosters; // o Atualizar troca este objeto; quem já estava buscando termina no antigo
   const key = `${lg}:${id}`;
   if (!cache[key]) {
-    const slug = lg === "nfl" ? "nfl" : "college-football";
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/roster`, { cache: "no-cache" });
+    const r = await fetch(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/roster`, { cache: "no-cache" });
     if (!r.ok) throw new Error("roster");
     cache[key] = await r.json();
   }
@@ -28,7 +27,7 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
         .sort((a, b) => (a.position?.abbreviation || "").localeCompare(b.position?.abbreviation || "") || (+a.jersey || 0) - (+b.jersey || 0))
         .map((a) => {
           const st = statsById[a.id];
-          const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "Novato" : `${a.experience.years} anos`) : "") : a.experience?.displayValue || "";
+          const exp = LEAGUES[lg].pro ? (a.experience?.years != null ? (a.experience.years === 0 ? "Novato" : `${a.experience.years} anos`) : "") : a.experience?.displayValue || "";
           const inj = (a.injuries || []).length ? `<span class="tag">${esc(a.injuries[0].status || "lesão")}</span>` : "";
           const hl = highlightIds.has(String(a.id)) ? ' <span title="Destaque">★</span>' : "";
           return `<tr>
@@ -45,7 +44,7 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
         })
         .join("");
       return `<h3 style="margin-top:18px">${esc(GROUP_NAMES[g.position] || g.position)} · ${g.items.length}</h3>
-        <div class="card roster scroll"><table><thead><tr><th>#</th><th class="l">Jogador</th><th class="l">Pos</th><th class="hide-sm">Idade</th><th class="hide-sm">Alt.</th><th class="hide-sm">Peso (${prefs.units === "metric" ? "kg" : "lb"})</th><th class="l hide-sm">${lg === "nfl" ? "Experiência" : "Ano"}</th><th class="l hide-sm">${lg === "nfl" ? "College" : ""}</th><th class="l">Temporada</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        <div class="card roster scroll"><table><thead><tr><th>#</th><th class="l">Jogador</th><th class="l">Pos</th><th class="hide-sm">Idade</th><th class="hide-sm">Alt.</th><th class="hide-sm">Peso (${prefs.units === "metric" ? "kg" : "lb"})</th><th class="l hide-sm">${LEAGUES[lg].pro ? "Experiência" : "Ano"}</th><th class="l hide-sm">${LEAGUES[lg].pro ? "College" : ""}</th><th class="l">Temporada</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     })
     .join("");
 }
@@ -53,9 +52,8 @@ function rosterHTML(lg, roster, statsById, highlightIds) {
 // ------------------------------------------------------------------ Calendário do time
 // Todos os jogos da temporada (regular + pós-temporada). O placar ao vivo vem do placar que o site já atualiza sozinho.
 async function loadTeamSchedule(lg, id, here) {
-  const slug = lg === "cfb" ? "college-football" : "nfl";
   const season = state[lg].season;
-  const base = `${ESPN_SITE}/${slug}/teams/${encodeURIComponent(id)}/schedule?season=${encodeURIComponent(season)}`;
+  const base = `${espnSite(lg)}/teams/${encodeURIComponent(id)}/schedule?season=${encodeURIComponent(season)}`;
   const [reg, post] = await Promise.all([espn(`${base}&seasontype=2`).catch(() => null), espn(`${base}&seasontype=3`).catch(() => null)]);
   if (location.hash !== here) return;
   const el = document.getElementById("schedule");
@@ -94,7 +92,7 @@ function drawTeamSchedule() {
     const { e, c, op, st } = r;
     const d = new Date(e.date);
     const when = d.toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
-    const tag = e.seasonType?.type === 3 ? (c.notes?.[0]?.headline || "Pós-temporada").replace(/ Presented by .*/, "") : lg === "nfl" && e.week?.number ? `Semana ${e.week.number}` : e.week?.number ? `Semana ${e.week.number}` : "";
+    const tag = e.seasonType?.type === 3 ? (c.notes?.[0]?.headline || "Pós-temporada").replace(/ Presented by .*/, "") : e.week?.number ? `Semana ${e.week.number}` : "";
     const where = op.homeAway === "home" ? "@" : c.neutralSite ? "x" : "vs";
     const opT = op.team || {};
     const logo = opT.logos?.[0]?.href || opT.logo || "";
@@ -143,8 +141,8 @@ async function renderTeam(lg, id) {
     const r = (d.rankings.cfp?.teams || []).find((x) => x.id === id) || (d.rankings.ap?.teams || []).find((x) => x.id === id);
     if (r) rank = `#${r.rank}`;
   } else if (t.seed && +t.seed <= 7) rank = `Seed ${t.seed}`;
-  const group = lg === "nfl" ? t.division : t.conference.replace(/^.*\((.+)\)$/, "$1"); // "Southeastern Conference (SEC)" vira "SEC"
-  const facts = [["Pontos feitos", t.pf], ["Pontos sofridos", t.pa], ["Saldo", t.diff], [lg === "nfl" ? "Na divisão" : "Na conferência", lg === "nfl" ? t.div : t.conf], ["Sequência", t.streak]];
+  const group = t.division ? t.division : t.conference.replace(/^.*\((.+)\)$/, "$1"); // "Southeastern Conference (SEC)" vira "SEC"
+  const facts = [["Pontos feitos", t.pf], ["Pontos sofridos", t.pa], ["Saldo", t.diff], [t.division ? "Na divisão" : "Na conferência", t.division ? t.div : t.conf], ["Sequência", t.streak]];
   const tabs = [
     ["resumo", "Resumo", `<div class="card team-facts"><div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}
         <div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">IR <span id="ir-count"></span></button><div class="ir-pop modal" id="ir-pop" hidden><div class="modal-head"><h3>Injury report</h3><button class="x" aria-label="Fechar">×</button></div><div class="modal-body" id="injuries"><p class="muted">Carregando lesões…</p></div></div></div></div>
@@ -154,10 +152,10 @@ async function renderTeam(lg, id) {
       <h2>Destaques do elenco</h2><div id="highlights"><p class="muted">Carregando jogadores…</p></div>`],
     ["jogos", "Jogos", '<div id="schedule"><p class="muted">Carregando jogos…</p></div>'],
     ["elenco", "Elenco", `<div class="team-bar"><div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
-        <a class="btn" href="#/transferencias/${lg === "cfb" ? "cfb/" : ""}${esc(id)}">${lg === "cfb" ? "Transfer portal" : "Transferências"}</a>${lg === "nfl" ? `<a class="btn" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}</div>
+        <a class="btn" href="${LEAGUES[lg].transfers[1]}${esc(id)}">${LEAGUES[lg].transfers[0]}</a>${LEAGUES[lg].has.draft ? `<a class="btn" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}</div>
       <div id="roster"><p class="muted">Carregando elenco…</p></div>`],
     ["comissao", "Comissão", '<div id="coaches"><p class="muted">Carregando…</p></div>'],
-    ...(lg === "nfl" ? [["cap", "Salary cap", '<div id="cap"><p class="muted">Carregando…</p></div>']] : []),
+    ...(LEAGUES[lg].has.salary ? [["cap", "Salary cap", '<div id="cap"><p class="muted">Carregando…</p></div>']] : []),
     ["retro", "", ""], // o nome e o conteúdo entram em addRetroTab(), se a temporada do time acabou
   ];
   if (state.teamTab?.id !== `${lg}:${id}`) state.teamTab = { id: `${lg}:${id}`, k: "resumo" };
@@ -179,7 +177,7 @@ async function renderTeam(lg, id) {
   irPop.querySelector(".x").addEventListener("click", closeIR);
   irPop.addEventListener("click", (e) => e.stopPropagation());
   window.addEventListener("hashchange", closeIR, { once: true });
-  if (lg === "nfl") fillCap(id, location.hash);
+  if (LEAGUES[lg].has.salary) fillCap(id, location.hash);
   loadTeamSchedule(lg, id, location.hash);
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
@@ -213,7 +211,7 @@ async function renderTeam(lg, id) {
   const statsById = Object.fromEntries(players.filter((p) => p.t === id).map((p) => [String(p.id), p]));
   let roster, depth;
   try {
-    [roster, depth] = await Promise.all([fetchRoster(lg, id), lg === "nfl" ? fetchDepth(lg, id) : Promise.resolve(null)]);
+    [roster, depth] = await Promise.all([fetchRoster(lg, id), LEAGUES[lg].has.depth ? fetchDepth(lg, id) : Promise.resolve(null)]);
   } catch (e) {
     document.getElementById("roster").innerHTML = '<p class="muted">Não consegui carregar o elenco agora. Tente o botão Atualizar.</p>';
     document.getElementById("injuries").innerHTML = '<p class="muted">Não consegui carregar as lesões agora.</p>';
@@ -238,7 +236,7 @@ async function renderTeam(lg, id) {
   const info = (aid) => {
     const a = people[String(aid)] || {};
     const st = statsById[String(aid)];
-    const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
+    const exp = LEAGUES[lg].pro ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
     return { name: a.displayName || st?.n || "", jersey: a.jersey, pos: a.position?.abbreviation || st?.p, age: a.age, height: a.displayHeight, weight: a.displayWeight, exp, stats: st };
   };
   function drawRoster() {
@@ -283,7 +281,7 @@ async function fetchLeagueInjuries(lg) {
   const key = `inj:${lg}`;
   if (!(key in cache)) {
     try {
-      const d = await espn(`${ESPN_SITE}/${lg === "nfl" ? "nfl" : "college-football"}/injuries`);
+      const d = await espn(`${espnSite(lg)}/injuries`);
       const map = {};
       (d.injuries || []).forEach((t) => (t.injuries || []).forEach((i) => {
         const aid = (i.athlete?.links?.[0]?.href || "").match(/\/id\/(\d+)/)?.[1];
@@ -365,13 +363,13 @@ function roleBR(r) {
 function coachesHTML(lg, id, coaches) {
   const c = coaches[lg]?.[id];
   if (!c) return '<p class="muted">Sem dados da comissão técnica.</p>';
-  const head = c.head ? `${esc(c.head.name)}${c.head.exp ? ` <span class="muted small">(${esc(c.head.exp)}º ano${lg === "nfl" ? " no time" : ""})</span>` : ""}` : "—";
+  const head = c.head ? `${esc(c.head.name)}${c.head.exp ? ` <span class="muted small">(${esc(c.head.exp)}º ano${LEAGUES[lg].pro ? " no time" : ""})</span>` : ""}` : "—";
   const staff = c.staff || [];
   const oc = findRole(staff, /^offensive coordinator/i);
   const dc = findRole(staff, /^defensive coordinator/i);
   const st = findRole(staff, /special teams coordinator/i);
   const cell = (label, v) => `<div class="fact"><b style="font-size:19px">${v || "—"}</b><span>${label}</span></div>`;
-  let html = `<div class="card"><div class="facts coach-facts">${cell("Técnico principal", head)}${lg === "nfl" ? cell("Coordenador ofensivo", oc && esc(oc.name)) + cell("Coordenador defensivo", dc && esc(dc.name)) + cell("Special teams", st && esc(st.name)) : ""}</div>`;
+  let html = `<div class="card"><div class="facts coach-facts">${cell("Técnico principal", head)}${LEAGUES[lg].has.coordinators ? cell("Coordenador ofensivo", oc && esc(oc.name)) + cell("Coordenador defensivo", dc && esc(dc.name)) + cell("Special teams", st && esc(st.name)) : ""}</div>`;
   if (staff.length) {
     const groups = {};
     staff.forEach((x) => (groups[x.g] = groups[x.g] || []).push(x));
@@ -396,9 +394,9 @@ async function renderCoaches(only) {
     const c = coaches[lg]?.[t.id] || {};
     const s = c.staff || [];
     const nm = (x) => (x ? esc(x.name) : '<span class="muted">—</span>');
-    return `<tr><td>${teamLink(lg, t)}</td><td class="l">${c.head ? esc(c.head.name) : '<span class="muted">—</span>'}</td>${lg === "nfl"
+    return `<tr><td>${teamLink(lg, t)}</td><td class="l">${c.head ? esc(c.head.name) : '<span class="muted">—</span>'}</td>${LEAGUES[lg].has.coordinators
       ? `<td class="l">${nm(findRole(s, /^offensive coordinator/i))}</td><td class="l">${nm(findRole(s, /^defensive coordinator/i))}</td><td class="l hide-sm">${nm(findRole(s, /special teams coordinator/i))}</td>`
       : `<td class="l">${esc(t.conference)}</td>`}</tr>`;
   }).join("");
-  document.getElementById("coach-table").innerHTML = `<div class="card scroll"><table><thead><tr><th>Time</th><th class="l">Técnico principal</th>${lg === "nfl" ? '<th class="l">Coord. ofensivo</th><th class="l">Coord. defensivo</th><th class="l hide-sm">Special teams</th>' : '<th class="l">Conferência</th>'}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  document.getElementById("coach-table").innerHTML = `<div class="card scroll"><table><thead><tr><th>Time</th><th class="l">Técnico principal</th>${LEAGUES[lg].has.coordinators ? '<th class="l">Coord. ofensivo</th><th class="l">Coord. defensivo</th><th class="l hide-sm">Special teams</th>' : '<th class="l">Conferência</th>'}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }

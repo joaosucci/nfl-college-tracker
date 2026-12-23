@@ -72,7 +72,7 @@ const deficitCache = JSON.parse(localStorage.getItem("retroDeficits") || "{}");
 async function gameDeficit(lg, x) {
   const key = `${x.g.id}:${x.me.id}`;
   if (deficitCache[key]) return deficitCache[key];
-  const d = await espn(`${ESPN_SITE}/${lg === "cfb" ? "college-football" : "nfl"}/summary?event=${encodeURIComponent(x.g.id)}`);
+  const d = await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(x.g.id)}`);
   const home = x.me.homeAway === "home", worst = { by: 0 };
   for (const p of d.scoringPlays || []) {
     const [me, op] = home ? [p.homeScore, p.awayScore] : [p.awayScore, p.homeScore];

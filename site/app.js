@@ -44,6 +44,14 @@ function restoreScroll() {
 function route(keepScroll = false, force = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [a = "jogos", b, c] = parts;
+  // endereço de uma liga que ainda não foi baixada: baixa e abre de novo
+  const need = [a, b].find((x) => LEAGUES[x] && !state[x]);
+  if (need) {
+    const here = location.hash;
+    app.innerHTML = '<p class="muted">Carregando…</p>';
+    loadLeague(need).then(() => { if (location.hash === here) route(); }, () => { if (location.hash === here) app.innerHTML = '<p class="muted">Não consegui carregar esta liga agora.</p>'; });
+    return;
+  }
   const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
   document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   // aviso no item Jogos quando tem jogo acontecendo
@@ -68,7 +76,7 @@ function route(keepScroll = false, force = false) {
     }
     else if (a === "jogador") renderPlayer(b, c);
     else if (a === "bowl") renderGame("cfb", b);
-    else if (a === "jogo") renderGame(b === "cfb" ? "cfb" : "nfl", c);
+    else if (a === "jogo") renderGame(LEAGUES[b] ? b : "nfl", c);
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches(b);
     else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else renderTransactions(b); }
@@ -83,7 +91,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "preferencias") renderPrefs();
     else if (a === "entrar") renderLogin(b);
     else if (a === "estatisticas") {
-      if (b === "nfl" || b === "cfb") state.statsLg = b;
+      if (LEAGUES[b]) state.statsLg = b;
       if (c === "times") renderTeamRank(state.statsLg);
       else if (c === "power") renderPower(state.statsLg);
       else {
@@ -94,13 +102,7 @@ function route(keepScroll = false, force = false) {
     else if (LEAGUES[a] && b === "resumo") renderLeagueHome(a);
     else if (LEAGUES[a] && b === "jogos") renderLeagueGames(a);
     else if (LEAGUES[a] && b === "mais") renderLeagueMore(a);
-    else if (a === "nfl" && b === "playoffs") renderNFLPlayoffs();
-    else if (a === "nfl" && b === "simulador") renderSimulator();
-    else if (a === "nfl" && b === "palpites") renderBolao();
-    else if (a === "nfl" && b === "torcer") renderRooting(c);
-    else if (a === "cfb" && b === "playoffs") renderCFBPlayoffs();
-    else if (a === "cfb") renderCFB(b);
-    else if (a === "nfl") renderNFL();
+    else if (LEAGUES[a]) (LEAGUES[a].pages[b] || LEAGUES[a].pages[""])(c, b);
     else renderGames();
   } catch (err) {
     console.error(err);
@@ -116,10 +118,14 @@ document.addEventListener("click", (e) => {
 // app instalável no celular (PWA)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
+// Ligas ligadas na aba Jogos ou com favorito que não vêm na abertura: chegam depois da primeira tela, com o calendário e o placar delas.
+async function bringLeagues() {
+  const lgs = Object.keys(LEAGUES).filter((lg) => !state[lg] && (lgOn(state.gamesFilter, lg) || favLeagues.has(lg) || favs.list().some((k) => k.startsWith(`${lg}:`))));
+  await Promise.all(lgs.map((lg) => Promise.all([loadLeague(lg), loadSchedule([lg])]).then(() => LIVE[lg]?.()).then(() => { normalize(); route(true); }).catch((e) => console.error(e))));
+}
 (async function init() {
   try {
-    [state.nfl, state.cfb] = await Promise.all([load("nfl"), load("cfb")]);
-    normalize();
+    await Promise.all(Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].start).map(loadLeague));
   } catch (e) {
     app.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
     return;
@@ -132,6 +138,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   window.addEventListener("hashchange", () => { state.editFavs = false; route(); restoreScroll(); });
   openHome();
   route();
+  bringLeagues();
   finishRefresh(refreshLive().then(() => { showUpdated(); route(true); updateLiveStats(); return true; }).catch(() => false));
   // com jogo ao vivo: placar a cada 1 minuto; sem jogo: a cada 10 minutos
   let last = Date.now();

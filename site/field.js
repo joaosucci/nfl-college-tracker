@@ -22,17 +22,16 @@ async function fetchDepth(lg, id) {
   const cache = state.rosters;
   const key = `dc:${lg}:${id}`;
   // a ESPN nem sempre libera o depth chart para o navegador: usa a cópia da rotina e só tenta direto se faltar
-  if (lg === "nfl" && !(key in cache)) {
+  if (LEAGUES[lg].has.depth && !(key in cache)) {
     try {
-      state.depthNfl = state.depthNfl || (await load("depth-nfl"));
-      const dc = state.depthNfl.teams?.[id];
+      state.depth[lg] = state.depth[lg] || (await load(`depth-${lg}`));
+      const dc = state.depth[lg].teams?.[id];
       if (dc) cache[key] = dc;
     } catch (e) { /* segue para a ESPN */ }
   }
   if (!(key in cache)) {
     try {
-      const slug = lg === "nfl" ? "nfl" : "college-football";
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${slug}/teams/${encodeURIComponent(id)}/depthcharts`, { cache: "no-cache" });
+      const r = await fetch(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/depthcharts`, { cache: "no-cache" });
       cache[key] = r.ok ? await r.json() : null;
     } catch (e) { cache[key] = null; }
   }
@@ -307,7 +306,7 @@ async function fillLineup(lg, tid, el, here) {
   try {
     const players = await loadPlayers(lg).catch(() => []);
     const statsById = Object.fromEntries(players.filter((p) => p.t === tid).map((p) => [String(p.id), p]));
-    const [roster, depth] = await Promise.all([fetchRoster(lg, tid), lg === "nfl" ? fetchDepth(lg, tid) : Promise.resolve(null)]);
+    const [roster, depth] = await Promise.all([fetchRoster(lg, tid), LEAGUES[lg].has.depth ? fetchDepth(lg, tid) : Promise.resolve(null)]);
     if (location.hash !== here || !el.isConnected) return;
     const people = {};
     (roster.athletes || []).forEach((g) => g.items.forEach((a) => (people[String(a.id)] = a)));
@@ -317,7 +316,7 @@ async function fillLineup(lg, tid, el, here) {
     const info = (aid) => {
       const a = people[String(aid)] || {};
       const st = statsById[String(aid)];
-      const exp = lg === "nfl" ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
+      const exp = LEAGUES[lg].pro ? (a.experience?.years != null ? (a.experience.years === 0 ? "novato" : `${a.experience.years}º ano na liga`) : "") : a.experience?.displayValue || "";
       return { name: a.displayName || st?.n || "", jersey: a.jersey, pos: a.position?.abbreviation || st?.p, age: a.age, height: a.displayHeight, weight: a.displayWeight, exp, stats: st };
     };
     const base = formationFromDepth(depth) || formationFromRoster(roster, statsById);
@@ -332,6 +331,6 @@ async function fillLineup(lg, tid, el, here) {
 function lineupsHTML(lg, away, home) {
   const blk = (c) => `<details class="bgroup lineup" data-tid="${esc(c.team.id)}"><summary><h3>${img(c.team.logo || c.team.logos?.[0]?.href, "", "dlogo")} ${esc(c.team.displayName || c.team.abbreviation)}</h3></summary><div class="lineup-body"><p class="muted small">Carregando…</p></div></details>`;
   return `<details class="sec" open><summary><h2>Formações</h2></summary>
-    <p class="muted small">${lg === "nfl" ? "Titulares pelo depth chart, não é a escalação oficial do dia." : "Titulares estimados pela produção na temporada."}</p>
+    <p class="muted small">${LEAGUES[lg].has.depth ? "Titulares pelo depth chart, não é a escalação oficial do dia." : "Titulares estimados pela produção na temporada."}</p>
     ${blk(away)}${blk(home)}</details>`;
 }

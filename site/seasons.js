@@ -11,12 +11,10 @@ const SEASON_LEADERS = [
   ["defense", "defensiveInterceptions.interceptions", "Interceptions", "defensiveInterceptions", "interceptions"],
   ["defense", "defensive.totalTackles", "Tackles", "defensive", "totalTackles"],
 ];
-const ESPN_WEB = "https://site.web.api.espn.com/apis/common/v3/sports/football";
 async function seasonLeaders(lg, year) {
-  const slug = lg === "cfb" ? "college-football" : "nfl";
   return Promise.all(SEASON_LEADERS.map(async ([cat, sort, label, cname, key]) => {
     try {
-      const d = await espn(`${ESPN_WEB}/${slug}/statistics/byathlete?region=us&lang=en&contentorigin=espn&season=${year}&seasontype=2&category=${cat}&sort=${sort}:desc&limit=5&isqualified=false`);
+      const d = await espn(`${espnWeb(lg)}/statistics/byathlete?region=us&lang=en&contentorigin=espn&season=${year}&seasontype=2&category=${cat}&sort=${sort}:desc&limit=5&isqualified=false`);
       const names = Object.fromEntries((d.categories || []).map((c) => [c.name.toLowerCase(), c.names || []]));
       const rows = (d.athletes || []).map((a) => {
         const c = (a.categories || []).find((x) => x.name.toLowerCase() === cname.toLowerCase());
@@ -63,12 +61,12 @@ function nflSeedMap(year, standings) {
 async function seasonPost(lg, year) {
   const toGames = (evs) => evs.filter((e) => e.competitions?.[0]?.competitors?.length === 2).map(jsGame);
   if (lg === "nfl") {
-    const weeks = await Promise.all([1, 2, 3, 4, 5].map((w) => espn(`${ESPN_SITE}/nfl/scoreboard?seasontype=3&week=${w}&dates=${year}`).catch(() => null)));
+    const weeks = await Promise.all([1, 2, 3, 4, 5].map((w) => espn(`${espnSite("nfl")}/scoreboard?seasontype=3&week=${w}&dates=${year}`).catch(() => null)));
     const [wc, div, conf, w4, w5] = weeks.map((d) => toGames(d?.events || []));
     // até 2008 o Super Bowl é a semana 4; depois a semana 4 é o Pro Bowl
     return [wc, div, conf, [...w4, ...w5].filter((g) => /Super Bowl/i.test(g.note || ""))].filter((r) => r.length);
   }
-  const d = await espn(`${ESPN_SITE}/college-football/scoreboard?seasontype=3&week=1&dates=${year}&groups=80&limit=200`).catch(() => null);
+  const d = await espn(`${espnSite("cfb")}/scoreboard?seasontype=3&week=1&dates=${year}&groups=80&limit=200`).catch(() => null);
   const games = toGames(d?.events || []).filter((g) => !/FCS/i.test(g.note || ""));
   if (BCS_FINALS[year]) return [[findGame(games, ...BCS_FINALS[year])].filter(Boolean)].filter((r) => r.length);
   return [/Playoff First Round/i, /Playoff Quarterfinal/i, /Semifinal/i, /National Championship/i].map((re) => games.filter((g) => re.test(g.note || ""))).filter((r) => r.length);
@@ -101,7 +99,7 @@ function pastBracket(lg, year, rounds, standings) {
   });
 }
 async function renderSeasons(lg, year) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
+  lg = LEAGUES[lg] ? lg : "nfl";
   const cur = +state[lg].season || new Date().getFullYear();
   year = +year || cur - 1;
   if (year >= cur) year = cur - 1;
@@ -110,7 +108,7 @@ async function renderSeasons(lg, year) {
   const [post, leaders, standings] = await Promise.all([
     seasonPost(lg, year),
     seasonLeaders(lg, year),
-    lg === "nfl" ? espn(`${ESPN_STAND}/nfl/standings?season=${year}&level=3`).catch(() => null) : Promise.resolve(null),
+    lg === "nfl" ? espn(`${espnStand("nfl")}/standings?season=${year}&level=3`).catch(() => null) : Promise.resolve(null),
   ]);
   if (location.hash !== here) return;
   const fin = post[post.length - 1]?.[0];
@@ -181,7 +179,7 @@ const NFL_OTHER_REC = [
   ["Field goal mais longo", "68 jardas", "Cam Little", "2025"],
 ];
 async function renderRecords(lg) {
-  lg = lg === "cfb" ? "cfb" : "nfl";
+  lg = LEAGUES[lg] ? lg : "nfl";
   const seg = "<h1>Recordes</h1>";
   if (lg === "cfb") {
     app.innerHTML = `${seg}<p class="muted">Por enquanto, só a NFL.</p>`;
