@@ -151,21 +151,10 @@ def position(p: str) -> str:
     return "ATA" if re.search(r"^(FW|F|ST|CF|LW|RW|SS|FORWARD)$|STRIKER|WING|FORWARD", p) else ""
 
 
-def articles(lg: str, year: int, teams: list) -> dict:
-    """{id do time: nomes do clube na Wikipedia}, tirados dos links do artigo da liga."""
-    ids, out = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}, {}
-    for target, label in re.findall(r"\[\[([^|\]#]+)\|([^\]]+)\]\]", futebol.wiki(lg, year)):
-        n = norm(label)
-        tid = ids.get(futebol.WIKI_TEAM.get(n, n))
-        if tid and target not in out.setdefault(tid, []) and not re.search(r"\d{4}|season|derby|rivalry", target):
-            out[tid].append(target)
-    return out
-
-
 def from_wikipedia(lg: str, year: int, teams: list, seen: dict) -> list:
     """[(id do time, ano, linhas ou None se o artigo não respondeu)]"""
     out, pages = [], seen.setdefault("pages", {})
-    names = articles(lg, year, teams)
+    names = futebol.articles(lg, year, teams)
     for t in teams:
         key = f"{year}:{t['id']}"
         got = [] if names else None  # sem o artigo da liga não dá para saber os títulos
@@ -301,15 +290,27 @@ def update(lg: str, now: dt.datetime) -> None:
         print(f"transferências {lg}: menos de {HOURS} horas, nada a fazer")
         return
     league, players = load_saved(f"{lg}.json"), load_saved(f"players-{lg}.json")
-    teams = [t for c in league["conferences"] for t in c["teams"]]
+    teams = [t for c in league["conferences"] for t in c["teams"]] + league.get("others", [])
+    ids = {t["id"] for t in teams}
+    # copa: o clube que também joga uma liga daqui já tem as transferências lá
+    shared = {}
+    for x in futebol.LEAGUES if futebol.is_cup(lg) else ():
+        if not futebol.is_cup(x):
+            shared.update({t["id"]: x for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] if t["id"] in ids})
+    alone = [t for t in teams if t["id"] not in shared]
     year = max(now.year, league["season"])
     years = [year + 1, year] if now.month >= 11 else [year]
-    groups = [g for y in years for g in from_wikipedia(lg, y, teams, seen)]
+    groups = [g for y in years for g in from_wikipedia(lg, y, alone, seen)]
     rows = finish(groups, teams, players)
     # artigo que não respondeu: valem as linhas da última vez
     lost = {(tid, y) for tid, y, got in groups if got is None}
     rows += [r for r in old.get("rows", []) if (r.get("o"), r.get("y")) in lost or r.get("s") == "espn"]
     rows += from_rosters(lg, league["season"], teams, players, seen, now.strftime("%Y-%m-%d"))
+    for x in sorted(set(shared.values())):
+        for r in load_saved(f"transfers-{x}.json").get("rows", []):
+            if shared.get(r.get("fi")) or shared.get(r.get("ti")):
+                # o id só vale para clube que está na copa: é ele que tem página lá
+                rows.append({**{k: v for k, v in r.items() if k not in ("fi", "ti") or v in ids}, "o": x})
     rows = [r for r in merge(rows) if not r["d"] or r["d"] >= f"{year - 1}-11-01"]
     rows.sort(key=lambda r: r["d"] or "", reverse=True)
     if old.get("rows") and len(rows) < len(old["rows"]) / 2 and old.get("year") == year:

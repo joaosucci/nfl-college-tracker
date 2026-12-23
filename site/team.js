@@ -66,7 +66,7 @@ async function loadTeamSchedule(lg, id, here) {
   if (kit(lg).soccer) { // o calendário do site já tem a temporada inteira, com a rodada
     await loadSchedule([lg]);
     if (location.hash !== here) return;
-    const events = leagueGames(lg).filter((g) => g.teams.some((t) => t.id === id)).map((g) => ({ id: g.id, date: g.date, tag: g.week, timeValid: !g.tbd,
+    const events = leagueGames(lg).filter((g) => g.teams.some((t) => t.id === id)).map((g) => ({ id: g.id, date: g.date, tag: isCup(lg) && g.leg ? `${g.week} · ${g.leg === 1 ? "ida" : "volta"}` : g.week, timeValid: !g.tbd,
       competitions: [{ status: { type: { state: g.state, shortDetail: g.status } }, competitors: g.teams.map((t) => ({ homeAway: t.homeAway, score: t.score, winner: t.winner, team: { id: t.id, shortDisplayName: shortName(lg, t), logo: t.logo } })) }] }));
     state.teamSched = { lg, id, events };
     drawTeamSchedule();
@@ -152,6 +152,15 @@ function drawTeamNext() {
   el.innerHTML = games.length ? `<section class="card gl"><div class="gl-list">${games.map((g) => gameRow(lg, g, true)).join("")}</div><button type="button" class="gl-more" data-tab-to="jogos">Todos os jogos</button></section>` : "";
 }
 
+// o clube que joga mais de uma liga daqui: troca entre as páginas dele
+async function fillTeamLeagues(lg, id) {
+  const here = location.hash, all = clubLeagues(lg);
+  if (all.length < 2) return;
+  await Promise.all(all.map((x) => loadLeague(x).catch(() => {})));
+  const plays = all.filter((x) => state[x] && teamMap(x)[id]), el = document.getElementById("team-lgs");
+  if (location.hash === here && el && plays.length > 1) el.innerHTML = `<nav class="seg fill" aria-label="Competição">${plays.map((x) => `<a href="#/time/${x}/${esc(id)}" class="${x === lg ? "on" : ""}">${LG_NAME[x]}</a>`).join("")}</nav>`;
+}
+
 async function renderTeam(lg, id) {
   if (state.teamSched?.id !== id) state.teamSched = null;
   const d = state[lg];
@@ -193,12 +202,14 @@ async function renderTeam(lg, id) {
   app.innerHTML = `<div class="team-page">
     <div class="team-top" style="--team:${teamColor(lg, t)}">
       ${img(t.logo)}
-      <div><h1>${esc(t.name)}</h1><a class="muted" href="#/${lg}">${[rank, esc(recText(lg, t.record)), K.place ? esc(K.place(t)) : `${t.divRank}º na ${esc(group)}`].filter(Boolean).join(" · ")} ›</a></div>
+      <div><h1>${esc(t.name)}</h1><a class="muted" href="#/${lg}">${[rank, esc(recText(lg, teamRecord(lg, t))), K.place ? esc(K.place(t, lg)) : `${t.divRank}º na ${esc(group)}`].filter(Boolean).join(" · ")} ›</a></div>
       ${followHTML(`${lg}:${id}`)}
     </div>
     ${panelHTML(`${lg}:${id}`)}
+    <div id="team-lgs"></div>
     ${tabsHTML(tabs, state.teamTab.k)}</div>`;
   bindTabs(state.teamTab);
+  fillTeamLeagues(lg, id);
   loadSchedule().then(() => { drawTeamNext(); addRetroTab(lg, id); });
   const irBtn = document.getElementById("ir-btn");
   const irPop = document.getElementById("ir-pop");

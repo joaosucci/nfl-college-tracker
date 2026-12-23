@@ -160,11 +160,14 @@ function jsGame(ev) {
   const type = comp.status.type;
   const notes = (comp.notes || []).map((n) => n.headline).filter(Boolean);
   const b = comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : null;
+  // copa: ida ou volta, agregado e pênaltis (quem usa é cup.js)
+  const both = (k) => (comp.competitors.every((c) => c[k] != null) ? comp.competitors.map((c) => +c[k]) : null), pens = both("shootoutScore");
+  const cup = comp.leg || pens?.some(Boolean) ? { leg: comp.leg?.value || null, agg: both("aggregateScore"), pens: pens?.some(Boolean) ? pens : null } : {};
   return {
-    id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null, season: ev.season?.type,
+    ...cup, id: ev.id, date: ev.date, name: ev.shortName, note: notes[0] || null, season: ev.season?.type,
     status: type.shortDetail, state: type.state, broadcast: b, completed: !!type.completed, tbd: comp.timeValid === false, venue: comp.venue?.fullName,
     teams: comp.competitors.map((c) => ({
-      id: String(c.team?.id), abbr: c.team?.abbreviation, name: c.team?.displayName, logo: c.team?.logo,
+      id: /^TBD/.test(c.team?.displayName || "") ? "-1" : String(c.team?.id), abbr: c.team?.abbreviation, name: c.team?.displayName, logo: c.team?.logo,
       score: c.score, ls: (c.linescores || []).map((x) => x.value), winner: !!c.winner, homeAway: c.homeAway, rank: c.curatedRank?.current,
       record: (c.records || []).find((x) => x.type === "total")?.summary,
     })),
@@ -265,6 +268,7 @@ const LIVE = {
     return got.some(Boolean);
   },
   bra: () => liveSoccer("bra"),
+  lib: () => liveSoccer("lib"),
 };
 async function refreshLive() {
   const ok = await settle(loadedLeagues().filter((lg) => LIVE[lg]).map((lg) => LIVE[lg]()));

@@ -130,7 +130,10 @@ function allTeams(lg) {
   const d = state[lg];
   if (!d) return [];
   // com divisões (NFL) ou só com conferências (college)
-  return (d.conferences || []).flatMap((c) => (c.divisions ? c.divisions.flatMap((dv) => dv.teams.map((t, i) => ({ ...t, conference: c.abbr, division: dv.name, divRank: i + 1 }))) : c.teams.map((t, i) => ({ ...t, conference: confLabel(c), divRank: i + 1 }))));
+  const teams = (d.conferences || []).flatMap((c) => (c.divisions ? c.divisions.flatMap((dv) => dv.teams.map((t, i) => ({ ...t, conference: c.abbr, division: dv.name, divRank: i + 1 }))) : c.teams.map((t, i) => ({ ...t, conference: confLabel(c), divRank: i + 1 }))));
+  if (!d.others?.length) return teams;
+  const ids = new Set(teams.map((t) => t.id)); // copa: quem só jogou as fases preliminares não está em grupo nenhum
+  return [...teams, ...d.others.filter((t) => !ids.has(t.id)).map((t) => ({ ...t, conference: "" }))];
 }
 const teamMap = (lg) => Object.fromEntries(allTeams(lg).map((t) => [t.id, t]));
 

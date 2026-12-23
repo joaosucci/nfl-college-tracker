@@ -16,14 +16,27 @@ from concurrent.futures import ThreadPoolExecutor
 # path = liga na ESPN; wiki = artigo da temporada na Wikipedia em inglês (zonas da tabela, técnicos e estádios)
 # club_wiki = artigo da temporada de cada clube (transferências)
 # zones = zonas usadas enquanto o artigo não responde: posição -> zona (nomes em ZONES, no site/soccer.js)
+# cup = copa com fases (grupos, mata-mata): os jogos são separados por fase, e os números dos times vêm da soma dos jogos.
+#   first = primeira temporada do histórico (data/cup-<liga>.json); shift = até este ano a ESPN chama a temporada pelo ano anterior
 LEAGUES = {
     "bra": {
         "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A", "club_wiki": "{y} {club} season",
         "zones": {**{n: "lib" for n in range(1, 5)}, 5: "lib2", 6: "lib2", **{n: "sula" for n in range(7, 13)}, **{n: "reb" for n in range(17, 21)}},
     },
+    "lib": {
+        "path": "soccer/conmebol.libertadores", "name": "Libertadores", "wiki": "{y}_Copa_Libertadores", "club_wiki": "{y} {club} season",
+        "zones": {1: "oit", 2: "oit", 3: "sula"}, "cup": {"first": 2005, "shift": 2015, "bracket": "{y}_Copa_Libertadores_final_stages"},
+    },
 }
 # nomes que a Wikipedia escreve diferente da ESPN
-WIKI_TEAM = {"atleticomineiro": "atleticomg"}
+WIKI_TEAM = {"atleticomineiro": "atleticomg", "lduquito": "ligadequito", "junior": "atleticojunior", "universidadcentral": "ucvfc", "nacionalpotosi": "nacionalpotosi", "universidadcatolicaecuador": "universidadcatolicaquito"}
+# fases de copa pelo nome da ESPN (event.season.slug): chave, nome no site
+PHASES = (
+    (r"first-stage|first-round", "f1", "1ª fase"), (r"second-stage|second-round", "f2", "2ª fase"), (r"third-stage|third-round", "f3", "3ª fase"),
+    (r"round-of-16", "r16", "Oitavas"), (r"quarter-?finals?", "qf", "Quartas"), (r"semi-?finals?", "sf", "Semifinais"), (r"finals?", "fin", "Final"),
+    (r"play-?offs?(-\w)?", "po", "Fase preliminar"), (r"group-stage.*|league-phase", "g", "Grupos"),
+)
+KNOCKOUT = ("r16", "qf", "sf", "fin")
 SHOW_NEXT = dt.timedelta(days=14)  # a temporada nova só entra no lugar da que acabou quando falta isto para o primeiro jogo
 
 POS = {"G": "GOL", "D": "DEF", "M": "MEI", "F": "ATA"}
@@ -47,6 +60,15 @@ def core(lg: str) -> str:
     return f"https://sports.core.api.espn.com/v2/sports/{sport}/leagues/{league}"
 
 
+def is_cup(lg: str) -> bool:
+    return bool(LEAGUES.get(lg, {}).get("cup"))
+
+
+def phase(slug: str) -> tuple:
+    """(chave, nome) da fase de um jogo de copa."""
+    return next(((k, n) for pattern, k, n in PHASES if re.fullmatch(pattern, slug or "")), ("x", "Outros jogos"))
+
+
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower())
 
@@ -63,28 +85,65 @@ def season(lg: str, get_json, now: dt.datetime) -> tuple[int, dt.date, dt.date]:
     league = get_json(f"{site(lg)}/scoreboard")["leagues"][0]
     s = league["season"]
     a, b = (dt.date.fromisoformat(s[k][:10]) for k in ("startDate", "endDate"))
-    days = [d for d in league.get("calendar", []) if isinstance(d, str)]
+    # copa: o calendário é a lista de fases ("detail": "Feb 3-12"), e a primeira começa no primeiro jogo, não na data dela
+    phases = [e for c in league.get("calendar", []) if isinstance(c, dict) for e in c.get("entries", [])]
+    days = [d for d in league.get("calendar", []) if isinstance(d, str)] or [x for x in (_first_day(e) for e in phases[:1]) if x]
     if days and now.date() < dt.date.fromisoformat(min(days)[:10]) - SHOW_NEXT:
         return s["year"] - 1, a.replace(year=a.year - 1), b.replace(year=b.year - 1)
     return s["year"], a, b
 
 
+def _first_day(entry: dict) -> str | None:
+    m = re.match(r"([A-Z][a-z]{2})[a-z]* (\d+)", entry.get("detail") or "")
+    try:
+        return f"{dt.datetime.strptime(f'{m[1]} {m[2]} {entry['startDate'][:4]}', '%b %d %Y').date()}" if m else entry.get("startDate")
+    except ValueError:
+        return entry.get("startDate")
+
+
 # ---------------------------------------------------------------- classificação
+
+def group_name(name: str) -> str:
+    """"COPA LIBERTADORES - GROUP A" -> "Grupo A"."""
+    m = re.search(r"group (\w+)$", name, re.I)
+    return f"Grupo {m[1].upper()}" if m else name
+
+
+def short_name(name: str) -> str:
+    return re.sub(r"^Universidad ", "U. ", name).strip()  # a ESPN manda "Boca " com espaço
+
 
 def standings(lg: str, get_json, year: int) -> list:
     st = get_json(f"https://site.api.espn.com/apis/v2/sports/{LEAGUES[lg]['path']}/standings?season={year}")
 
     def team(e):
         t, s = e["team"], {x.get("type"): x.get("summary") or x.get("displayValue") for x in e["stats"]}
-        return {"id": str(t["id"]), "name": t["displayName"], "short": t.get("shortDisplayName") or t["displayName"], "abbr": t.get("abbreviation"),
+        return {"id": str(t["id"]), "name": t["displayName"], "short": short_name(t.get("shortDisplayName") or t["displayName"]), "abbr": t.get("abbreviation"),
                 "logo": (t.get("logos") or [{}])[0].get("href"), "seed": s.get("rank"), "record": "-".join(s.get(k) or "0" for k in ("wins", "ties", "losses")),
                 "pts": s.get("points"), "gp": s.get("gamesplayed"), "w": s.get("wins"), "d": s.get("ties"), "l": s.get("losses"),
                 "pf": s.get("pointsfor"), "pa": s.get("pointsagainst"), "diff": s.get("pointdifferential")}
 
-    groups = [{"name": c["name"] if len(st["children"]) > 1 else LEAGUES[lg]["name"], "abbr": "", "teams": [team(e) for e in c["standings"]["entries"]]} for c in st["children"]]
+    children = st.get("children") or []  # copa antes do sorteio ainda não tem grupos
+    groups = [{"name": group_name(c["name"]) if len(children) > 1 else LEAGUES[lg]["name"], "abbr": "", "teams": [team(e) for e in c["standings"]["entries"]]} for c in children]
     for g in groups:
         g["teams"].sort(key=lambda t: int(t["seed"] or 99))
     return groups
+
+
+def others(lg: str, get_json, plan: dict, known: set) -> list:
+    """Times da copa que não estão em grupo nenhum: os das fases preliminares."""
+    ids = {t for w in plan.get("weeks", []) for g in w["games"] for t in g["t"]} - known
+    info = {}
+    if ids:
+        for x in get_json(f"{site(lg)}/teams?limit=200")["sports"][0]["leagues"][0].get("teams", []):
+            info[str(x["team"]["id"])] = x["team"]
+    out = []
+    for tid in ids:
+        if tid in plan["teams"]:
+            abbr, name, logo = plan["teams"][tid]
+            t = info.get(tid, {})
+            out.append({"id": tid, "name": name, "short": short_name(t.get("shortDisplayName") or name), "abbr": abbr, "logo": logo, **({"color": t["color"]} if t.get("color") else {})})
+    return sorted(out, key=lambda t: norm(t["name"]))
 
 
 # ---------------------------------------------------------------- jogadores e times
@@ -96,11 +155,17 @@ def _splits(d: dict) -> dict:
 RECENT = dt.timedelta(hours=36)  # a ESPN ainda corrige o jogo no dia seguinte: até lá ele é lido de novo
 
 
-def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt.datetime) -> tuple[dict, dict]:
+# copa: números do time em cada jogo, como vêm no resumo dele
+BOX_KEYS = {"poss": "possessionPct", "sh": "totalShots", "sot": "shotsOnTarget", "cor": "wonCorners", "pa": "accuratePasses", "pt": "totalPasses",
+            "sv": "saves", "tkl": "totalTackles", "int": "interceptions", "fc": "foulsCommitted", "yc": "yellowCards", "rc": "redCards"}
+
+
+def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt.datetime) -> tuple[dict, dict, dict]:
     """Soma os números de cada jogador jogo a jogo: o total da ESPN só conta o clube em que ele mais jogou, e some com quem saiu.
-    games = [(id, data)]. Devolve (o que guardar, {id do jogador: total com os jogos recentes})."""
+    games = [(id, data)]. Devolve (o que guardar, {id do jogador: total com os jogos recentes}, {id do time: soma dos jogos, só nas copas})."""
+    cup = is_cup(lg)
     if saved.get("season") != year:
-        saved = {"season": year, "done": [], "p": {}}
+        saved = {"season": year, "done": [], "p": {}, **({"t": {}, "v": {}} if cup else {})}
     done = set(saved["done"])
     todo = [(gid, day) for gid, day in games if gid not in done and day < now - dt.timedelta(minutes=100)]
 
@@ -108,9 +173,48 @@ def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt
         try:
             d = get_json(f"{site(lg)}/summary?event={g[0]}")
         except RuntimeError:
-            return g, None
-        status = d["header"]["competitions"][0]["status"]["type"]
-        return g, d.get("rosters") or [] if status.get("completed") else None
+            return g, None, None
+        if not d["header"]["competitions"][0]["status"]["type"].get("completed"):
+            return g, None, None
+        return g, d.get("rosters") or [], box(d, g[0]) if cup else None
+
+    def box(d, gid):
+        """O que cada time fez no jogo. O total que a ESPN dá por temporada deixa de fora as fases preliminares e as oitavas."""
+        sides = d["header"]["competitions"][0]["competitors"]
+        out = {}
+        for me, op in (sides, sides[::-1]):
+            tid = str(me["id"])
+            stats = next((t.get("statistics") or [] for t in d.get("boxscore", {}).get("teams", []) if str(t["team"]["id"]) == tid), [])
+            v = {s["name"]: float(s["displayValue"]) for s in stats if re.fullmatch(r"-?[\d.]+", str(s.get("displayValue")))}
+            row = {"n": 1, "gf": int(me.get("score") or 0), "ga": int(op.get("score") or 0)}
+            if v.get("totalPasses"):  # jogo sem estatística (decidido fora de campo) só conta os gols
+                row.update({"m": 1, **{k: v.get(x, 0) for k, x in BOX_KEYS.items()}})
+                try:
+                    xg = _splits(get_json(f"{core(lg)}/events/{gid}/competitions/{gid}/competitors/{tid}/statistics")).get("expectedGoals")
+                except RuntimeError:
+                    xg = None
+                if xg is not None:
+                    row.update({"xm": 1, "xg": xg})
+            out[tid] = row
+        for me, op in (list(out), list(out)[::-1]):
+            if "xg" in out[op]:
+                out[me]["xa"] = out[op]["xg"]
+        venue = (d.get("gameInfo") or {}).get("venue") or {}
+        if venue.get("fullName") and not d["header"]["competitions"][0].get("neutralSite") and len({c["id"] for c in sides}) == 2:
+            home = next((str(c["id"]) for c in sides if c.get("homeAway") == "home"), "")
+            out["venue"] = [home, venue["fullName"], (venue.get("address") or {}).get("city") or ""]
+        return out
+
+    def add_box(teams, venues, b):
+        for tid, row in (b or {}).items():
+            if tid == "venue":
+                venues.setdefault(row[0], {}).setdefault("|".join(row[1:]), 0)
+                venues[row[0]]["|".join(row[1:])] += 1
+                continue
+            t = teams.setdefault(tid, {})
+            t["cs"] = t.get("cs", 0) + (row["ga"] == 0)
+            for k, x in row.items():
+                t[k] = _short(t.get(k, 0) + x)
 
     def add(people, rosters, day):
         for side in rosters or []:
@@ -134,16 +238,19 @@ def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt
 
     fresh = []
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for (gid, day), rosters in pool.map(read, todo):
+        for (gid, day), rosters, b in pool.map(read, todo):
             if rosters and day < now - RECENT:
                 add(saved["p"], rosters, day.strftime("%Y-%m-%d"))
+                if cup:
+                    add_box(saved["t"], saved["v"], b)
                 done.add(gid)
             elif rosters:
-                fresh.append((rosters, day.strftime("%Y-%m-%d")))
-    keep = {"season": year, "done": sorted(done), "p": saved["p"]}
-    total = json.loads(json.dumps(saved["p"]))
-    for rosters, day in fresh:
+                fresh.append((rosters, day.strftime("%Y-%m-%d"), b))
+    keep = {"season": year, "done": sorted(done), "p": saved["p"], **({"t": saved["t"], "v": saved["v"]} if cup else {})}
+    total, teams = json.loads(json.dumps(saved["p"])), json.loads(json.dumps(saved.get("t", {})))
+    for rosters, day, b in fresh:
         add(total, rosters, day)
+        add_box(teams, {}, b)
     for p in total.values():
         clubs = sorted(p["c"].items(), key=lambda c: c[1]["a"])
         # jogando pelos dois clubes na mesma época: são dois xarás com o mesmo id na ESPN, e fica o que mais jogou
@@ -154,7 +261,22 @@ def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt
         for _, c in clubs:
             for k, v in c["s"].items():
                 p["s"][k] = _short(p["s"].get(k, 0) + v)
-    return keep, total
+    return keep, total, teams
+
+
+def cup_stats(totals: dict) -> dict:
+    """O mesmo formato de team_stats, a partir da soma dos jogos."""
+    out = {}
+    for tid, t in totals.items():
+        off, de = {"gpg": _short(t["gf"] / t["n"])}, {"gpg": _short(t["ga"] / t["n"]), "cs": t.get("cs", 0)}
+        if t.get("xm"):
+            off["xg"], de["xg"] = _short(t["xg"] / t["xm"]), _short(t.get("xa", 0) / t["xm"])
+        if t.get("m"):
+            off.update({k: _short(t[k] / t["m"]) for k in ("poss", "sh", "sot", "cor")})
+            off["pass"] = _short(100 * t["pa"] / t["pt"])
+            de.update({"yc": t["yc"], "rc": t["rc"], **{k: _short(t[k] / t["m"]) for k in ("sv", "tkl", "int", "fc")}})
+        out[tid] = {"off": off, "def": de}
+    return out
 
 
 def line_position(abbr: str | None) -> str | None:
@@ -247,7 +369,95 @@ def rounds(games: list) -> list | None:
     return [{"k": f"r-{i}", "n": f"Rodada {i}", "games": sorted(part, key=lambda g: g["d"])} for i, part in enumerate(parts, 1)]
 
 
+def cup_weeks(games: list) -> list:
+    """Jogos de copa separados por fase, na ordem em que acontecem; os grupos, por rodada. games = [(slug da fase, jogo)]."""
+    by_phase = {}
+    for slug, g in games:
+        k, n = phase(slug)
+        by_phase.setdefault(k, {"k": k, "n": n, "games": []})["games"].append(g)
+    out = []
+    for k, w in by_phase.items():
+        parts = rounds(w["games"]) if k == "g" else None
+        if k == "g" and not parts:  # os ids não fecharam: vale a ordem dos jogos de cada time
+            seen, by_n = {}, {}
+            for g in sorted(w["games"], key=lambda g: g["d"]):
+                n = max(seen.get(t, 0) for t in g["t"]) + 1
+                seen.update({t: n for t in g["t"]})
+                by_n.setdefault(n, []).append(g)
+            parts = [{"k": f"r-{n}", "n": f"Rodada {n}", "games": xs} for n, xs in sorted(by_n.items())]
+        out += parts or [w]
+    for w in out:
+        w["games"].sort(key=lambda g: g["d"])
+        first = {}  # jogo de volta: guarda o placar da ida ("f"), na mesma ordem de times
+        for g in w["games"]:
+            pair = tuple(sorted(g["t"]))
+            if g.get("e") == 2 and pair in first and first[pair].get("c"):
+                g["f"] = first[pair]["s"] if first[pair]["t"] == g["t"] else first[pair]["s"][::-1]
+            elif int(g["t"][0]) > 0:
+                first[pair] = g
+    return sorted(out, key=lambda w: w["games"][0]["d"])
+
+
+def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
+    """Mata-mata das temporadas que já acabaram: {"teams": {id: [sigla, nome, escudo]}, "seasons": {ano: {"weeks", "top"}}}. Só baixa o que falta."""
+    cup = LEAGUES[lg]["cup"]
+    out = {"teams": dict(saved.get("teams", {})), "seasons": dict(saved.get("seasons", {}))}
+    for year in range(cup["first"], season_now):
+        if str(year) in out["seasons"]:
+            continue
+        espn = year - 1 if year <= cup["shift"] else year
+        try:
+            events = [e for span in (f"{year}", f"{year + 1}01") for e in get_json(f"{site(lg)}/scoreboard?dates={span}&limit=1000").get("events", [])]
+        except RuntimeError as e:
+            print(f"histórico {lg} {year}: {e}")
+            continue
+        games = []
+        for e in events:
+            if e["season"]["year"] == espn and phase(e["season"].get("slug"))[0] in KNOCKOUT:
+                g = brief(e, out["teams"])
+                if g:
+                    games.append((e["season"]["slug"], {k: v for k, v in g.items() if k not in ("l", "x", "n", "b")}))
+        weeks = cup_weeks(games)
+        if not any(w["k"] == "fin" for w in weeks):
+            continue
+        raw = wiki(lg, year)
+        top = top_scorer(raw)
+        out["seasons"][str(year)] = {"weeks": weeks, **({"top": top} if top else {})}
+        time.sleep(1)
+    return out
+
+
+def bracket(lg: str, year: int, teams: list) -> list:
+    """Confrontos das oitavas na ordem da chave, [[id, id], ...], pelo artigo do mata-mata. A ESPN não manda a chave."""
+    raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=year)) or ""
+    at = re.search(r"\{\{16TeamBracket", raw)
+    if not at:
+        return []
+    ids = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}
+    rows = re.findall(r"^\|[^\n]*\|\s*\d*\s*\|[^\n]*\[\[[^\n]*$", raw[at.end():], re.M)[:8]
+    out = []
+    for row in rows:
+        names = [norm(x) for x in re.findall(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]", row)]
+        found = [ids[WIKI_TEAM.get(n, n)] for n in names if WIKI_TEAM.get(n, n) in ids]
+        if len(found) != 2:
+            return []
+        out.append(found)
+    return out if len(out) == 8 else []
+
+
 # ---------------------------------------------------------------- Wikipedia: zonas, técnicos e estádios
+
+def top_scorer(raw: str) -> list | None:
+    """[nomes, gols] do artilheiro na ficha do artigo da temporada."""
+    m = re.search(r"\|\s*top_scorers?\s*=(.*?)\((\d+)(?:&nbsp;|\s)+goals", raw, re.S)
+    if not m:
+        return None
+    text = re.sub(r"<ref.*?(?:/>|</ref>)|<!--.*?-->", "", m[1], flags=re.S)
+    text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)
+    text = re.sub(r"\{\{(?:flagicon|fbicon)[^{}]*\}\}|\{\{\w*\s*\w*\||[{}]|'{2,}", "", text)
+    names = [x for x in (n.strip(" *") for n in re.split(r"<br\s*/?>|\n|,|\|", text)) if x and not re.fullmatch(r"\w+ players", x)]
+    return [", ".join(names), int(m[2])] if names else None
+
 
 def wiki_page(title: str) -> str | None:
     """Texto do artigo, "" se ele não existe e None se a Wikipedia não respondeu."""
@@ -326,6 +536,24 @@ def by_team(rows: list, teams: list) -> dict:
     return out
 
 
+def articles(lg: str, year: int, teams: list) -> dict:
+    """{id do time: nomes do clube na Wikipedia}, tirados dos links do artigo da liga."""
+    ids, out = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}, {}
+    for target, label in re.findall(r"\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", wiki(lg, year)):
+        n = norm(label or target)
+        tid = ids.get(WIKI_TEAM.get(n, n))
+        if tid and target not in out.setdefault(tid, []) and not re.search(r"\d{4}|season|derby|rivalry", target):
+            out[tid].append(target)
+    return out
+
+
+def club(raw: str) -> dict:
+    """{"coach", "capacity"} da ficha do artigo do clube."""
+    get = lambda k: _plain((re.search(rf"^\s*\|\s*(?:{k})\s*=([^\n]*)", raw, re.M | re.I) or ["", ""])[1])  # noqa: E731
+    coach, cap = re.sub(r"\s*\(.*?\)", "", get("manager|coach|head coach|mgr")).strip(), re.sub(r"[.,\s]", "", (re.match(r"[\d.,\s]+", get("capacity")) or [""])[0])
+    return {"coach": "" if re.search(r"vacant|interim|caretaker|TBD", coach, re.I) else coach, "capacity": int(cap) if cap else None}
+
+
 def coaches(raws: list, teams: list) -> dict:
     """Técnico de cada time. Os artigos vêm do mais novo para o mais velho: entre as temporadas, a troca aparece primeiro no da próxima."""
     out = {}
@@ -354,11 +582,27 @@ def build(lg: str, get_json, now: dt.datetime, saved: dict, plan: dict, matches:
     """(data/<liga>.json, data/players-<liga>.json, técnicos, data/matches-<liga>.json). plan = data/schedule-<liga>.json; matches = a soma já guardada."""
     year = season(lg, get_json, now)[0]
     groups = standings(lg, get_json, year)
+    games = [(g["i"], dt.datetime.fromisoformat(g["d"].replace("Z", "+00:00"))) for w in plan.get("weeks", []) for g in w["games"]] if plan.get("season") == year else []
+    if is_cup(lg):
+        return build_cup(lg, get_json, now, saved, plan if games else {}, matches, year, groups, games)
     teams = [t for g in groups for t in g["teams"]]
     ids = [t["id"] for t in teams]
     raws = [wiki(lg, year + 1), wiki(lg, year)]
     z = zones(raws[1]) or (saved.get("zones") if saved.get("season") == year else None) or LEAGUES[lg]["zones"]
     d = {"season": year, "conferences": groups, "zones": z, "teamStats": team_stats(lg, get_json, year, ids)}
-    games = [(g["i"], dt.datetime.fromisoformat(g["d"].replace("Z", "+00:00"))) for w in plan.get("weeks", []) for g in w["games"]] if plan.get("season") == year else []
-    keep, totals = match_totals(lg, get_json, year, games, matches, now)
+    keep, totals, _ = match_totals(lg, get_json, year, games, matches, now)
     return d, players(lg, get_json, year, ids, totals), coaches([*raws, wiki(lg, year - 1)], teams), keep
+
+
+def build_cup(lg, get_json, now, saved, plan, matches, year, groups, games) -> tuple[dict, list, dict, dict]:
+    """O mesmo de build, para copa: "others" são os times fora dos grupos e "bracket" é a ordem da chave. Os técnicos vêm do update_stadiums.py."""
+    teams = [t for g in groups for t in g["teams"]]
+    extra = others(lg, get_json, plan, {t["id"] for t in teams})
+    everyone = [*teams, *extra]
+    d = {"season": year, "conferences": groups, "others": extra, "zones": LEAGUES[lg]["zones"]}
+    if any(w["k"] == "r16" for w in plan.get("weeks", [])):
+        same = saved.get("season") == year
+        d["bracket"] = (saved.get("bracket") if same else None) or bracket(lg, year, teams)
+    keep, totals, sums = match_totals(lg, get_json, year, games, matches, now)
+    d["teamStats"] = cup_stats(sums)
+    return d, players(lg, get_json, year, [t["id"] for t in everyone], totals), {}, keep

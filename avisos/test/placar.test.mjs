@@ -108,6 +108,29 @@ test("futebol: gols, intervalo, gol anulado e fim", () => {
   assert.deepEqual(run(g("in", 0, 0), g("in", 0, 0, { name: "STATUS_HALFTIME" }), g("in", 0, 0, { period: 2 }), g("post", 0, 0, { period: 2 })).map((x) => x[0]), ["Intervalo", "Final: empate"]);
 });
 
+test("copa: quem se classifica, pênaltis e campeão", () => {
+  const g = (state, away, home, { leg, slug, agg, pens, name, period = 2 } = {}) => {
+    const e = event(state, away, home, { period, name }), c = e.competitions[0];
+    e.season = { slug };
+    if (leg) c.leg = { value: leg };
+    c.competitors.forEach((t) => { const i = t.homeAway === "home" ? 1 : 0; if (agg) t.aggregateScore = agg[i]; if (pens) t.shootoutScore = pens[i]; });
+    return readGame("lib", e);
+  };
+  const end = (away, home, x) => diff(g("in", away, home, x), g("post", away, home, x)).filter((n) => n.type === "final").map((n) => [n.title, n.body.replace(/^.*? · /, "")])[0];
+  const { teams: [h, a] } = g("in", 0, 0);
+  assert.equal(end(0, 1, {})[0], `Final: vitória de ${h.name}`); // fase de grupos
+  assert.equal(end(0, 1, { leg: 1, agg: [0, 1] })[0], `Final: vitória de ${h.name}`);
+  assert.deepEqual(end(0, 1, { leg: 2, agg: [3, 1] }), [`${a.name} se classifica`, "3 a 1 no agregado"]); // perdeu a volta e passou
+  assert.deepEqual(end(0, 1, { leg: 2, agg: [2, 2], pens: [4, 5] }), [`${h.name} se classifica`, "5 a 4 nos pênaltis"]);
+  assert.equal(end(0, 1, { leg: 2 })[0], `Final: vitória de ${h.name}`); // sem o placar da ida
+  assert.deepEqual(end(1, 1, { slug: "final", pens: [3, 1] }), [`${a.name} é campeão`, "3 a 1 nos pênaltis"]);
+  assert.equal(end(0, 1, { slug: "final" })[0], `${h.name} é campeão`);
+  const over = (x) => titles(g("in", 0, 1, x), g("in", 0, 1, { ...x, name: "STATUS_END_PERIOD" }));
+  assert.deepEqual(over({ leg: 2, agg: [1, 1] }), ["Disputa de pênaltis"]);
+  assert.deepEqual(over({ leg: 2, agg: [0, 1] }), []);
+  assert.deepEqual(titles(g("in", 1, 1, { slug: "final" }), g("in", 1, 1, { slug: "final", name: "STATUS_END_PERIOD" })), ["Prorrogação"]);
+});
+
 test("transferências do futebol", () => {
   const d = new Date(Date.now() - 86400e3).toISOString().slice(0, 10), { read } = FEEDS.find((f) => f.name === "moves:bra");
   const [buy, back, old] = read({ rows: [

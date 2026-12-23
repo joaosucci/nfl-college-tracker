@@ -11,6 +11,11 @@ async function renderCompare(lg, mode, a, b) {
   a = a && a !== "-" ? decodeURIComponent(a) : "";
   b = b && b !== "-" ? decodeURIComponent(b) : "";
   const tm = teamMap(lg);
+  if (mode === "t" && isCup(lg) && !schedule.base[lg]) { // a campanha da copa sai dos jogos
+    const here = location.hash;
+    await loadSchedule([lg]);
+    if (location.hash !== here) return;
+  }
   if (mode === "j") {
     app.innerHTML = `${seg}<p class="muted">Carregando jogadores…</p>`;
     const ps = await loadPlayers(lg);
@@ -66,11 +71,11 @@ async function renderCompare(lg, mode, a, b) {
   let body = '<p class="muted">Escolha os dois times para ver a comparação.</p>';
   if (T[0] && T[1]) {
     const [A, B] = T;
-    const sec = (side, title) => `<h3>${title}</h3><table class="cmp2"><tbody>${K.cols[side].map(([k, label, dir]) => line(label, ts[A.id]?.[side]?.[k], ts[B.id]?.[side]?.[k], dir, (v) => teamFmt(k, v), [rk(side, k, dir, A.id), rk(side, k, dir, B.id)])).join("")}</tbody></table>`;
+    const sec = (side, title) => `<h3>${title}</h3><table class="cmp2"><tbody>${colsOf(lg, side).map(([k, label, dir]) => line(label, ts[A.id]?.[side]?.[k], ts[B.id]?.[side]?.[k], dir, (v) => teamFmt(k, v), [rk(side, k, dir, A.id), rk(side, k, dir, B.id)])).join("")}</tbody></table>`;
     const pc = (k) => line(k === "playoffs" ? "Chance de playoff" : "Chance de título", odds[A.id]?.[k], odds[B.id]?.[k], 1, k === "playoffs" && lg !== "cfb" ? picPct : pctTxt);
     body = `<h3>Geral</h3><table class="cmp2"><tbody>
-      <tr><td>${esc(recText(lg, A.record))}</td><td class="mid"><div class="cmp-lab">Campanha</div></td><td>${esc(recText(lg, B.record))}</td></tr>
-      ${K.soccer ? line("Posição", +A.seed, +B.seed, -1, (v) => `${v}º`) + line("Pontos", +A.pts, +B.pts, 1) + line("Saldo de gols", +A.diff, +B.diff, 1, (v) => (v > 0 ? `+${v}` : v)) : ""}
+      <tr><td>${esc(recText(lg, teamRecord(lg, A)))}</td><td class="mid"><div class="cmp-lab">Campanha</div></td><td>${esc(recText(lg, teamRecord(lg, B)))}</td></tr>
+      ${K.soccer && (!isCup(lg) || (+A.gp && A.conference === B.conference)) ? line("Posição", +A.seed, +B.seed, -1, (v) => `${v}º`) + line("Pontos", +A.pts, +B.pts, 1) + line("Saldo de gols", +A.diff, +B.diff, 1, (v) => (v > 0 ? `+${v}` : v)) : ""}
       ${power.length ? line("Power ranking do site", pIdx[A.id], pIdx[B.id], -1, (v) => (v ? `${v}º` : "—")) : ""}
       ${odds[A.id]?.fpi == null ? "" : line("ESPN FPI", odds[A.id]?.fpi, odds[B.id]?.fpi, 1, (v) => (v == null ? "—" : v.toFixed(1).replace(".", ",")))}
       ${K.soccer ? "" : pc("playoffs") + pc("title")}</tbody></table>
@@ -78,7 +83,7 @@ async function renderCompare(lg, mode, a, b) {
   }
   app.innerHTML = `${seg}
     <div class="cmp-pick">${sel("cmp-a", T[0])}<span>x</span>${sel("cmp-b", T[1])}</div>
-    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(K.soccer ? K.place(t) : t.division || t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
+    <div class="cmp-heads">${T.map((t) => (t ? `<a class="cmp-head" href="#/time/${lg}/${esc(t.id)}">${img(t.logo, "", "rep-pic logo")}<span><b>${esc(t.name)}</b><span class="muted small">${esc(K.soccer ? K.place(t, lg) : t.division || t.conference || "")}</span></span></a>` : '<span class="muted">Escolha um time</span>')).join("")}</div>
     ${body}`;
   ["a", "b"].forEach((s, i) => document.getElementById(`cmp-${s}`).addEventListener("change", (e) => go(i === 0 ? e.target.value : T[0]?.id, i === 1 ? e.target.value : T[1]?.id)));
 }

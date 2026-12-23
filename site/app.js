@@ -122,7 +122,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 
 // Ligas ligadas na aba Jogos ou com favorito que não vêm na abertura: chegam depois da primeira tela, com o calendário e o placar delas.
 async function bringLeagues() {
-  const lgs = Object.keys(LEAGUES).filter((lg) => !state[lg] && (lgOn(state.gamesFilter, lg) || favLeagues.has(lg) || favs.list().some((k) => k.startsWith(`${lg}:`))));
+  const lgs = Object.keys(LEAGUES).filter((lg) => !state[lg] && (lgOn(state.gamesFilter, lg) || favLeagues.has(lg) || favs.of(lg).length));
   await Promise.all(lgs.map((lg) => Promise.all([loadLeague(lg), loadSchedule([lg])]).then(() => LIVE[lg]?.()).then(() => { normalize(); route(true); }).catch((e) => console.error(e))));
 }
 (async function init() {

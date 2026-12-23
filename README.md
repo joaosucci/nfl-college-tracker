@@ -39,7 +39,7 @@ Em **Actions → Atualizar dados e publicar → Run workflow**.
 
 ## Atualizar quando o jogo acaba
 
-`avisos/src/rotina.js` vigia os jogos da NFL, do college e da NBA, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
+`avisos/src/rotina.js` vigia os jogos de todas as ligas, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
 fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as estatísticas. Jogos que acabam juntos viram um pedido só, e só as ligas deles são atualizadas.
 
 Precisa do segredo `GITHUB_KEY` no Worker (Cloudflare → `sport-stats-avisos` → Settings → Variables and Secrets): um *fine-grained
@@ -68,6 +68,10 @@ Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`footb
 para o outro: quadros de estatísticas, líderes, tabela da classificação, box score e resumo do jogo. As páginas comuns pedem tudo por `kit(liga)`.
 
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
+
+Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e
+volta, o placar da ida e os pênaltis; as temporadas passadas ficam em `cup-<liga>.json`. O mesmo clube tem o mesmo id em todas as ligas de
+futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/prefs.js`).
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
 e as telas de `site/soccer.js`. Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta

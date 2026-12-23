@@ -18,6 +18,7 @@ const SPORTS = [
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
+   cup = copa com grupos e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
@@ -70,6 +71,19 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/bra/j"], ["person", "Técnicos", "#/tecnicos/bra"], ["cup", "Temporadas passadas", "#/temporadas/bra/ultima"]],
     pages: { "": () => renderSoccer("bra") },
   },
+  lib: {
+    name: "Libertadores", sport: "fut", path: "soccer/conmebol.libertadores", board: "", photos: "soccer", first: 2005, pro: true, lang: "&lang=pt&region=br", cup: { shift: 2015 },
+    logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png",
+    has: {},
+    transfers: ["Transferências", "#/transferencias/lib/"],
+    market: "https://www.transfermarkt.com.br/copa-libertadores/startseite/pokalwettbewerb/CLI",
+    notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
+    games: () => state.lib?.games || [],
+    tabs: [["resumo", "Resumo", "#/lib/resumo"], ["jogos", "Jogos", "#/lib/jogos"], ["tabela", "Grupos", "#/lib"], ["playoffs", "Mata-mata", "#/lib/playoffs"], ["stats", "Estatísticas", "#/estatisticas/lib"],
+      ["transf", "Transferências", "#/transferencias/lib"], ["mais", "Mais", "#/lib/mais"]],
+    more: [["versus", "Comparar", "#/comparar/lib/j"], ["person", "Técnicos", "#/tecnicos/lib"], ["cup", "Temporadas passadas", "#/temporadas/lib/ultima"]],
+    pages: { "": () => renderSoccer("lib"), playoffs: () => renderCup("lib") },
+  },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.
    boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
@@ -77,6 +91,7 @@ const LEAGUES = {
    seeds = até que posição a classificação mostra o seed; schedTypes = tipos de temporada no calendário do time (2 regular, 3 playoffs, 5 play-in)
    note(texto) = a fase do jogo em português, se a ESPN manda em inglês
    homeFirst = mandante antes do visitante; record(campanha) = campanha por extenso; status, game(jogo) = situação do jogo em português; posShort = sigla da posição
+   game recebe (jogo, liga); place recebe (time, liga)
    preview, h2h, lineups = prévia, confrontos e escalações, quando o esporte tem os seus; homeCard(liga) = quadro no resumo da liga; past(liga, ano) = temporada passada
    duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
 const SPORT_KIT = {};

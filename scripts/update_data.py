@@ -686,12 +686,17 @@ COACHES = {}  # técnicos do futebol, que vêm junto com os outros dados da liga
 
 def update_soccer(lg: str):
     def update(board: dict, now: str) -> dict:
-        plan = load_saved(f"schedule-{lg}.json")
-        d, players, COACHES[lg], matches = futebol.build(lg, get_json, dt.datetime.now(dt.timezone.utc), load_saved(f"{lg}.json"), plan, load_saved(f"matches-{lg}.json"))
+        plan, clock = load_saved(f"schedule-{lg}.json"), dt.datetime.now(dt.timezone.utc)
+        if futebol.is_cup(lg) and plan.get("season") != futebol.season(lg, get_json, clock)[0]:
+            plan = schedule.run(lg, get_json, plan, clock)  # na copa, parte dos times só aparece no calendário
+        d, players, COACHES[lg], matches = futebol.build(lg, get_json, clock, load_saved(f"{lg}.json"), plan, load_saved(f"matches-{lg}.json"))
         write(f"matches-{lg}.json", matches)  # o site não lê: é a soma dos jogos já contados
         write(f"players-{lg}.json", players)
         d["games"] = [g for g in two_days(board, futebol.site(lg)) if g["status"] != "Postponed"]
         d["updated"] = now
+        if futebol.is_cup(lg):
+            past = load_saved(f"cup-{lg}.json")
+            write(f"cup-{lg}.json", futebol.history(lg, get_json, schedule.brief, d["season"], past))
         print(f"{futebol.LEAGUES[lg]['name']}: {sum(len(c['teams']) for c in d['conferences'])} times")
         return d
     return update
@@ -729,7 +734,8 @@ def main() -> int:
     # cada liga anda sozinha: jogo da NBA quase todo dia não refaz NFL e college
     meta, clock = load_saved("meta.json"), dt.datetime.now(dt.timezone.utc)
     seen = {lg: meta.get("leagues", {}).get(lg) or (meta.get("updated") if saved[lg] else None) for lg in UPDATES}
-    lgs = [lg for lg in only if args.force or missed_game({lg: boards[lg]}, saved, seen[lg], clock) or should_update({lg: boards[lg]}, args.window)]
+    turned = lambda lg: lg in futebol.LEAGUES and saved[lg] and boards.get(lg, {}).get("leagues") and futebol.season(lg, lambda _: boards[lg], clock)[0] != saved[lg].get("season")  # noqa: E731
+    lgs = [lg for lg in only if args.force or turned(lg) or missed_game({lg: boards[lg]}, saved, seen[lg], clock) or should_update({lg: boards[lg]}, args.window)]
     if not lgs:
         print(f"Nenhum jogo em andamento, terminado nas últimas {args.window}h ou faltando nos dados salvos. Nada a atualizar.")
         return 0
@@ -747,6 +753,9 @@ def main() -> int:
         coaches["nba"] = nba.coaches(get_json, data["nba"], head_coach, coaches.get("nba", {}))
     for lg, found in COACHES.items():
         coaches[lg] = {**coaches.get(lg, {}), **found}
+        if futebol.is_cup(lg):  # o clube que também joga uma liga daqui tem o técnico de lá, atualizado mais vezes
+            ids = {t["id"] for c in data[lg]["conferences"] for t in c["teams"]} | {t["id"] for t in data[lg].get("others", [])}
+            coaches[lg].update({tid: c for x in futebol.LEAGUES if not futebol.is_cup(x) for tid, c in coaches.get(x, {}).items() if tid in ids})
     write("coaches.json", coaches)
     for lg in lgs:
         name = f"schedule-{lg}.json"

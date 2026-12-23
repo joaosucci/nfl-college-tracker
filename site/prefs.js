@@ -2,18 +2,22 @@
 "use strict";
 
 // ------------------------------------------------------------------ favoritos e tema
+// No futebol o mesmo clube joga mais de uma liga, com o mesmo id na ESPN: favorito e avisos valem em todas.
+const clubLeagues = (lg) => (kit(lg)?.soccer ? leaguesOf(LEAGUES[lg].sport) : [lg]);
+const sameTeam = (key) => { const [lg, id] = key.split(":"); return LEAGUES[lg] && /^\d+$/.test(id || "") ? clubLeagues(lg).map((x) => `${x}:${id}`) : [key]; };
 const favs = {
   list() {
     try { return JSON.parse(localStorage.getItem("favs") || "[]"); } catch { return []; }
   },
-  has(lg, id) { return this.list().includes(`${lg}:${id}`); },
+  has(lg, id) { const l = this.list(); return sameTeam(`${lg}:${id}`).some((k) => l.includes(k)); },
+  // ids dos favoritos que contam nesta liga
+  of(lg) { return [...new Set(this.list().map((k) => k.split(":")).filter(([x]) => x === lg || (LEAGUES[x] && clubLeagues(lg).includes(x))).map(([, id]) => id))]; },
   toggle(lg, id) {
-    const key = `${lg}:${id}`;
-    const l = this.list();
-    const i = l.indexOf(key);
-    if (i >= 0) l.splice(i, 1); else l.push(key);
+    const key = `${lg}:${id}`, on = this.has(lg, id), same = sameTeam(key);
+    const l = this.list().filter((k) => !same.includes(k));
+    if (!on) l.push(key);
     localStorage.setItem("favs", JSON.stringify(l));
-    if (i >= 0) notices.clear(key);
+    if (on) notices.clear(key);
     if (notices.hours.manha || notices.hours.silencio) notices.syncSoon(); // o resumo da manhã segue os favoritos
   },
 };

@@ -36,6 +36,11 @@ def weeks_of(lg: str, board: dict) -> list:
     return out
 
 
+def to_be_decided(team: dict) -> bool:
+    """No futebol a ESPN usa times de mentira ("TBD Home"), com id positivo."""
+    return (team.get("displayName") or "").startswith("TBD")
+
+
 def brief(ev: dict, teams: dict) -> dict | None:
     """Jogo resumido; "t", "s" e "l" vêm na ordem visitante, mandante. Time fica à parte, em teams."""
     comp = ev["competitions"][0]
@@ -45,10 +50,10 @@ def brief(ev: dict, teams: dict) -> dict | None:
     pair = [sides["away"], sides["home"]]
     for c in pair:
         t = c["team"]
-        if int(t["id"]) > 0:  # negativo = adversário a definir
+        if int(t["id"]) > 0 and not to_be_decided(t):  # negativo = adversário a definir
             teams[str(t["id"])] = [t.get("abbreviation"), t.get("displayName"), t.get("logo")]
     kind = comp["status"]["type"]
-    g = {"i": ev["id"], "d": ev["date"], "t": [str(c["team"]["id"]) for c in pair], "st": kind["state"]}
+    g = {"i": ev["id"], "d": ev["date"], "t": ["-1" if to_be_decided(c["team"]) else str(c["team"]["id"]) for c in pair], "st": kind["state"]}
     if kind["state"] != "pre":
         g["s"] = [str(c.get("score") or "0") for c in pair]
         g["x"] = kind.get("shortDetail")
@@ -56,6 +61,10 @@ def brief(ev: dict, teams: dict) -> dict | None:
             g["l"] = [[int(x.get("value") or 0) for x in c["linescores"]] for c in pair]
     if kind.get("completed"):
         g["c"] = 1
+    if comp.get("leg"):
+        g["e"] = int(comp["leg"].get("value") or 0)  # 1 = ida, 2 = volta
+    if kind["state"] != "pre" and all(c.get("shootoutScore") is not None for c in pair) and any(c["shootoutScore"] for c in pair):
+        g["pk"] = [int(c["shootoutScore"]) for c in pair]
     note = next((n["headline"] for n in comp.get("notes", []) if n.get("headline")), None)
     if note:
         g["n"] = note
@@ -151,13 +160,17 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
         if not (month < now.strftime("%Y%m") and is_settled({"games": [g for *_, g in rows]}, now)):
             try:
                 events = get_json(f"{SITE}/{slug}/scoreboard?dates={month}&limit=1000").get("events", [])
-                pairs = [(e["season"]["type"], brief(e, teams)) for e in events if e["season"]["year"] == year]
-                rows = [(*week_by_date(stype, g), {**g, "m": month}) for stype, g in pairs if g]
+                pairs = [(e["season"], brief(e, teams)) for e in events if e["season"]["year"] == year]
+                rows = [(*week_by_date(s["type"], g), {**g, "m": month, **({"q": s["slug"]} if futebol.is_cup(lg) else {})}) for s, g in pairs if g]
             except RuntimeError as e:
                 print(f"Calendário {lg} {month}: {e}")
         for k, n, g in rows:
             weeks.setdefault(k, {"k": k, "n": n, "games": []})["games"].append(g)
         y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    if futebol.is_cup(lg):
+        # a fase fica no jogo ("q"): é o que separa quando o mês não é baixado de novo
+        games = [(g["q"], {k: v for k, v in g.items() if k != "n"}) for w in weeks.values() for g in w["games"]]
+        return {"season": year, "teams": teams, "weeks": futebol.cup_weeks(games)}
     if lg in futebol.LEAGUES:
         out = futebol.rounds([g for w in weeks.values() for g in w["games"]])
         if out:

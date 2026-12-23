@@ -382,7 +382,8 @@ export class Vigia extends DurableObject {
       const mine = fresh.filter((i) => (!i.minor && s.rules[f.lg]?.includes(f.type)) || i.teams.some((t) => s.rules[`${f.lg}:${t}`]?.includes(f.type)));
       // muita novidade de uma vez (portal abrindo, por exemplo) vira um aviso só
       const list = mine.length > 3 ? [{ id: `${now}`, title: `${f.label}: ${mine.length} novidades`, body: mine.slice(0, 3).map((i) => i.body).join(" · "), url: f.all }] : mine;
-      for (const i of list) this.queue([s], f.type, this.message(i.title, i.body, i.url, `${f.name}-${i.id}`.slice(0, 100)), f.name, now);
+      // a mesma novidade de um clube chega pela liga e pela copa: com a mesma etiqueta, uma troca a outra no celular
+      for (const i of list) this.queue([s], f.type, this.message(i.title, i.body, i.url, `${f.type}-${i.id}`.slice(0, 100)), f.name, now);
     }
   }
 
