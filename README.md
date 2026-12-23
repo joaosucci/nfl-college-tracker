@@ -70,6 +70,10 @@ para o outro: quadros de estatísticas, líderes, tabela da classificação, box
 Esporte sem jogo entre dois times (Fórmula 1, UFC): a ficha em `SPORT_KIT` ganha `solo`, com as funções que as páginas comuns chamam no lugar
 das delas (a lista está em `site/leagues.js`), e os dados saem de um módulo próprio, registrado em `scripts/solo.py`.
 
+No UFC (`scripts/ufc.py`, `site/mma.js`), o evento é o "jogo" e os lutadores entram no lugar dos times, por categoria. A página do evento
+usa o `fightcenter` da ESPN: `card()` em Python e `mmaCard()` no site montam o mesmo formato. O ranking da ESPN parou em 2021, por isso
+`scripts/update_ufc.py` lê o ranking e a lista de campeões da Wikipedia em inglês uma vez por dia (nome diferente na ESPN: `ALIASES`).
+
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
 Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e

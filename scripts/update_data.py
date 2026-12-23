@@ -753,7 +753,9 @@ def main() -> int:
     meta, clock = load_saved("meta.json"), dt.datetime.now(dt.timezone.utc)
     seen = {lg: meta.get("leagues", {}).get(lg) or (meta.get("updated") if saved[lg] else None) for lg in UPDATES}
     turned = lambda lg: lg in futebol.LEAGUES and saved[lg] and boards.get(lg, {}).get("leagues") and futebol.season(lg, lambda _: boards[lg], clock)[0] != saved[lg].get("season")  # noqa: E731
-    lgs = [lg for lg in only if args.force or turned(lg) or missed_game({lg: boards[lg]}, saved, seen[lg], clock) or should_update({lg: boards[lg]}, args.window)]
+    # evento a cada uma ou duas semanas: sem isto, luta ou inscrição que mudou no meio só entraria no evento seguinte
+    daily = lambda lg: lg in solo.LEAGUES and (not seen[lg] or clock - dt.datetime.fromisoformat(seen[lg]) > dt.timedelta(hours=23))  # noqa: E731
+    lgs = [lg for lg in only if args.force or turned(lg) or daily(lg) or missed_game({lg: boards[lg]}, saved, seen[lg], clock) or should_update({lg: boards[lg]}, args.window)]
     if not lgs:
         print(f"Nenhum jogo em andamento, terminado nas últimas {args.window}h ou faltando nos dados salvos. Nada a atualizar.")
         return 0

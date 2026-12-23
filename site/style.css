@@ -1723,3 +1723,93 @@ table.lead td.small { white-space: nowrap; }
 .so-row > :last-child { flex-direction: row-reverse; }
 #team-lgs:not(:empty) { margin: 8px 0; }
 #team-lgs a { text-align: center; }
+
+/* ---------- UFC ---------- */
+.mma-pic { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel-2); border: 1px solid var(--line); }
+.mma-pic.mini, .gr-team img.mma-pic { width: 24px; height: 24px; object-fit: cover; }
+.mma-pic.mini.no-photo { font-size: 10px; }
+.mma-flag { display: inline-block; width: 16px; height: 16px; margin-right: 5px; object-fit: contain; vertical-align: -3px; }
+.top-row.mma-row img.mma-pic, .top-row img.mma-pic { width: 36px; height: 36px; object-fit: cover; }
+.top-row .top-name img.mma-flag { display: inline-block; width: 16px; height: 16px; }
+.top-row .mma-pic.no-photo { width: 36px; height: 36px; }
+.mma-row .top-n .ic, .mma-belt .ic { width: 18px; height: 18px; color: var(--gold); }
+.top-row strong small { font: 500 12.5px/1 "Barlow", sans-serif; color: var(--muted); }
+.top-name .ic { width: 14px; height: 14px; margin-left: 5px; color: var(--gold); vertical-align: -2px; }
+.mma-event { display: grid; gap: 14px; }
+.mma-event h1, .mma-event .lede { margin: 0; }
+.mma-event .lede { margin-top: -10px; }
+.mf + .mf, .gl-head + .mf ~ .mf { border-top: 1px solid var(--line); }
+.mf > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 6px; align-items: center; padding: 9px 12px; cursor: pointer; list-style: none; }
+.mf > summary::-webkit-details-marker { display: none; }
+.mf > summary:hover { background: var(--panel-2); }
+.mf.empty { pointer-events: none; }
+.mf.is-live { box-shadow: inset 3px 0 0 var(--accent); }
+.mf-top { grid-column: 1 / -1; text-align: center; font-size: 12.5px; color: var(--muted); }
+.mf-top > span::before { content: "·"; margin: 0 5px; }
+.mf-top b { color: var(--text); white-space: nowrap; }
+.mf-top em { margin-left: 6px; font-style: normal; font-weight: 600; color: var(--gold); }
+.mf-top .ic { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; }
+.mf-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mf-side:last-child { flex-direction: row-reverse; text-align: right; }
+.mf-who { min-width: 0; display: grid; line-height: 1.2; }
+.mf-who b { font-weight: 600; font-size: 14.5px; overflow-wrap: break-word; }
+.mf-who b .ic { width: 12px; height: 12px; margin-right: 3px; color: var(--gold); fill: currentColor; vertical-align: -1px; }
+.mf-who small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mf-side.lose b { color: var(--muted); font-weight: 500; }
+.mf-side.lose .mma-pic { filter: grayscale(1); opacity: .7; }
+.mf-mid { display: grid; gap: 1px; justify-items: center; text-align: center; line-height: 1.15; }
+.mf-mid { min-width: 10px; color: var(--muted); }
+.mf-mid b { font-size: 15px; }
+.mf-mid b.live { color: var(--accent); }
+.mf-mid small { font-size: 12px; color: var(--muted); }
+.mf.big > summary { padding: 14px 12px; }
+.mf.big .mf-side, .mf.big .mf-side:last-child { flex-direction: column; text-align: center; }
+.mf.big .mma-pic { width: 84px; height: 84px; font-size: 24px; }
+.mf.big .mf-who { justify-items: center; }
+.mf.big .mf-who b { font: 700 19px/1.1 "Barlow Condensed", sans-serif; }
+.mf-body { padding: 4px 12px 12px; background: var(--panel-2); border-top: 1px solid var(--line); }
+.mf-names { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-weight: 700; }
+.mf-names > :last-child { text-align: right; }
+.mf-st { display: grid; grid-template-columns: minmax(64px, 1fr) auto minmax(64px, 1fr); gap: 3px 8px; align-items: baseline; padding: 5px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mf-st > b { font-weight: 500; }
+.mf-st > b.best { font-weight: 700; }
+.mf-st > b:nth-of-type(2) { text-align: right; }
+.mf-st > span { color: var(--muted); font-size: 13px; text-align: center; }
+.mf-st small { color: var(--muted); font-weight: 400; }
+.mf-bar { grid-column: 1 / -1; display: block; height: 5px; border-radius: 3px; overflow: hidden; background: var(--accent); }
+.mf-bar i { display: block; height: 100%; background: var(--text); border-right: 2px solid var(--panel); }
+.mf-stats + .mf-tale { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.mma-cols { display: grid; gap: 14px; align-items: start; }
+.mma-more > summary { display: grid; place-items: center; min-height: 42px; border-top: 1px solid var(--line); color: var(--accent); font-weight: 600; font-size: 15px; cursor: pointer; list-style: none; }
+.mma-more > summary::-webkit-details-marker { display: none; }
+.mma-more[open] > summary { display: none; }
+.mma-more > .top-row { border-top: 1px solid var(--line); }
+.mma-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding: 12px; }
+.mma-champs a { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; line-height: 1.2; font-size: 13.5px; }
+.mma-champs .mma-pic { width: 56px; height: 56px; margin-bottom: 3px; border: 2px solid var(--gold); }
+.mma-champs small { color: var(--muted); font-size: 12px; }
+.mma-reigns > summary { cursor: pointer; list-style: none; border-radius: 6px; }
+.mma-reigns:not([open]) > summary { border-bottom: 0; }
+.mma-reigns > summary::-webkit-details-marker { display: none; }
+.mma-reigns > summary img.mma-pic { width: 32px; height: 32px; object-fit: cover; }
+.mma-reigns .top-n { display: none; }
+.mma-gap { padding: 7px 12px; font-size: 13px; color: var(--muted); background: var(--panel-2); }
+.top-row + .mma-gap, .mma-gap + .top-row { border-top: 1px solid var(--line); }
+.mma-list { overflow: hidden; }
+.mma-list .top-n { display: none; }
+.team-head img.mma-flag { display: inline-block; width: 18px; height: 18px; }
+.mma-head .player-photo { object-position: top; }
+@media (min-width: 701px) { .mma-head .player-photo { width: 96px; height: 96px; } }
+.mma-two { display: grid; gap: 0 14px; }
+.mh-r { flex: none; width: 16px; font: 700 18px/1 "Barlow Condensed", sans-serif; text-align: center; }
+.mh-ev { flex: none; text-align: right; line-height: 1.3; }
+@media (min-width: 720px) {
+  .mma-cols, .mma-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mma-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mma-list .top-row { border-top: 0; border-bottom: 1px solid var(--line); }
+}
+@media (min-width: 1080px) {
+  .mma-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mma-cols[data-k="p"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mma-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

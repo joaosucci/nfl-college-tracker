@@ -12,5 +12,6 @@ Cada uma tem um módulo próprio, com:
     report(get_json, d, prev)
                             destaques da página Notícias: {label, events, items, clinched, recaps}
 """
+import ufc
 
-LEAGUES: dict = {}
+LEAGUES: dict = {"ufc": ufc}

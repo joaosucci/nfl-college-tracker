@@ -8,6 +8,7 @@ const ICON = {
   football: '<path d="M4 20C2 10 10 2 20 4c2 10-6 18-16 16zM9 15l6-6M10.5 11l2.5 2.5M12.5 9l2.5 2.5"/>',
   basketball: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c3.7 3.7 3.7 9.1 0 12.8M18.4 5.6c-3.7 3.7-3.7 9.1 0 12.8"/>',
   soccer: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.8 2.800-1.450 4.4h-4.7L8.200 10.800zM12 8V3M15.800 10.800l4.7-1.6M14.350 15.200l3 4M9.650 15.200l-3 4M8.200 10.800L3.500 9.200"/>',
+  octagon: '<path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M10 7.5h4l2.5 2.5v4L14 16.5h-4L7.5 14v-4z"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
