@@ -286,6 +286,7 @@ const favs = {
     if (i >= 0) l.splice(i, 1); else l.push(key);
     localStorage.setItem("favs", JSON.stringify(l));
     if (i >= 0) notices.clear(key);
+    if (notices.hours.manha || notices.hours.silencio) notices.syncSoon(); // o resumo da manhã segue os favoritos
   },
 };
 
