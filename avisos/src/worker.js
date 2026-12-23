@@ -317,14 +317,14 @@ export class Vigia extends DurableObject {
     if (!due.length) return next();
     if (now < (this.morningRetry || 0)) return this.morningRetry;
     const teams = new Map(due.map((s) => [s, new Set([...s.hours.times, ...Object.keys(s.rules).filter((k) => /:\d+$/.test(k))])]));
-    const games = new Map();
+    const games = new Map(); // a etapa da F1 vem inteira: ficam só as sessões de ontem
     let failed = false;
     for (const lg of Object.keys(LEAGUES)) {
       if (![...teams.values()].some((t) => [...t].some((k) => k.startsWith(`${lg}:`)))) continue;
       try {
         const r = await fetch(yesterdayUrl(lg, now), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        for (const e of (await r.json()).events) { try { for (const g of readEvent(lg, e)) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
+        for (const e of (await r.json()).events) { try { for (const g of readEvent(lg, e)) if (now - Date.parse(g.date) < 34 * 3600e3) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
       } catch (e) { failed = true; console.log("resumo", lg, String(e)); }
     }
     // a ESPN falhou: tenta de novo por meia hora e, depois, manda o que tiver
@@ -359,8 +359,9 @@ export class Vigia extends DurableObject {
       const data = [await load(f.url(this.env.SITE))];
       if (f.extra) {
         // times e conferências quase não mudam: guarda por 6 horas
-        if (!this.extra || now - this.extra.at > 6 * 3600e3) this.extra = { at: now, d: await load(f.extra(this.env.SITE)) };
-        data.push(this.extra.d);
+        const url = f.extra(this.env.SITE), kept = (this.extra ||= {})[url];
+        if (!kept || now - kept.at > 6 * 3600e3) this.extra[url] = { at: now, d: await load(url) };
+        data.push(this.extra[url].d);
       }
       items = f.read(...data);
     } catch (e) {

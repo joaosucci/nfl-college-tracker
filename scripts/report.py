@@ -260,7 +260,7 @@ def news(get_json, lg, n=8):
     return res
 
 
-INJURY_WORDS = re.compile(r"\b(injur|IR\b|injured reserve|out for|ruled out|torn|tear|ACL|MCL|concussion|hamstring|ankle|knee|surgery|questionable|doubtful|sidelined|week-to-week|day-to-day|fracture|broken)", re.I)
+INJURY_WORDS = re.compile(r"\b(injur|IR\b|injured reserve|out for|ruled out|torn|tear|ACL\b|MCL\b|concussion|hamstring|ankle|knee|surgery|questionable|doubtful|sidelined|week-to-week|day-to-day|fracture|broken)", re.I)
 HIGHLIGHT_WORDS = re.compile(r"\b(record|career[- ]high|franchise[- ]best|historic|first time since|win streak|winning streak|straight wins|clinch\w*|routs?|stuns?|upsets?|comeback|rall(y|ies)|walk-off|in (OT|overtime)|\d+ TDs|\d+ touchdowns|\d{3} yards|triple-doubles?|\d{2} points|buzzer|playoff berth|division title|eliminat\w*|victory over|defeats?|beats?|tops?|edges?|holds? off|survives?|blows? out|shuts? out)\b", re.I)
 # opinião, debate, fantasy, apostas, mercado: vão para "Outras" mesmo que falem de vitória
 OTHER_WORDS = re.compile(r"(Stephen A|Rex |Kiper|McAfee|Wetzel|Connelly|Dopp|\bwhy\b|\bshould\b|\?|contenders|pretenders|rankings?\b|power rank|predict|picks?\b|odds|bet|fantasy|mock draft|draft|transfer|portal|carousel|coaching search|hire[ds]?\b|fired|contract|extension|signs?\b|trade|awards?|grades?|takeaways|what we learned|sizing up|tracking|playoff picture|chances|funding|Senate|NCAA calls|NIL)", re.I)

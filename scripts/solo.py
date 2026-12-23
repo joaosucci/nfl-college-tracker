@@ -11,7 +11,9 @@ Cada uma tem um módulo próprio, com:
                             data/schedule-<liga>.json: {season, weeks: [{k, n, games}]}
     report(get_json, d, prev)
                             destaques da página Notícias: {label, events, items, clinched, recaps}
+    due(saved, now)         opcional: True para atualizar mesmo sem evento recente
 """
+import f1
 import ufc
 
-LEAGUES: dict = {"ufc": ufc}
+LEAGUES: dict = {"ufc": ufc, "f1": f1}

@@ -424,7 +424,7 @@ let searchPlayersLoading = null;
 const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all(Object.keys(LEAGUES).map((lg) => loadLeague(lg).then(() => (solo(lg) ? null : loadPlayers(lg))).catch(() => null))));
 
 // ------------------------------------------------------------------ busca
-const LEAGUE_OF = { nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", epl: "eng", premier: "eng", ingles: "eng", champions: "ucl", uefa: "ucl", ucl: "ucl" };
+const LEAGUE_OF = { f1: "f1", formula: "f1", nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", epl: "eng", premier: "eng", ingles: "eng", champions: "ucl", uefa: "ucl", ucl: "ucl" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
   teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),

@@ -27,6 +27,9 @@ const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras
   "#/ucl", "#/ucl/resumo", "#/ucl/jogos", "#/ucl/playoffs", "#/ucl/mais", "#/estatisticas/ucl", "#/estatisticas/ucl/times", "#/temporadas/ucl/2019", "#/temporadas/ucl/2025", "#/comparar/ucl/j", "#/comparar/ucl/t/83/86", "#/tecnicos/ucl", "#/transferencias/ucl",
   `#/time/ucl/${ucl.conferences[0].teams[0].id}`, `#/jogador/ucl/${uclPlayer.id}`, `#/jogo/ucl/${uclGames[0].i}`];
 PAGES.push("#/ufc", "#/ufc/resumo", "#/ufc/jogos", "#/ufc/campeoes", "#/ufc/numeros", "#/ufc/lutadores", "#/temporadas/ufc/1994", "#/temporadas/ufc/2019", `#/jogador/ufc/${ufcId}`, `#/time/ufc/${ufcId}`, ...ufcGames.map((id) => `#/jogo/ufc/${id}`));
+const f1 = read("f1.json"), f1Plan = read("schedule-f1.json").weeks.filter((w) => !w.off), f1Old = read("f1/2014.json").events[0], [f1Id, f1Team] = f1.conferences.map((c) => c.teams[0].id);
+PAGES.push("#/f1", "#/f1/construtores", "#/f1/evolucao", "#/f1/resumo", "#/f1/jogos", "#/f1/stats", "#/f1/grid", "#/f1/campeoes", "#/temporadas/f1/2010", "#/temporadas/f1/2021", `#/time/f1/${f1Id}`, `#/time/f1/${f1Team}`, "#/time/f1/4629",
+  `#/jogo/f1/${f1Plan[0].k}`, `#/jogo/f1/${f1Plan[0].k}/quali`, `#/jogo/f1/${f1Plan.at(-1).k}`, `#/jogo/f1/2014-${f1Old.id}/race`);
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];
@@ -73,9 +76,9 @@ async function checkSize(browser, base, name, [width, height]) {
   }));
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
-  await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", `ufc:${id}`])), ufcId);
+  await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", ...id])), [`ufc:${ufcId}`, `f1:${f1Id}`, `f1:${f1Team}`]);
   await page.goto(`${base}/#/favoritos`);
-  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 7, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
+  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 9, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   await ctx.close();

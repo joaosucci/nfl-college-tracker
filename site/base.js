@@ -33,7 +33,9 @@ function swapLogos() {
     if (u !== el.getAttribute(k)) el.setAttribute(k, u);
   });
 }
-const img = (src, alt = "", cls = "") => (safeUrl(src) ? `<img src="${safeUrl(logoUrl(src))}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="imgFail(this)">` : "");
+// escudo desenhado aqui (equipes da F1, que a ESPN não tem) vem no próprio endereço
+const picUrl = (u) => (typeof u === "string" && u.startsWith("data:image/svg+xml,") ? esc(u) : safeUrl(logoUrl(u)));
+const img = (src, alt = "", cls = "") => (picUrl(src) ? `<img src="${picUrl(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="imgFail(this)">` : "");
 const teamLink = (lg, t, extra = "") =>
   `<a class="team" href="#/time/${lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span>${extra}</a>`;
 const diffCls = (d) => (String(d).startsWith("+") ? "pos" : String(d).startsWith("-") ? "neg" : "");
