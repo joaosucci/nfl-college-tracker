@@ -832,13 +832,14 @@ function drivesHTML(d, lg, home, away) {
   const all = [...prev];
   if (cur && !all.some((x) => x.id === cur.id)) all.push(cur);
   if (!all.length) return "";
+  const ctx = pfContext(d, lg);
   const open = (state.openDrives = state.openDrives || new Set());
   const rows = all.slice().reverse().map((dr) => {
     const isAway = dr.team?.id === away.team.id;
     const t = isAway ? away.team : home.team;
     const res = dr.result || (dr === cur ? "" : dr.displayResult || "");
     const live = dr === cur && !d.header?.competitions?.[0]?.status?.type?.completed;
-    const plays = (dr.plays || []).map((p) => `<li><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}${p.start?.downDistanceText ? ` · ${esc(p.start.downDistanceText)}` : ""}</span><div class="${p.scoringPlay ? "score-play" : ""}">${esc(p.text || "")}</div></li>`).join("");
+    const plays = (dr.plays || []).map((p) => `<li><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}${p.start?.downDistanceText ? ` · ${esc(p.start.downDistanceText)}` : ""}</span><div class="${p.scoringPlay ? "score-play" : ""}">${foulHTML(p, ctx)}</div></li>`).join("");
     return `<details class="drive ${DRIVE_GOOD.has(res) ? "good" : ""}" data-id="${esc(dr.id)}" ${open.has(String(dr.id)) || live ? "open" : ""}>
       <summary>${img(t.logo || t.logos?.[0]?.href, "", "dlogo")}<span class="dres">${live ? '<span class="live">EM ANDAMENTO</span>' : esc(DRIVE_RESULT[res] || res || "")}</span>
         <span class="dinfo muted small">${esc(qLabel(dr.start?.period?.number || 0))} ${esc(dr.start?.clock?.displayValue || "")} · ${esc(dr.start?.text || "")} → ${esc(dr.end?.text || "")} · ${esc(ptDrive(dr.description))}</span>
@@ -908,8 +909,10 @@ async function renderGame(lg, id, sim = null) {
   const lineScore = showScore ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
     ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
   const sit = d.situation || comp.situation;
-  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${esc(sit.lastPlay.text)}</div>` : ""}</div>` : "";
-  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${esc(p.text)}</span></li>`).join("");
+  const ctx = pfContext(d, lg);
+  const lastPlay = sit?.lastPlay && (pfPlays(d).find((p) => p.id === sit.lastPlay.id || p.text === sit.lastPlay.text) || sit.lastPlay);
+  const sitHTML = live && sit ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
+  const scoring = (d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
   const pv = pre ? previewHTML(d, lg, home, away) : null;

@@ -42,6 +42,11 @@ de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
 sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, completa com as pontuações.
 
+## Faltas nas jogadas
+
+`site/fouls.js` transforma o nome da falta, no texto da jogada, em botão que abre a explicação da página Regras. O texto vem de
+`PENALTIES` e `CFB_DIFF` (`site/rules.js`); falta nova precisa entrar também em `FOULS`.
+
 ## Transferências
 
 `site/transactions.js` lê as movimentações da NFL direto da ESPN, que manda só frases em inglês, e separa
