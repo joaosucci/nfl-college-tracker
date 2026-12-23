@@ -183,8 +183,8 @@ function drawBoards(lg) {
     return `<details class="card board${small ? " small" : ""}" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
       .map((p, i) => {
         const t = teams[p.t];
-        return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></a>
-          <span class="who"><a href="${playerHref(lg, p.id)}"><b>${esc(p.n)}</b></a><span>${esc(p.p || "")} · ${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
+        return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" data-n="${esc(p.n)}" loading="lazy" onerror="photoFail(this)"></a>
+          <span class="who"><a href="${playerHref(lg, p.id)}"><b>${esc(p.n)}</b></a><span>${p.p ? `${esc(p.p)} · ` : ""}${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
           <span class="val${p.live ? " now" : ""}"${p.live ? ' title="Em jogo agora"' : ""}>${esc(kit(lg).val(b, p[b.k]))}</span></li>`;
       })
       .join("")}</ol></details>`;
@@ -207,7 +207,7 @@ function drawBoards(lg) {
     }
     return `<details class="bgroup" data-g="${esc(g.g)}" ${closedGroups.has(g.g) ? "" : "open"}><summary><h2 class="board-group">${esc(g.g)}</h2></summary>
       ${main ? `<div class="grid boards-grid">${main}</div>` : ""}${extra}</details>`;
-  }).join("");
+  }).join("") || '<p class="muted">Sem jogos nesta temporada ainda.</p>';
   if (box.dataset.lg === lg) {
     const t = document.createElement("template");
     t.innerHTML = html;
@@ -233,7 +233,7 @@ function drawBoards(lg) {
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);
     a.classList.toggle("off", !has);
-    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "cfb" ? "o college" : `a ${LG_NAME[lg]}`}`;
+    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "cfb" ? "o college" : lg === "bra" ? "o Brasileirão" : `a ${LG_NAME[lg]}`}`;
   });
   app.querySelectorAll("details.board").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     const s = new Set(state.closedBoards || []);
@@ -249,13 +249,13 @@ const TEAM_COLS = {
   def: [["ppg", "Pontos sofridos/jogo", -1], ["ypg", "Jardas/jogo", -1], ["pypg", "Passing yds/jogo", -1], ["rypg", "Rushing yds/jogo", -1], ["ypp", "Yards/play", -1], ["sacks", "Sacks", 1], ["to", "Takeaways", 1], ["third", "3rd down %", -1]],
 };
 // número de uma coluna: porcentagem, com duas casas, inteiro ou com uma casa
-const teamFmt = (k, v) => (v == null ? "—" : ["third", "fgp", "tpp", "ftp"].includes(k) ? `${v.toFixed(1).replace(".", ",")}%` : k === "ypp" ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
+const teamFmt = (k, v) => (v == null ? "—" : ["third", "fgp", "tpp", "ftp", "poss", "pass"].includes(k) ? `${v.toFixed(1).replace(".", ",")}%` : ["ypp", "gpg", "xg"].includes(k) ? v.toFixed(2).replace(".", ",") : ["td", "to", "sacks", "cs", "yc", "rc"].includes(k) ? num(Math.round(v)) : v.toFixed(1).replace(".", ","));
 function renderTeamRank(lg) {
   const ts = state[lg].teamStats || {};
   const tm = teamMap(lg);
   const side = state.trSide || "off";
   const cols = kit(lg).cols[side];
-  const sortK = state.trSort?.[side] || "ppg";
+  const sortK = cols.some(([k]) => k === state.trSort?.[side]) ? state.trSort[side] : cols[0][0];
   const dir = (cols.find((c) => c[0] === sortK) || cols[0])[2];
   const rows = Object.entries(ts).filter(([id]) => tm[id]).map(([id, v]) => ({ t: tm[id], x: v[side] || {} }))
     .filter((r) => r.x[sortK] != null).sort((a, b) => dir * (b.x[sortK] - a.x[sortK]));

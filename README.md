@@ -64,10 +64,13 @@ Liga nova:
 4. `data/schedule-<liga>.json`: uma linha em `LEAGUES` (`scripts/schedule.py`), e em `BY_MONTH` se a liga joga quase todo dia;
 5. avisos: o placar em `avisos/src/leagues.js`, as notícias em `avisos/src/feeds.js` e os tipos de aviso em `notices`, na ficha.
 
-Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`football.js`, `basketball.js`), com o que muda de um esporte
+Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`football.js`, `basketball.js`, `soccer.js`), com o que muda de um esporte
 para o outro: quadros de estatísticas, líderes, tabela da classificação, box score e resumo do jogo. As páginas comuns pedem tudo por `kit(liga)`.
 
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
+
+Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
+e as telas de `site/soccer.js`.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule-<liga>.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
@@ -156,7 +159,7 @@ e manda a notificação. Notícias são conferidas a cada 5 minutos e transferê
 Cada liga e cada time tem estrela e sino (`followHTML` e `panelHTML`, em `site/avisos.js`), e as Preferências juntam tudo; no iPhone,
 só com o site aberto pelo ícone na tela de início.
 
-- `src/games.js` compara dois placares e decide o aviso; `src/football.js` dá nome à pontuação; `src/feeds.js` tem notícias e
+- `src/games.js` compara dois placares e decide o aviso; `src/football.js` e `src/soccer.js` dão nome à pontuação; `src/feeds.js` tem notícias e
   transferências; liga nova entra em `src/leagues.js`. Tipo novo de aviso: `NOTICE_TYPES` no site e `TYPES` no `worker.js`.
 - Além de liga e time, dá para seguir uma conferência, um bowl, o playoff ou as finais de conferência do college (`tagsOf`, em `games.js`).
 - Cada pessoa (conta do Google ou, sem ela, o aparelho) recebe até `DAILY_LIMIT` avisos por dia (`wrangler.jsonc`); o do dono não tem limite e é o único que usa o simulador.

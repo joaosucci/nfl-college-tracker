@@ -137,11 +137,13 @@ async function renderGame(lg, id, sim = null) {
   if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
   let d;
   try {
-    d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}`);
+    d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}${LEAGUES[lg].lang || ""}`);
   } catch (e) {
     if (first) app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
     return;
   }
+  // o futebol usa a rodada, os últimos jogos e o artilheiro, que vêm dos dados do site
+  if (kit(lg).soccer) await Promise.all([loadSchedule([lg]), loadPlayers(lg).catch(() => [])]);
   if (location.hash !== here) return;
   const comp = d.header?.competitions?.[0] || {};
   const status = comp.status?.type || {};
@@ -151,12 +153,13 @@ async function renderGame(lg, id, sim = null) {
   const gi = d.gameInfo || {};
   const venue = gi.venue ? `${gi.venue.fullName}${gi.venue.address?.city ? ` · ${gi.venue.address.city}${gi.venue.address.state ? ", " + gi.venue.address.state : ""}` : ""}` : "";
   const tv = (comp.broadcasts || d.broadcasts || []).map((b) => b.media?.shortName || b.names?.[0]).filter(Boolean).join(", ");
-  const note = d.header?.gameNote || comp.notes?.[0]?.headline || "";
+  const K = kit(lg), fa = LEAGUES[lg].sport === "fa"; // campo, drives e formações só existem no futebol americano
+  const note = d.header?.gameNote || comp.notes?.[0]?.headline || (K.soccer && leagueGames(lg).find((g) => g.id === id)?.week) || "";
   const showScore = status.state && status.state !== "pre";
   const live = status.state === "in";
   const teamBlock = (c) => {
     const t = c.team || {};
-    const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean).slice(0, fa ? 9 : 2);
+    const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean).slice(0, fa ? 9 : 2).map((r, i) => (K.record ? (i ? `${r} pts` : K.record(r)) : r));
     const rank = c.rank && c.rank < 99 ? `<span class="muted">#${esc(c.rank)}</span> ` : "";
     const poss = d.situation?.possession === t.id || comp.situation?.possession === t.id;
     return `<a style="--tc:${teamColor(lg, t)}" class="bowl-team ${status.completed ? (c.winner ? "win" : "lose") : ""}" href="#/time/${lg}/${esc(t.id)}">
@@ -165,46 +168,48 @@ async function renderGame(lg, id, sim = null) {
       <span class="big">${showScore ? esc(c.score) : ""}</span></a>`;
   };
   const nq = Math.max(4, ...[away, home].map((c) => (c.linescores || []).length));
-  const lineScore = showScore ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
+  const lineScore = showScore && !K.soccer ? `<div class="scroll"><table class="linescore"><thead><tr><th class="l"></th>${Array.from({ length: nq }, (_, i) => `<th>${i < 4 ? i + 1 : qLabel(i + 1)}</th>`).join("")}<th>T</th></tr></thead><tbody>
     ${[away, home].map((c) => `<tr><td class="l">${esc(c.team.abbreviation)}</td>${Array.from({ length: nq }, (_, i) => `<td>${esc(c.linescores?.[i]?.displayValue ?? "")}</td>`).join("")}<td><b>${esc(c.score)}</b></td></tr>`).join("")}</tbody></table></div>` : "";
   const sit = d.situation || comp.situation;
-  const K = kit(lg), fa = !K.flow; // campo, drives e formações só existem no futebol americano
   const ctx = fa && pfContext(d, lg);
   const lastPlay = sit?.lastPlay && (pfPlays(d).find((p) => p.id === sit.lastPlay.id || p.text === sit.lastPlay.text) || sit.lastPlay);
   const sitHTML = live && sit && fa ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
   const scoring = (fa && d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
-  const pv = pre ? previewHTML(d, lg, home, away) : null;
+  const pv = pre && !K.preview ? previewHTML(d, lg, home, away) : null;
   const box = pre || sim ? "" : (K.box || boxScoreHTML)(d, lg);
   const drives = fa ? drivesHTML(d, lg, home, away) : "";
-  const teams = sim || !fa ? "" : lineupsHTML(lg, away, home);
+  const teams = K.lineups ? K.lineups(d, lg, home, away) : sim || !fa ? "" : lineupsHTML(lg, away, home);
+  // texto da situação do jogo
+  const stText = K.soccer ? scStatus(live && status.name !== "STATUS_HALFTIME" ? comp.status?.displayClock || status.shortDetail : { STATUS_HALFTIME: "HT", STATUS_POSTPONED: "Postponed", STATUS_ABANDONED: "Abandoned" }[status.name] || status.shortDetail) : status.shortDetail || status.detail || "";
   const replay = status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : "";
   const reel = fa && status.state === "post" && pickHighlights(d, pfPlays(d).filter(pfAnimatable), lg).length > 0;
   // só entram as abas que têm conteúdo
   const tabs = [
     ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}${reel ? '<details class="sec" open><summary><h2>Melhores momentos</h2></summary><div id="hl-host"></div></details>' : fa ? '<div id="pf-host"></div>' : ""}
       ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
-      ${pv ? pv.main : ""}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}
+      ${pv ? pv.main : pre ? K.preview(d, lg, home, away) : ""}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
-    ["confrontos", "Confrontos", pv ? pv.h2h : ""],
+    ["confrontos", "Confrontos", pv ? pv.h2h : K.h2h ? K.h2h(d, lg, home, away, id) : ""],
     ["jogadas", "Jogadas", drives ? replay + drives : ""],
     ["estatisticas", "Estatísticas", box],
-    ["times", "Times", (pv ? pv.injuries : "") + teams],
+    ["times", K.lineups ? "Escalações" : "Times", (pv ? pv.injuries : "") + teams],
   ].filter(([k, , html]) => k === "resumo" || html);
   if (state.gameTab?.id !== here) state.gameTab = { id: here, k: "resumo" };
   if (!tabs.some(([k]) => k === state.gameTab.k)) state.gameTab.k = "resumo";
   const cur = state.gameTab.k;
   const mini = (c) => `<span class="gs-team${status.completed && !c.winner ? " lose" : ""}">${img(c.team.logos?.[0]?.href || c.team.logo)}<b>${esc(c.team.abbreviation)}</b></span>`;
-  const colors = `--ac:${teamColor(lg, away.team)};--hc:${teamColor(lg, home.team)}`;
+  const [one, two] = sides(lg, away, home);
+  const colors = `--ac:${teamColor(lg, one.team)};--hc:${teamColor(lg, two.team)}`;
   const xg = { date: comp.date };
   paint(`<div class="game-page" style="${colors}">
-    <div class="gs-bar" aria-hidden="true"><div class="gs-in">${mini(away)}<span class="gs-mid"><b>${showScore ? `${esc(away.score)} – ${esc(home.score)}` : "x"}</b><span>${live ? '<span class="live"></span>' : ""}${pre && comp.date ? esc(fmtDate(comp.date)) : esc(status.shortDetail || status.detail || "")}</span></span>${mini(home)}</div></div>
-    <h1>${esc(away.team.name || away.team.abbreviation)} x ${esc(home.team.name || home.team.abbreviation)}</h1>
-    <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
-    <div class="card bowl-head${comp.date && isXmas(xg) ? " xmas" : ""}">${comp.date ? xmasDeco(xg) : ""}${teamBlock(away)}${teamBlock(home)}
-      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${pre && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(status.shortDetail || status.detail || "")}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}</div>
-    ${tabsHTML(["resumo", "confrontos", "jogadas", "estatisticas", "times"].map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
+    <div class="gs-bar" aria-hidden="true"><div class="gs-in">${mini(one)}<span class="gs-mid"><b>${showScore ? `${esc(one.score)} – ${esc(two.score)}` : "x"}</b><span>${live ? '<span class="live"></span>' : ""}${pre && comp.date ? esc(fmtDate(comp.date)) : esc(stText)}</span></span>${mini(two)}</div></div>
+    <h1>${esc(one.team.name || one.team.abbreviation)} x ${esc(two.team.name || two.team.abbreviation)}</h1>
+    <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv && !K.soccer ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
+    <div class="card bowl-head${comp.date && isXmas(xg) ? " xmas" : ""}">${comp.date ? xmasDeco(xg) : ""}${teamBlock(one)}${teamBlock(two)}
+      <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${pre && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(stText)}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}</div>
+    ${tabsHTML((K.lineups ? ["resumo", "times", "estatisticas", "confrontos"] : ["resumo", "confrontos", "jogadas", "estatisticas", "times"]).map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
   bindTabs(state.gameTab);
   if (live && fa) mountPlayField(d, lg, sim?.jump);
   else if (reel) mountHighlights(d, lg);
@@ -217,7 +222,7 @@ async function renderGame(lg, id, sim = null) {
     x.addEventListener("toggle", () => { if (x.open) { state.openLineups.add(x.dataset.tid); load(); } else state.openLineups.delete(x.dataset.tid); });
   });
   app.querySelectorAll("details.drive").forEach((x) => !x.dataset.bound && (x.dataset.bound = "1") && x.addEventListener("toggle", () => { if (x.open) state.openDrives.add(x.dataset.id); else state.openDrives.delete(x.dataset.id); }));
-  if (status.state === "pre") loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
+  if (pv) loadH2H(lg, home, away, +(d.header?.season?.year || new Date().getFullYear()), here);
   clearTimeout(state.gameTimer);
   if (live && !sim) state.gameTimer = setTimeout(() => { if (location.hash === here && !document.hidden) renderGame(lg, id); else if (location.hash === here) state.gameTimer = setTimeout(() => renderGame(lg, id), 30e3); }, 30e3);
 }

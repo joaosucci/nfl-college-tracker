@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import datetime as dt
 
+import futebol
+
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
-LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400"), "nba": ("basketball/nba", "")}
-BY_MONTH = {"nba"}  # ligas sem semanas no calendário da ESPN: baixadas mês a mês e separadas aqui por semana, de segunda a domingo
+LEAGUES = {"nfl": ("football/nfl", ""), "cfb": ("football/college-football", "&groups=80&limit=400"), "nba": ("basketball/nba", ""),
+           **{lg: (x["path"], "") for lg, x in futebol.LEAGUES.items()}}
+BY_MONTH = {"nba", *futebol.LEAGUES}  # ligas sem semanas no calendário da ESPN: baixadas mês a mês e separadas aqui por semana, de segunda a domingo (futebol: por rodada)
 SETTLED = dt.timedelta(hours=24)  # a ESPN ainda corrige placares depois do jogo
 NFL_POST = {"Wild Card": "Wild Card", "Divisional Round": "Divisional", "Conference Championships": "Finais de conferência"}
 
@@ -61,6 +64,9 @@ def brief(ev: dict, teams: dict) -> dict | None:
         g["b"] = names[0]
     if comp.get("timeValid") is False:
         g["u"] = 1  # horário a definir
+    if kind["name"] in ("STATUS_POSTPONED", "STATUS_CANCELED") and kind["state"] == "post" and ev["season"].get("type") not in (1, 2, 3, 5):
+        # futebol: o adiado vem como encerrado em 0 a 0; o jogo remarcado pode ganhar outro id
+        g = {**{k: v for k, v in g.items() if k not in ("s", "l")}, "st": "pre", "x": "Adiado", "u": 1}
     return g
 
 
@@ -126,14 +132,17 @@ def week_by_date(stype: int, g: dict) -> tuple:
 def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     """Um pedido por mês: o ano inteiro passa do limite de 1000 jogos da ESPN e vem cortado sem avisar."""
     slug = LEAGUES[lg][0]
-    s = get_json(f"{SITE}/{slug}/scoreboard")["leagues"][0]["season"]
-    if saved.get("season") != s["year"]:
+    if lg in futebol.LEAGUES:
+        year, first, last = futebol.season(lg, get_json, now)
+    else:
+        s = get_json(f"{SITE}/{slug}/scoreboard")["leagues"][0]["season"]
+        year, first, last = s["year"], *(dt.date.fromisoformat(s[k][:10]) for k in ("startDate", "endDate"))
+    if saved.get("season") != year:
         saved = {}
     old: dict = {}
     for w in saved.get("weeks", []):
         for g in w["games"]:
             old.setdefault(g["m"], []).append((w["k"], w["n"], g))
-    first, last = (dt.date.fromisoformat(s[k][:10]) for k in ("startDate", "endDate"))
     teams, weeks = dict(saved.get("teams", {})), {}
     y, m = first.year, first.month
     while (y, m) <= (last.year, last.month):
@@ -142,17 +151,22 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
         if not (month < now.strftime("%Y%m") and is_settled({"games": [g for *_, g in rows]}, now)):
             try:
                 events = get_json(f"{SITE}/{slug}/scoreboard?dates={month}&limit=1000").get("events", [])
-                pairs = [(e["season"]["type"], brief(e, teams)) for e in events if e["season"]["year"] == s["year"]]
+                pairs = [(e["season"]["type"], brief(e, teams)) for e in events if e["season"]["year"] == year]
                 rows = [(*week_by_date(stype, g), {**g, "m": month}) for stype, g in pairs if g]
             except RuntimeError as e:
                 print(f"Calendário {lg} {month}: {e}")
         for k, n, g in rows:
             weeks.setdefault(k, {"k": k, "n": n, "games": []})["games"].append(g)
         y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    if lg in futebol.LEAGUES:
+        out = futebol.rounds([g for w in weeks.values() for g in w["games"]])
+        if out:
+            return {"season": year, "teams": teams, "weeks": out}
+        print(f"Calendário {lg}: não deu para separar por rodada, ficou por semana")
     out = sorted(weeks.values(), key=lambda w: min(g["d"] for g in w["games"]))
     for w in out:
         w["games"].sort(key=lambda g: g["d"])
-    return {"season": s["year"], "teams": teams, "weeks": out}
+    return {"season": year, "teams": teams, "weeks": out}
 
 
 def run(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:

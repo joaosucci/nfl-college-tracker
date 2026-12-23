@@ -7,6 +7,7 @@ const ICON = {
   star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.300L12 17.100l-5.6 3.1 1.2-6.300L3 9.600l6.3-.8z"/>',
   football: '<path d="M4 20C2 10 10 2 20 4c2 10-6 18-16 16zM9 15l6-6M10.5 11l2.5 2.5M12.5 9l2.5 2.5"/>',
   basketball: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c3.7 3.7 3.7 9.1 0 12.8M18.4 5.6c-3.7 3.7-3.7 9.1 0 12.8"/>',
+  soccer: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.8 2.800-1.450 4.4h-4.7L8.200 10.800zM12 8V3M15.800 10.800l4.7-1.6M14.350 15.200l3 4M9.650 15.200l-3 4M8.200 10.800L3.500 9.200"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -45,7 +46,8 @@ const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (sch
 function leagueGames(lg) {
   const byId = new Map((schedule.base[lg] || []).map((g) => [g.id, g]));
   LEAGUES[lg].games().forEach((g) => byId.set(g.id, { ...byId.get(g.id), ...g }));
-  return [...byId.values()].map((g) => ({ ...g, day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const fix = kit(lg).game || ((g) => g);
+  return [...byId.values()].map((g) => ({ ...fix(g), day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 // ------------------------------------------------------------------ linha do jogo
@@ -53,8 +55,10 @@ function leagueGames(lg) {
 const gameNote = (g) => (g.note || "").replace(/ Pres(ented|\.) by .*/i, "");
 const rowNote = (lg, g) => (kit(lg).note || String)(gameNote(g));
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
+const sides = (lg, away, home) => (kit(lg).homeFirst ? [home, away] : [away, home]); // quem aparece primeiro
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
+const ROW_STATUS = { Encerrado: "Fim", Prorrogação: "Fim (prorr.)", Pênaltis: "Fim (pên.)" }; // a coluna do horário é estreita
 function gameRow(lg, g, withDay = false) {
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
@@ -65,14 +69,14 @@ function gameRow(lg, g, withDay = false) {
     const name = `${img(t.logo)}${favs.has(lg, t.id) ? icon("star") : ""}<span>${esc(isKnown(t) ? shortName(lg, t) : "A definir")}</span>`;
     return isKnown(t) ? `<a class="gr-team ${cls(t)}" href="#/time/${lg}/${esc(t.id)}">${name}</a>` : `<span class="gr-team lose">${name}</span>`;
   };
-  const time = g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-  const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
+  const time = g.status === "Adiado" ? "adiado" : g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(ROW_STATUS[g.status] || String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
   const extra = [gameNote(g) ? `<span class="gr-note">${esc(rowNote(lg, g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
   const day = withDay ? `<span>${shortDay(dayOf(g.date))}</span>` : "";
   return `<div class="gr${isXmas(g) ? " xmas" : ""}${isLiveNow(g) ? " is-live" : ""}${open ? " clickable" : ""}" ${open ? `data-href="${gameHref(lg, g.id)}"` : ""}>${xmasDeco(g)}${extra ? `<div class="gr-top">${extra}</div>` : ""}
     ${open ? `<a class="gr-when" href="${gameHref(lg, g.id)}">${day}${when}</a>` : `<span class="gr-when">${day}${when}</span>`}
-    <div class="gr-teams">${team(away)}${team(home)}</div>
-    ${g.state === "pre" ? rowTV(lg, g) : `<div class="gr-score">${[away, home].map((t) => `<span class="${cls(t)}">${esc(t.score)}</span>`).join("")}</div>`}</div>`;
+    <div class="gr-teams">${sides(lg, away, home).map(team).join("")}</div>
+    ${g.state === "pre" ? rowTV(lg, g) : `<div class="gr-score">${sides(lg, away, home).map((t) => `<span class="${cls(t)}">${esc(t.score)}</span>`).join("")}</div>`}</div>`;
 }
 const LIVE_FIRST = { in: 0, pre: 1, post: 2 };
 const liveFirst = (a, b) => LIVE_FIRST[a.g.state] - LIVE_FIRST[b.g.state] || (a.g.date < b.g.date ? -1 : a.g.date > b.g.date ? 1 : 0);
@@ -121,7 +125,9 @@ function renderGames() {
     <div class="gl-all">${mine.length ? block(`<a class="gl-head mine" href="#/favoritos">${icon("star")}<b>Meus times</b><span>${live(mine)}</span>${icon("right")}</a>`, mine) : ""}${blocks.map(([lg, xs]) =>
       block(`<a class="gl-head" href="#/${lg}/resumo"><img src="${esc(LEAGUES[lg].logo)}" alt=""><b>${esc(LG_NAME[lg])}</b><span>${live(xs)}</span>${icon("right")}</a>`, xs)).join("")}</div>
     ${list.length ? "" : `<div class="gl-empty">${empty}</div>`}`);
-  if (fresh) centerDay();
+  // chegou o calendário de outra liga, com dias antes do primeiro: a data escolhida volta para o meio
+  if (fresh || keys[0] !== gamesView.from) centerDay();
+  gamesView.from = keys[0];
 }
 // redesenha por escolha de quem usa (dia, liga); a linha de datas só se mexe se o dia estiver fora da vista
 function redrawGames(keepStrip = false) {
@@ -218,8 +224,9 @@ async function renderLeagueGames(lg) {
   const cur = weeks.has(weekView[lg]) ? weekView[lg] : now, at = names.indexOf(cur);
   const days = new Map(), today = dayOf(Date.now());
   weeks.get(cur).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ g }); });
+  const unit = kit(lg).soccer ? "Rodada" : "Semana";
   const arrow = (i, ic, label) => `<button type="button" data-week="${esc(names[i] || "")}" aria-label="${label}" ${names[i] ? "" : "disabled"}>${icon(ic)}</button>`;
-  const fresh = paint(`<div class="daybar">${arrow(at - 1, "left", "Semana anterior")}<select id="week-sel" aria-label="Semana">${names.map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${arrow(at + 1, "right", "Próxima semana")}</div>
+  const fresh = paint(`<div class="daybar">${arrow(at - 1, "left", `${unit} anterior`)}<select id="week-sel" aria-label="${unit}">${names.map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${arrow(at + 1, "right", `Próxima ${unit.toLowerCase()}`)}</div>
     <div class="gl-all">${[...days].map(([d, xs]) => `<section class="card gl"><div class="gl-head"><b>${longDay(d)}</b><span>${d === today ? "hoje" : ""}</span></div><div class="gl-list">${xs.sort(liveFirst).map((x) => gameRow(lg, x.g)).join("")}</div></section>`).join("")}</div>`);
   if (!fresh) return;
   document.getElementById("week-sel").addEventListener("change", (e) => pickWeek(e.target.value));

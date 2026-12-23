@@ -7,6 +7,7 @@
 const SPORTS = [
   { id: "fa", name: "Futebol americano", icon: "football" },
   { id: "basq", name: "Basquete", icon: "basketball" },
+  { id: "fut", name: "Futebol", icon: "soccer" },
 ];
 
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
@@ -14,6 +15,7 @@ const SPORTS = [
    games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
    first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos (2026-27); money = moeda dos salários, se a liga tem contratos no site
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
+   lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
@@ -54,15 +56,29 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/nba/j"], ["person", "Técnicos", "#/tecnicos/nba"]],
     pages: { "": () => renderNBA(), playoffs: () => renderNBAPlayoffs() },
   },
+  bra: {
+    name: "Brasileirão", sport: "fut", path: "soccer/bra.1", board: "", photos: "soccer", first: 2006, pro: true, lang: "&lang=pt&region=br",
+    logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/85.png",
+    has: {},
+    notices: ["soon", "start", "score", "quarter", "final", "news"],
+    games: () => state.bra?.games || [],
+    tabs: [["resumo", "Resumo", "#/bra/resumo"], ["jogos", "Jogos", "#/bra/jogos"], ["tabela", "Classificação", "#/bra"], ["stats", "Estatísticas", "#/estatisticas/bra"], ["mais", "Mais", "#/bra/mais"]],
+    more: [["versus", "Comparar", "#/comparar/bra/j"], ["person", "Técnicos", "#/tecnicos/bra"], ["cup", "Temporadas passadas", "#/temporadas/bra/ultima"]],
+    pages: { "": () => renderSoccer("bra") },
+  },
 };
-/* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js.
+/* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.
    boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
    line(p), score(p), highlights(jogadores, time) = resumo, peso e destaques; worth(jogo) = "Vale ver"; lower = quanto menor, melhor; val(quadro, número) = como mostrar
    seeds = até que posição a classificação mostra o seed; schedTypes = tipos de temporada no calendário do time (2 regular, 3 playoffs, 5 play-in)
    note(texto) = a fase do jogo em português, se a ESPN manda em inglês
+   homeFirst = mandante antes do visitante; record(campanha) = campanha por extenso; status, game(jogo) = situação do jogo em português; posShort = sigla da posição
+   preview, h2h, lineups = prévia, confrontos e escalações, quando o esporte tem os seus; homeCard(liga) = quadro no resumo da liga; past(liga, ano) = temporada passada
    duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
 const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
+// campanha como o esporte mostra: "24-10-4" ou "24V 10E 4D"
+const recText = (lg, r) => (kit(lg).record ? kit(lg).record(r) : r || "");
 const seasonName = (lg, y) => (LEAGUES[lg].split ? `${y - 1}-${String(y).slice(2)}` : String(y));
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);

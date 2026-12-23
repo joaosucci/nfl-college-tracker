@@ -9,6 +9,7 @@ export const FEEDS = [
   { name: "news:nfl", lg: "nfl", type: "news", label: "Notícias da NFL", every: 5 * MIN, url: () => `${ESPN}/football/nfl/news?limit=50`, read: (d) => news(d, "nfl", "NFL"), all: "#/report/nfl" },
   { name: "news:cfb", lg: "cfb", type: "news", label: "Notícias do College", every: 5 * MIN, url: () => `${ESPN}/football/college-football/news?limit=50`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(news(d, "cfb", "College"), cfb), all: "#/report/cfb" },
   { name: "news:nba", lg: "nba", type: "news", label: "Notícias da NBA", every: 5 * MIN, url: () => `${ESPN}/basketball/nba/news?limit=50`, read: (d) => news(d, "nba", "NBA"), all: "#/report/nba" },
+  { name: "news:bra", lg: "bra", type: "news", label: "Notícias do Brasileirão", every: 5 * MIN, url: () => `${ESPN}/soccer/bra.1/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "bra", "Brasileirão"), all: "#/report/bra" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
   { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
   // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
@@ -21,14 +22,14 @@ function byConf(items, cfb) {
   return items.map((i) => ({ ...i, teams: [...new Set([...i.teams, ...i.teams.map((t) => conf[t]).filter(Boolean)])] }));
 }
 
-// só notícia de fato (HeadlineNews): colunas, rankings, fantasy e vídeos ficam de fora
+// só notícia de fato (HeadlineNews; dStory na ESPN do Brasil): colunas, rankings, fantasy e vídeos ficam de fora
 function news(d, lg, league) {
-  return d.articles.filter((a) => a.type === "HeadlineNews" && a.headline && Date.now() - Date.parse(a.published) < 12 * 60 * MIN).map((a) => {
+  return d.articles.filter((a) => (a.type === "HeadlineNews" || a.type === "dStory") && a.headline && Date.now() - Date.parse(a.published) < 12 * 60 * MIN).map((a) => {
     const teams = new Map((a.categories || []).filter((c) => c.type === "team" && c.teamId).map((c) => [String(c.teamId), c.team?.shortDisplayName || c.description || ""]));
     const url = a.links?.web?.href || "";
     return {
       id: String(a.id), teams: teams.size <= 3 ? [...teams.keys()] : [], body: a.headline,
-      title: `Notícia · ${teams.size === 1 ? [...teams.values()][0] || league : league}`, url: /^https:\/\/www\.espn\.com\//.test(url) ? url : `#/report/${lg}`,
+      title: `Notícia · ${teams.size === 1 ? [...teams.values()][0] || league : league}`, url: /^https:\/\/www\.espn\.com(\.br)?\//.test(url) ? url : `#/report/${lg}`,
     };
   });
 }

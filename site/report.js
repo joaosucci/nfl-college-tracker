@@ -10,18 +10,18 @@ async function loadReport() {
   }
   return state.report;
 }
-const NEWS_KIND = [["highlight", "Destaques"], ["injury", "Lesões"], ["other", "Outras notícias"]];
+const NEWS_KIND = [["highlight", "Destaques"], ["market", "Mercado da bola"], ["injury", "Lesões"], ["other", "Outras notícias"]];
 function reportItemHTML(lg, it, mark = false) {
   const t = teamMap(lg)[it.team || it.id];
   const href = it.kind === "player" ? playerHref(lg, it.id) : `#/time/${lg}/${esc(it.id)}`;
-  const pic = it.kind === "player" ? `<img class="rep-pic" src="${headshot(lg, it.id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : img(t?.logo, "", "rep-pic logo");
-  const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação", pts: "Pontos", tp: "Bolas de 3", reb: "Rebotes", ast: "Assistências", td3: "Triple-double" }[it.cat] || "";
+  const pic = it.kind === "player" ? `<img class="rep-pic" src="${headshot(lg, it.id)}" alt="" data-n="${esc(it.name || "")}" loading="lazy" onerror="photoFail(this)">` : img(t?.logo, "", "rep-pic logo");
+  const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação", pts: "Pontos", tp: "Bolas de 3", reb: "Rebotes", ast: "Assistências", td3: "Triple-double", goal: "Gols", gk: "Goleiro" }[it.cat] || "";
   return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}${mark ? lgMark(lg) : ""}</div>
     <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
 }
 // Título e resumo em português, com um botão que troca pelo original; sem tradução, fica só o inglês.
 // As regras que olham o texto (recapWeight, reportTopHTML) usam sempre o original em inglês.
-const inBoth = (n, k) => n.pt?.[k] ? `<span class="tr-pt">${esc(n.pt[k])}</span><span class="tr-en" lang="en">${esc(n[k])}</span>` : `<span lang="en">${esc(n[k])}</span>`;
+const inBoth = (n, k) => n.pt?.[k] ? `<span class="tr-pt">${esc(n.pt[k])}</span><span class="tr-en" lang="en">${esc(n[k])}</span>` : n.url?.includes("espn.com.br") ? esc(n[k]) : `<span lang="en">${esc(n[k])}</span>`;
 const trBtn = (n) => n.pt ? `<button type="button" class="tr-btn" aria-pressed="false" aria-label="Ver o original em inglês"><span class="tr-pt">EN</span><span class="tr-en">PT</span></button>` : "";
 function bindTranslations(root) {
   root.addEventListener("click", (e) => {
