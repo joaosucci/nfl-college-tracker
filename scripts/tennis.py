@@ -174,7 +174,9 @@ def year_of(get_json, year: int, now_year: int) -> list:
                 continue
             seen[ev["id"]] = c
             out.append((ev, c))
-    return sorted(out, key=lambda x: x[0]["date"])
+    # às vezes a ESPN repete um torneio, vazio, com outro id
+    known = {ev["name"] for ev, _ in out if tid_of(ev) in TOURS}
+    return sorted((x for x in out if tid_of(x[0]) in TOURS or x[0]["name"] not in known), key=lambda x: x[0]["date"])
 
 
 def main_draw(ev: dict, cat: dict, people: dict) -> list:

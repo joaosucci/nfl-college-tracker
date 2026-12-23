@@ -1754,7 +1754,8 @@ table.lead td.small { white-space: nowrap; }
 .mf-who { min-width: 0; display: grid; line-height: 1.2; }
 .mf-who b { font-weight: 600; font-size: 14.5px; overflow-wrap: break-word; }
 .mf-who b .ic { width: 12px; height: 12px; margin-right: 3px; color: var(--gold); fill: currentColor; vertical-align: -1px; }
-.mf-who small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mf-who small { color: var(--muted); font-size: 12px; }
+.mf-who small span { white-space: nowrap; }
 .mf-side.lose b { color: var(--muted); font-weight: 500; }
 .mf-side.lose .mma-pic { filter: grayscale(1); opacity: .7; }
 .mf-mid { display: grid; gap: 1px; justify-items: center; text-align: center; line-height: 1.15; }
@@ -2014,7 +2015,6 @@ table.f1-tbl { width: 100%; }
 .tn-bra .top-name { min-width: 0; }
 .tn-bra .top-n { width: 26px; text-align: center; }
 .tn-champ i { font-style: normal; white-space: nowrap; }
-.tn-sl th { letter-spacing: 0; }
 .tn-bra .top-name .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-round { margin-bottom: 10px; }
 .tn-days { margin-top: 2px; }
@@ -2026,7 +2026,7 @@ table.tn-grp { width: 100%; }
 .tn-sl { table-layout: fixed; }
 .tn-sl th:first-child { width: 50px; }
 .tn-sl td { padding: 5px 4px; font-size: 12.5px; line-height: 1.2; }
-.tn-sl th { padding: 7px 4px; font-size: 11px; letter-spacing: 0; }
+.tn-sl th { padding: 7px 4px; font-size: 10px; letter-spacing: 0; }
 .tn-sl td > a, .tn-sl td { overflow-wrap: anywhere; }
 .tn-sl .mma-flag { width: 13px; height: 13px; margin-right: 3px; vertical-align: -2px; }
 .tn-facts { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }

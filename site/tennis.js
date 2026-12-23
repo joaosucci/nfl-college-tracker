@@ -522,6 +522,12 @@ SPORT_KIT.ten = {
     mine: (lg, g) => tnOn(...g.id.split("~")).some((m) => tnFav(m[5]) || tnFav(m[6])),
     home: renderTnHome, games: renderTnCalendar, page: renderTnTour, who: renderTnPlayer, card: tnFavCard,
     tags: { title: "Título", upset: "Zebra", br: "Brasil" }, notices: { soon: "Pouco antes", start: "Início da partida", quarter: "Fim de cada set", final: "Resultado" },
+    // para a busca: quem ganhou Grand Slam e já parou
+    async archive(lg) {
+      const [champs] = await Promise.all([tnFile("champions-ten"), loadSchedule([lg])]), now = teamMap(lg), old = {};
+      [...champs.m, ...champs.w].flatMap(([, s]) => Object.values(s)).forEach(([name, , id]) => { if (id && !now[id]) old[id] ||= { id, name, lg, logo: headshot(lg, id) }; });
+      return { athletes: Object.values(old), events: [] };
+    },
     search(add) {
       add("Torneios", "#/ten/jogos", "torneios torneio calendario agenda tournaments schedule atp wta 1000 500 250 masters");
       add("Rankings", "#/ten", "ranking rankings atp wta numero 1 number one pontos points brasileiros");

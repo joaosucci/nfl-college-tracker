@@ -397,7 +397,15 @@ function searchRules() {
 }
 
 // ------------------------------------------------------------------ times, jogadores, estatísticas, estádios
-const searchTeams = () => loadedLeagues().flatMap((lg) => allTeams(lg).map((t) => entry({ ...t, lg }, `${t.name} ${t.abbr} ${t.short}`, `${SEARCH_ABBR[lg]?.[t.abbr] || ""} ${translate(PLACES, t.name)}`, 0.6, 0, `${t.abbr} ${SEARCH_ABBR[lg]?.[t.abbr] || ""}`)));
+const searchTeams = () => loadedLeagues().flatMap((lg) => allTeams(lg).map((t) => entry({ ...t, lg }, `${t.name} ${t.abbr} ${t.short}`, `${SEARCH_ABBR[lg]?.[t.abbr] || ""} ${translate(PLACES, t.name)} ${t.nick || ""}`, 0.6, 0, `${t.abbr} ${SEARCH_ABBR[lg]?.[t.abbr] || ""}`)));
+// atletas e eventos de anos passados, nos esportes sem times que guardam essa lista (solo.archive)
+let oldAthletes = [], oldEvents = [];
+const loadArchive = async (lg) => {
+  const d = await solo(lg).archive?.(lg);
+  if (!d) return;
+  oldAthletes = [...oldAthletes.filter(({ x }) => x.lg !== lg), ...d.athletes.map((x) => entry(x, x.name, "", 0.6, 0.05))];
+  oldEvents = [...oldEvents.filter(({ x }) => x.lg !== lg), ...d.events.map((x) => entry(x, x.name))];
+};
 const playerEntries = new WeakMap(); // a lista só muda quando chegam dados novos
 function searchPlayers(lg) {
   const ps = state.players[lg];
@@ -421,14 +429,15 @@ const searchBowls = () => (state.cfb.postGames || []).filter((g) => g.note).map(
 
 let searchPlayersLoading = null;
 // a busca acha times e jogadores de todas as ligas, mesmo as desligadas no filtro
-const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all(Object.keys(LEAGUES).map((lg) => loadLeague(lg).then(() => (solo(lg) ? null : loadPlayers(lg))).catch(() => null))));
+const loadAllPlayers = () => (searchPlayersLoading = searchPlayersLoading || Promise.all(Object.keys(LEAGUES).map((lg) => loadLeague(lg).then(() => (solo(lg) ? loadArchive(lg) : loadPlayers(lg))).catch(() => null))));
 
 // ------------------------------------------------------------------ busca
-const LEAGUE_OF = { tenis: "ten", tennis: "ten", atp: "ten", wta: "ten", f1: "f1", formula: "f1", nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", epl: "eng", premier: "eng", ingles: "eng", champions: "ucl", uefa: "ucl", ucl: "ucl" };
+const LEAGUE_OF = { tenis: "ten", tennis: "ten", atp: "ten", wta: "ten", ufc: "ufc", f1: "f1", formula: "f1", nfl: "nfl", college: "cfb", cfb: "cfb", ncaa: "cfb", ncaaf: "cfb", ncaafb: "cfb", fbs: "cfb", universitario: "cfb", universitaria: "cfb", nba: "nba", basquete: "nba", basketball: "nba", brasileirao: "bra", brasileiro: "bra", libertadores: "lib", conmebol: "lib", epl: "eng", premier: "eng", ingles: "eng", champions: "ucl", uefa: "ucl", ucl: "ucl" };
 // palavras que só dizem o tipo do resultado: "jogador mahomes", "time bills", "chiefs schedule"
 const KIND = {
   teams: new Set("time times team teams equipe equipes jogos jogo games game calendario schedule elenco roster retrospectiva".split(" ")),
   players: new Set("jogador jogadores player players estatistica estatisticas stats".split(" ")),
+  events: new Set("evento eventos event events luta lutas fight fights card".split(" ")),
   stats: new Set("estatistica estatisticas stats stat lider lideres leader leaders ranking mais most melhores best".split(" ")),
 };
 let hits = []; // resultados na tela, na ordem em que aparecem
@@ -453,7 +462,8 @@ function runSearch() {
   const secs = [
     { title: "Páginas", hits: pick(pages, words, 5), row: (p) => ({ h: p.h, html: `<span>${esc(p.t)}</span>`, r: p.s, go: p.go, find: p.find }) },
     { title: "Times", hits: pick(inLg(athletes(false)), only("teams"), 6), row: (t) => (words.includes("retrospectiva") && retroReady(t.lg, t.id) ? { h: retroHref(t.lg, t.id), html: `${img(t.logo)}<span>Retrospectiva: ${esc(t.name)}</span>`, r: LG_NAME[t.lg] } : { h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
-    { title: "Atletas", hits: pick(inLg(athletes(true)), only("players"), 6), row: (t) => ({ h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
+    { title: "Atletas", hits: pick(inLg(athletes(true).concat(oldAthletes)), only("players"), 6), row: (t) => ({ h: `#/time/${t.lg}/${esc(t.id)}`, html: `${img(t.logo)}<span>${esc(t.name)}</span>`, r: LG_NAME[t.lg] }) },
+    { title: "Eventos", hits: pick(inLg(oldEvents), only("events"), 5), row: (g) => ({ h: `#/jogo/${g.lg}/${esc(g.id)}`, html: `<span>${esc(g.name)}</span>`, r: g.date.slice(0, 4) }) },
     { title: "Estádios", hits: pick(inLg(searchStadiums()), only("stadiums"), 5), row: ({ id, v, lg, t }) => ({ h: `#/time/${lg}/${esc(id)}`, html: `${t ? img(t.logo) : ""}<span>${esc(v.name)}</span>`, r: t?.short || "" }) },
     { title: "Jogadores", hits: pick(inLg(loadedLeagues().flatMap(searchPlayers)), only("players"), 8), row: (p) => { const t = allTeams(p.lg).find((x) => x.id === p.t); return { h: playerHref(p.lg, p.id), html: `${t ? img(t.logo) : ""}<span>${esc(p.n)} <span class="muted small">${esc(p.p || "")}</span></span>`, r: `${t?.short || ""} · ${LG_NAME[p.lg]}` }; } },
     { title: "Estatísticas", hits: pick(lgw ? statEntries(lgw) : leaguesOf("fa").slice(0, 1).concat("nba", "bra").flatMap(statEntries), only("stats"), 5), row: (b) => ({ h: `#/estatisticas/${b.lg}/${b.k}`, html: `<span>${esc(b.label)}</span>`, r: b.lg !== "nfl" ? `${b.g} · ${LG_NAME[b.lg]}` : b.g }) },
