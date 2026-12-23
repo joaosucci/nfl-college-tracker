@@ -15,6 +15,7 @@ const bra = read("bra.json"), braPlayer = read("players-bra.json").find((p) => p
 const lib = read("lib.json"), libPlayer = read("players-lib.json").find((p) => p.g > 3), libGames = read("schedule-lib.json").weeks.flatMap((w) => w.games);
 const eng = read("eng.json"), engPlayer = read("players-eng.json").find((p) => p.g > 5);
 const ucl = read("ucl.json"), uclPlayer = read("players-ucl.json").find((p) => p.g > 3), uclGames = read("schedule-ucl.json").weeks.flatMap((w) => w.games);
+const ufcId = read("rankings-ufc.json").ranks.hw.find((x) => x.id).id, ufcPlan = read("schedule-ufc.json").weeks.flatMap((w) => w.games), ufcGames = [ufcPlan[0], ufcPlan.at(-1)].map((g) => g.i); // o mais antigo e um que ainda pode não ter lutas
 const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras", "#/draft", "#/transferencias", "#/transferencias/cfb", "#/tecnicos/nfl", "#/recordes/nfl",
   ...["nfl", "cfb"].flatMap((lg) => [`#/${lg}`, `#/${lg}/resumo`, `#/${lg}/jogos`, `#/${lg}/playoffs`, `#/${lg}/mais`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/estatisticas/${lg}/power`, `#/mapa/${lg}`]),
   "#/nfl/simulador", "#/nfl/palpites", "#/nfl/torcer/26", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`,
@@ -25,6 +26,7 @@ const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras
   "#/eng", "#/eng/resumo", "#/eng/jogos", "#/eng/mais", "#/estatisticas/eng", "#/estatisticas/eng/times", "#/temporadas/eng/2020", "#/comparar/eng/j", "#/comparar/eng/t/359/382", "#/tecnicos/eng", "#/transferencias/eng", "#/transferencias/eng/359", "#/time/eng/359", `#/jogador/eng/${engPlayer.id}`, `#/jogo/eng/${eng.games[0].id}`,
   "#/ucl", "#/ucl/resumo", "#/ucl/jogos", "#/ucl/playoffs", "#/ucl/mais", "#/estatisticas/ucl", "#/estatisticas/ucl/times", "#/temporadas/ucl/2019", "#/temporadas/ucl/2025", "#/comparar/ucl/j", "#/comparar/ucl/t/83/86", "#/tecnicos/ucl", "#/transferencias/ucl",
   `#/time/ucl/${ucl.conferences[0].teams[0].id}`, `#/jogador/ucl/${uclPlayer.id}`, `#/jogo/ucl/${uclGames[0].i}`];
+PAGES.push("#/ufc", "#/ufc/resumo", "#/ufc/jogos", "#/ufc/campeoes", "#/ufc/numeros", "#/ufc/lutadores", "#/temporadas/ufc/1994", "#/temporadas/ufc/2019", `#/jogador/ufc/${ufcId}`, `#/time/ufc/${ufcId}`, ...ufcGames.map((id) => `#/jogo/ufc/${id}`));
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];
@@ -71,9 +73,9 @@ async function checkSize(browser, base, name, [width, height]) {
   }));
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
-  await page.addInitScript(() => localStorage.setItem("favs", '["nba:13","nfl:2","bra:819","lib:8","eng:359","ucl:86"]'));
+  await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", `ufc:${id}`])), ufcId);
   await page.goto(`${base}/#/favoritos`);
-  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 6, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
+  await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 7, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   await ctx.close();

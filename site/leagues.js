@@ -8,6 +8,7 @@ const SPORTS = [
   { id: "fa", name: "Futebol americano", icon: "football" },
   { id: "basq", name: "Basquete", icon: "basketball" },
   { id: "fut", name: "Futebol", icon: "soccer" },
+  { id: "mma", name: "UFC", icon: "octagon" },
 ];
 
 /* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
@@ -111,6 +112,16 @@ const LEAGUES = {
       ["transf", "Transferências", "#/transferencias/ucl"], ["mais", "Mais", "#/ucl/mais"]],
     more: [["versus", "Comparar", "#/comparar/ucl/j"], ["person", "Técnicos", "#/tecnicos/ucl"], ["cup", "Temporadas passadas", "#/temporadas/ucl/ultima"]],
     pages: { "": () => renderSoccer("ucl"), playoffs: () => renderCup("ucl") },
+  },
+  ufc: {
+    name: "UFC", sport: "mma", path: "mma/ufc", board: "", photos: "mma", first: 1993, pro: true,
+    logo: "https://a.espncdn.com/i/teamlogos/leagues/500/ufc.png",
+    has: {},
+    words: "ufc mma luta lutas artes marciais octogono fight fighting",
+    notices: ["soon", "start", "final", "news"],
+    games: () => state.ufc?.games || [],
+    tabs: [["resumo", "Resumo", "#/ufc/resumo"], ["jogos", "Eventos", "#/ufc/jogos"], ["tabela", "Rankings", "#/ufc"], ["campeoes", "Campeões", "#/ufc/campeoes"], ["numeros", "Estatísticas", "#/ufc/numeros"], ["lutadores", "Lutadores", "#/ufc/lutadores"]],
+    pages: { "": () => renderMmaRank("ufc"), campeoes: () => renderMmaChampions("ufc"), numeros: () => renderMmaStats(), lutadores: () => renderMmaFighters("ufc") },
   },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.

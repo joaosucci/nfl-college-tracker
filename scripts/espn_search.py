@@ -19,7 +19,7 @@ def key(name):
 
 
 def players(name):
-    """[(id, liga "nfl"/"cfb"/"nba", nome, time)] ou None se a busca falhou."""
+    """[(id, liga "nfl"/"cfb"/"nba"/"mma", nome, time)] ou None se a busca falhou."""
     d = get(URL + urllib.parse.quote(name))
     if d is None:
         return None
@@ -27,7 +27,7 @@ def players(name):
     for r in d.get("results") or []:
         for c in r.get("contents") or []:
             uid = c.get("uid") or ""
-            lg = next((lg for code, lg in LEAGUE_IDS.items() if f"~l:{code}~" in uid), None)
+            lg = "mma" if uid.startswith("s:3301~") else next((lg for code, lg in LEAGUE_IDS.items() if f"~l:{code}~" in uid), None)
             if lg and "~a:" in uid:
                 out.append((uid.split("~a:")[1], lg, c.get("displayName") or "", c.get("subtitle") or ""))
     return out
