@@ -11,11 +11,13 @@ import os
 import re
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "data", "report.json")
 API = "https://api.cloudflare.com/client/v4/accounts"
-MODEL = os.environ.get("TRANSLATE_MODEL", "@cf/openai/gpt-oss-120b")
-BATCH = 8  # notícias por pedido
+MODEL = os.environ.get("TRANSLATE_MODEL", "@cf/mistralai/mistral-small-3.1-24b-instruct")
+BATCH = 6  # notícias por pedido
+PARALLEL = 4  # pedidos ao mesmo tempo
 MAX_ITEMS = 120  # por rodada; um dia cheio tem umas 60 notícias
 
 PROMPT = """Você é redator de um site brasileiro de futebol americano. Traduza para o português do Brasil o título ("t") e o resumo ("d") de cada notícia.
@@ -26,22 +28,30 @@ Regras:
 - Mantenha em inglês os termos do jogo: touchdown, TD, field goal, safety, sack, tackle, fumble, snap, blitz, drive, red zone, pick-six, playoffs, wild card, bye, seed, draft, transfer portal, waivers, injured reserve, practice squad, bowl, kicker, punter, quarterback, running back, wide receiver, tight end, linebacker, cornerback, edge e as siglas de posição (QB, RB, WR, TE, DE, LB...).
 - Traduza: yards = jardas; interception = interceptação; win = vitória; tie = empate; overtime = prorrogação; quarter = quarto; halftime = intervalo; two-point conversion = conversão de 2 pontos; head coach = técnico principal; coach = técnico; offensive/defensive coordinator = coordenador ofensivo/defensivo; rookie = calouro; starter = titular; season = temporada; Week = Semana; comeback/rally = virada (só se o time venceu depois de estar atrás) ou reação.
 - "beat", "defeat", "top" e "rout" são vencer; "stun" é surpreender; "clinch" é garantir; "hold off" é segurar a reação; "accounts for 3 TDs" é participar de 3 TDs.
+- turnover = turnover (não é só interceptação); scramble = scramble; score = touchdown ou pontuação; fantasy = fantasy; "pass rush", "run stop" e "win rate" são estatísticas: mantenha pass rush, defesa contra a corrida, taxa de vitórias nos duelos.
+- "X is returning" ou "returning players" = jogadores que ficam ou continuam no time; "defending champion" = atual campeão; "for a 13-1 start" = e chegam a 13-1; "sweep" = vencer os dois jogos contra o rival; "first-time head coach" = técnico principal estreante; "in the fourth quarter" = no 4º quarto; "last-second" = no último segundo; "starts X at QB" = X será o QB titular; "holiday" = fim de ano; "movie theater" ou "theater" com filmes = cinema; "Source:" = Fonte:.
+- Na posse, "Colts' CJ Allen" vira "CJ Allen, dos Colts". Se o original diz só o apelido, use só o apelido; se diz "Dallas Cowboys", use "Dallas Cowboys", nunca "Cowboys de Dallas".
+- Vitória com placar leva "por": "vencem os Bears por 34 a 28".
+- Toda palavra comum do inglês precisa ser traduzida, inclusive a primeira do título.
 - Nomes de pessoas, times, universidades, conferências, divisões, bowls e veículos ficam como no original: Eagles, Bears, Miami of Ohio, AFC East, Cure Bowl. Times e universidades levam artigo masculino: "os Eagles", "o Texas".
 - "No. 5 Texas" vira "Texas (nº 5)". Placar "31-21" vira "31 a 21"; campanha de vitórias e derrotas, como "13-1", fica "13-1".
-- Copie todos os números em algarismos, sem mudar nenhum. Se o texto terminar em "…", a tradução também termina em "…", sem completar a frase.
+- Copie todos os números, sem mudar nenhum e sem acrescentar placar ou número que não está naquele texto. Se o texto terminar em "…", a tradução também termina em "…", sem completar a frase.
 - Resumo vazio continua vazio.
 
 Responda só com JSON, sem comentários: {"itens":[{"i":0,"t":"...","d":"..."}]}, com um item para cada notícia recebida."""
 
+# números por extenso, nos dois idiomas
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-         "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
+         "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+         "um": 1, "uma": 1, "dois": 2, "duas": 2, "três": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10,
+         "primeir": 1, "segund": 2, "terceir": 3, "quart": 4, "quint": 5, "sext": 6, "sétim": 7, "oitav": 8, "non": 9, "décim": 10}
 
 
 def call(url, token, body=None):
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
                                  data=json.dumps(body).encode() if body else None)
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode(errors='replace')}") from None
@@ -69,20 +79,26 @@ def parse(text):
         return {}
 
 
+def spelled(text):
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    return {str(WORDS[x]) for w in words for x in (w, re.sub(r"[oa]s?$", "", w)) if x in WORDS}
+
+
 def faithful(src, out):
     """Tradução aceitável: não vazia, de tamanho parecido e com os mesmos números do original."""
     if not src:
         return not out
     if not isinstance(out, str) or not out.strip() or len(out) > 2 * len(src) + 40:
         return False
-    extra = re.findall(r"\d+", out)
-    for n in re.findall(r"\d+", src):
-        if n not in extra:
-            return False
-        extra.remove(n)
-    # número a mais só se estava por extenso no original ("four touchdowns" -> "4 touchdowns")
-    spelled = {str(WORDS[w]) for w in re.findall(r"[a-z]+", src.lower()) if w in WORDS}
-    return all(n in spelled for n in extra)
+    src = re.sub(r"['’](\d\d)\b", r"20\1", src)  # '27 é 2027
+    out = re.sub(r"['’](\d\d)\b", r"20\1", out)
+    a, b = re.findall(r"\d+", src), re.findall(r"\d+", out)
+    for n in list(a):
+        if n in b:
+            a.remove(n)
+            b.remove(n)
+    # sobra de um lado só se estava por extenso no outro ("four touchdowns" -> "4 touchdowns", "10th" -> "décimo")
+    return set(a) <= spelled(out) and set(b) <= spelled(src)
 
 
 def key(a):
@@ -104,18 +120,23 @@ def reuse(rep, old):
 def translate(rep, ask):
     """Preenche "pt" no que falta. "ask" recebe a lista de notícias e devolve o texto do modelo."""
     todo = list({key(a): a for a in articles(rep) if not a.get("pt")}.values())[:MAX_ITEMS]
-    for k in range(0, len(todo), BATCH):
-        part = todo[k:k + BATCH]
+    parts = [todo[k:k + BATCH] for k in range(0, len(todo), BATCH)]
+
+    def one(part):
         try:
-            got = parse(ask([{"i": i, "t": a["headline"], "d": a.get("desc") or ""} for i, a in enumerate(part)]))
-        except (RuntimeError, OSError) as e:
-            print(f"::warning::A tradução das notícias parou: {e}")
-            break
+            return parse(ask([{"i": i, "t": a["headline"], "d": a.get("desc") or ""} for i, a in enumerate(part)]))
+        except (RuntimeError, OSError, IndexError, KeyError, ValueError) as e:
+            print(f"::warning::Tradução das notícias: {e}")
+            return {}
+
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        answers = list(pool.map(one, parts))
+    for part, got in zip(parts, answers):
         for i, a in enumerate(part):
             t, d = (got.get(i) or {}).get("t"), (got.get(i) or {}).get("d") or ""
             if faithful(a["headline"], t) and faithful(a.get("desc") or "", d):
                 a["pt"] = {"headline": t.strip(), "desc": d.strip()}
-            else:
+            elif got:
                 print(f"recusada: {a['headline']} | {t} | {d}")
     reuse(rep, {})  # a mesma notícia aparece às vezes no resumo do jogo e na lista
     return sum("pt" in a for a in todo), len(todo)
@@ -128,15 +149,16 @@ def main():
         return
     with open(PATH, encoding="utf-8") as f:
         rep = json.load(f)
-    acc = None
+    if all(a.get("pt") for a in articles(rep)):
+        print("Todas as notícias já estão traduzidas")
+        return
+    acc = account(token)
 
     def ask(news):
-        nonlocal acc
-        acc = acc or account(token)
         body = {"messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": json.dumps(news, ensure_ascii=False)}],
                 "max_tokens": 6000, "temperature": 0.2}
-        if "gpt-oss" in MODEL:
-            body["reasoning_effort"] = "low"
+        if "gemma-4" in MODEL:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         return answer_text(call(f"{API}/{acc}/ai/run/{MODEL}", token, body))
 
     done, total = translate(rep, ask)
