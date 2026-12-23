@@ -7,6 +7,7 @@ import { FEEDS } from "./feeds.js";
 import { CORS, json } from "./http.js";
 import { accounts, accountOf, Contas } from "./contas.js";
 import { Rotina, GAME_EVERY } from "./rotina.js";
+import { toHours, inQuiet, wantsMorning, morningOf, nextMorning, morningText, yesterdayUrl, dayOf } from "./manha.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -19,7 +20,7 @@ const MAX_SUBS = 40; // o João e umas poucas pessoas; o site é público, e ist
 const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
 const TYPES = ["soon", "start", "score", "quarter", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
-const TTL = { soon: 900, start: 600, quarter: 600, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, test: 300 };
+const TTL = { soon: 900, start: 600, quarter: 600, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, test: 300 };
 
 export { Contas };
 
@@ -56,9 +57,13 @@ export class Vigia extends DurableObject {
       CREATE TABLE IF NOT EXISTS games (key TEXT PRIMARY KEY, json TEXT);
       CREATE TABLE IF NOT EXISTS people (code TEXT PRIMARY KEY, owner INTEGER, day TEXT, used INTEGER);
       CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, account TEXT);
+      CREATE TABLE IF NOT EXISTS hours (code TEXT PRIMARY KEY, json TEXT, done TEXT);
+      CREATE TABLE IF NOT EXISTS held (code TEXT, k TEXT, v TEXT, PRIMARY KEY (code, k));
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);`);
     const links = new Map([...this.sql.exec("SELECT * FROM links")].map((l) => [l.code, l.account])); // aparelho -> conta do Google
     this.subs = [...this.sql.exec("SELECT * FROM subs")].map((s) => ({ ...s, account: links.get(s.code) || "", keys: JSON.parse(s.keys), rules: toRules(JSON.parse(s.favs), JSON.parse(s.types)) }));
+    const hours = new Map([...this.sql.exec("SELECT * FROM hours")].map((h) => [h.code, h])); // resumo da manhã e silêncio, por aparelho
+    for (const s of this.subs) { const h = hours.get(s.code); if (h) { s.hours = JSON.parse(h.json); s.done = h.done; } }
     this.people = new Map([...this.sql.exec("SELECT * FROM people")].map((p) => [p.code, p])); // limite por conta ou, sem conta, por aparelho
     if (!this.get("ownerCode")) {
       // uma vez só, na chegada desta versão: o único aparelho inscrito até aqui é o do dono
@@ -174,18 +179,28 @@ export class Vigia extends DurableObject {
     // o iPhone trocou o endereço da inscrição: o código do aparelho mostra que é o mesmo, com o mesmo limite
     const moved = !old && b.code && this.subs.find((s) => s.code === clean(b.code));
     if (!old && !moved && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
-    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode(), account: (old || moved)?.account || "" };
+    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode(), account: (old || moved)?.account || "", hours: (old || moved)?.hours, done: (old || moved)?.done || "" };
     if (moved) this.drop(moved, true);
     // a coluna "favs" guarda as escolhas; "types" sobrou da primeira versão
     this.sql.exec("INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?)", endpoint, JSON.stringify(s.keys), JSON.stringify(s.rules), "[]", s.code, s.at);
     if (old) this.subs[this.subs.indexOf(old)] = s; else this.subs.push(s);
     if (account !== undefined) this.link(s, account);
+    if (b.hora !== undefined) this.setHours(s, toHours(b.hora));
     // a escolha pode ter mudado a agenda: refaz a conta já
     await this.ctx.storage.setAlarm(Date.now());
     return [200, this.account(s)];
   }
 
+  setHours(s, hours) {
+    if (JSON.stringify(s.hours) === JSON.stringify(hours)) return;
+    // ligou depois da hora de hoje: o primeiro é amanhã
+    if (!wantsMorning(s.hours) && wantsMorning(hours) && Date.now() >= morningOf(hours, Date.now())) s.done = dayOf(Date.now());
+    s.hours = hours;
+    this.sql.exec("INSERT OR REPLACE INTO hours VALUES (?, ?, ?)", s.code, JSON.stringify(hours), s.done);
+  }
+
   drop(s, keep) {
+    if (!keep) for (const t of ["hours", "held"]) this.sql.exec(`DELETE FROM ${t} WHERE code = ?`, s.code);
     if (!keep) { this.sql.exec("DELETE FROM links WHERE code = ?", s.code); this.sql.exec("DELETE FROM people WHERE code = ?", s.code); this.people.delete(s.code); }
     this.sql.exec("DELETE FROM subs WHERE endpoint = ?", s.endpoint);
     this.subs = this.subs.filter((x) => x.endpoint !== s.endpoint);
@@ -214,8 +229,8 @@ export class Vigia extends DurableObject {
 
   // ---------------------------------------------------------------- envio
   // Formato "declarativo" da Apple: o iPhone mostra o aviso mesmo se o service worker falhar. O sw.js lê os mesmos campos.
-  message(title, body, hash, tag) {
-    return { web_push: 8030, notification: { title: title.slice(0, 120), body: body.slice(0, 240), lang: "pt-BR", tag, navigate: hash.startsWith("https://") ? hash : this.env.SITE + hash, silent: false } };
+  message(title, body, hash, tag, max = 240) {
+    return { web_push: 8030, notification: { title: title.slice(0, 120), body: body.slice(0, max), lang: "pt-BR", tag, navigate: hash.startsWith("https://") ? hash : this.env.SITE + hash, silent: false } };
   }
 
   async token(origin) {
@@ -278,8 +293,9 @@ export class Vigia extends DurableObject {
     await Promise.all(leagues.filter((lg) => now - (this.tried[lg] || 0) > FAST - 1500 && (live.has(lg) || now - (this.polled[lg] || 0) >= this.every(lg, now))).map((lg) => this.poll(lg)));
     await this.rotina.run(now);
     await Promise.all(feeds.filter((f) => now - Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) >= f.every).map((f) => this.feed(f)));
+    const morning = await this.mornings(now);
     await this.flush();
-    if (!leagues.length && !feeds.length) return this.ctx.storage.deleteAlarm();
+    if (!leagues.length && !feeds.length && !morning) return this.ctx.storage.deleteAlarm();
     // próxima: em 5 s com jogo; senão, pouco antes do próximo jogo ou em uma hora
     const mine = [...this.games.values()].filter((g) => leagues.includes(g.lg) && this.watched(g));
     // sobrou aviso na fila (muitos aparelhos): cada execução pode mandar mais 40, então emenda outra já
@@ -291,7 +307,41 @@ export class Vigia extends DurableObject {
     const checks = leagues.map((lg) => Math.max((this.polled[lg] || 0) + this.every(lg, now), now + Math.min(60e3, this.every(lg, now))));
     checks.push(...feeds.map((f) => Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) + f.every));
     checks.push(this.rotina.next());
+    if (morning) checks.push(morning);
     await this.ctx.storage.setAlarm(Math.max(Math.min(...starts, ...checks), Date.now() + FAST));
+  }
+
+  // Resumo da manhã de quem já está na hora; devolve quando é o próximo (0 = ninguém quer)
+  async mornings(now) {
+    const next = () => { const all = this.subs.filter((s) => wantsMorning(s.hours)).map((s) => nextMorning(s.hours, s.done, now)); return all.length ? Math.min(...all) : 0; };
+    const due = this.subs.filter((s) => wantsMorning(s.hours) && nextMorning(s.hours, s.done, now) <= now);
+    if (!due.length) return next();
+    if (now < (this.morningRetry || 0)) return this.morningRetry;
+    const teams = new Map(due.map((s) => [s, new Set([...s.hours.times, ...Object.keys(s.rules).filter((k) => /:\d+$/.test(k))])]));
+    const games = new Map();
+    let failed = false;
+    for (const lg of Object.keys(LEAGUES)) {
+      if (![...teams.values()].some((t) => [...t].some((k) => k.startsWith(`${lg}:`)))) continue;
+      try {
+        const r = await fetch(yesterdayUrl(lg, now), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        for (const e of (await r.json()).events) { try { const g = readGame(lg, e); if (g.teams.length === 2) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
+      } catch (e) { failed = true; console.log("resumo", lg, String(e)); }
+    }
+    // a ESPN falhou: tenta de novo por meia hora e, depois, manda o que tiver
+    if (failed && due.some((s) => now < morningOf(s.hours, now) + 30 * 60e3)) return this.morningRetry = now + 60e3;
+    for (const s of due) {
+      const held = [...this.sql.exec("SELECT k, v FROM held WHERE code = ?", s.code)];
+      const mine = [...games].filter(([, g]) => g.teams.some((t) => teams.get(s).has(`${g.lg}:${t.id}`)));
+      const seen = new Set(mine.map(([k]) => k));
+      const kept = held.filter((h) => !h.v && !seen.has(h.k)).map((h) => games.get(h.k) || this.games.get(h.k)).filter(Boolean);
+      const text = morningText([...mine.map(([, g]) => g), ...kept], held.filter((h) => h.v).map((h) => h.v));
+      const day = s.done = dayOf(now);
+      this.sql.exec("INSERT OR REPLACE INTO hours VALUES (?, ?, ?)", s.code, JSON.stringify(s.hours), day);
+      if (held.length) this.sql.exec("DELETE FROM held WHERE code = ?", s.code);
+      if (text) this.queue([s], "morning", this.message("Resumo da manhã", text, mine.length ? "#/favoritos" : "#/jogos", `manha-${day}`, 1200), "resumo", now);
+    }
+    return next();
   }
 
   // alguém escolheu um destes tipos, na liga ou num time dela?
@@ -389,6 +439,14 @@ export class Vigia extends DurableObject {
   }
 
   queue(to, type, message, from, now) {
+    // horário de silêncio: guarda para o Resumo da manhã. De um jogo, basta saber qual foi: o resumo mostra o resultado
+    to = to.filter((s) => {
+      if (type === "morning" || !inQuiet(s.hours, now)) return true;
+      const { title, body, tag } = message.notification, game = GAME_TYPES.includes(type);
+      this.sql.exec("INSERT OR IGNORE INTO held VALUES (?, ?, ?)", s.code, game ? from : tag, game ? "" : `${title}: ${body}`);
+      return false;
+    });
+    if (!to.length) return;
     const { title, body } = message.notification;
     const entry = { t: now, em: new Date(now).toISOString(), de: from, aviso: `${title} | ${body}`, enviados: 0 };
     this.log = [entry, ...this.log].slice(0, 60);
