@@ -57,6 +57,7 @@ const round1 = (x) => Math.round(x * 10) / 10;
 
 // jogos dos últimos dias que podem não estar no total salvo (playoffs da NFL não contam: o ranking é da temporada regular)
 function statGames(lg) {
+  if (LEAGUES[lg].sport !== "fa") return [];
   const byId = {};
   [...(lg === "cfb" ? state.cfb?.postGames || [] : []), ...(state[lg]?.games || [])].forEach((g) => (byId[g.id] = g));
   return Object.values(byId).filter((g) => (g.state === "in" || g.completed) && (lg === "cfb" || g.season === 2) && Date.now() - new Date(g.date) < 8 * 864e5);
@@ -242,6 +243,26 @@ const LIVE = {
       if (Object.keys(rankings).length) d.rankings = rankings;
     });
     return part(board, (x) => { d.games = (x.events || []).map(jsGame); });
+  },
+  async nba() {
+    // o placar da ESPN traz um dia só, na data dos Estados Unidos: pede ontem e hoje
+    const day = (n) => new Date(Date.now() - 5 * 36e5 - n * 864e5).toISOString().slice(0, 10).replace(/-/g, "");
+    const [before, today, table] = await settle([espn(`${espnSite("nba")}/scoreboard?dates=${day(1)}`), espn(`${espnSite("nba")}/scoreboard?dates=${day(0)}`), espn(`${espnStand("nba")}/standings?level=3`)]);
+    const d = state.nba;
+    part(table, (x) => {
+      const row = (e) => {
+        const s = jsStatMap(e);
+        return { ...jsStandingRow(e), record: s.total || `${s.wins}-${s.losses}`, pf: s.avgpointsfor, pa: s.avgpointsagainst, diff: s.differential, l10: s.lasttengames };
+      };
+      d.conferences = x.children.map((c) => ({ name: c.name, abbr: c.abbreviation, divisions: c.children.map((v) => ({ name: v.name, abbr: v.abbreviation, teams: v.standings.entries.map(row) })) }));
+    });
+    // dia que falhou fica como estava
+    const got = [before, today].map((x) => part(x, (y) => {
+      const byId = Object.fromEntries((d.games || []).map((g) => [g.id, g]));
+      (y.events || []).map(jsGame).forEach((g) => (byId[g.id] = g));
+      d.games = Object.values(byId);
+    }));
+    return got.some(Boolean);
   },
 };
 async function refreshLive() {

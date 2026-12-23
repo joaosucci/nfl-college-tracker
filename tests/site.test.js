@@ -10,9 +10,11 @@ const read = (f) => JSON.parse(fs.readFileSync(path.join(SITE, "data", f)));
 
 const nfl = read("nfl.json"), players = read("players-nfl.json");
 const list = Array.isArray(players) ? players : players.players;
+const nba = read("nba.json"), nbaPlayer = read("players-nba.json")[0];
 const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras", "#/draft", "#/transferencias", "#/transferencias/cfb", "#/tecnicos/nfl", "#/recordes/nfl",
   ...["nfl", "cfb"].flatMap((lg) => [`#/${lg}`, `#/${lg}/resumo`, `#/${lg}/jogos`, `#/${lg}/playoffs`, `#/${lg}/mais`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/estatisticas/${lg}/power`, `#/mapa/${lg}`]),
-  "#/nfl/simulador", "#/nfl/palpites", "#/nfl/torcer/26", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`];
+  "#/nfl/simulador", "#/nfl/palpites", "#/nfl/torcer/26", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`,
+  "#/nba", "#/nba/resumo", "#/nba/jogos", "#/nba/mais", "#/estatisticas/nba", "#/estatisticas/nba/times", "#/estatisticas/nba/power", "#/temporadas/nba/2020", "#/comparar/nba/j", "#/comparar/nba/t/13/2", "#/tecnicos/nba", "#/time/nba/13", `#/jogador/nba/${nbaPlayer.id}`, `#/jogo/nba/${nba.games[0].id}`];
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];

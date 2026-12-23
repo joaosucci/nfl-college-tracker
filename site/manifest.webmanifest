@@ -1,7 +1,7 @@
 {
-  "name": "Sport Stats · NFL e College",
+  "name": "Sport Stats · NFL, College e NBA",
   "short_name": "Sport Stats",
-  "description": "Jogos ao vivo, classificação, playoffs e estatísticas da NFL e do college football.",
+  "description": "Jogos ao vivo, classificação, playoffs e estatísticas da NFL, do college football e da NBA.",
   "lang": "pt-BR",
   "start_url": "./#/jogos",
   "scope": "./",

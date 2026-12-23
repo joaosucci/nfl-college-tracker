@@ -56,7 +56,7 @@ function playerCard(lg, p, label) {
     <img class="shot" src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
     <div><div class="cat">${esc(label)}</div>
     <div class="name"><a href="${playerHref(lg, p.id)}">${esc(p.n)}</a> <span class="muted small">${esc(p.p || "")}</span></div>
-    <div class="line">${esc(statLine(p))}</div></div></div></div>`;
+    <div class="line">${esc(kit(lg).line(p))}</div></div></div></div>`;
 }
 
 // ------------------------------------------------------------------ Página do jogador
@@ -78,7 +78,7 @@ async function renderPlayer(lg, id) {
   let mine = null;
   try { mine = (await loadPlayers(lg)).find((p) => String(p.id) === String(id)); } catch (e) { /* ok */ }
   const bio = [
-    ["Posição", a.position?.displayName],
+    ["Posição", kit(lg).pos?.[a.position?.abbreviation] || a.position?.displayName],
     ["Número", a.displayJersey],
     ["Idade", a.age ? `${a.age} anos` : ""],
     ["Altura", fmtHeight(a.displayHeight)],
@@ -126,7 +126,7 @@ async function renderPlayer(lg, id) {
       <img class="player-photo" src="${headshot(lg, esc(id))}" alt="" onerror="this.style.visibility='hidden'">
       <div><h1>${esc(a.displayName || mine?.n || "")} ${status}</h1>
         <div class="muted">${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name)}</a> · ` : team.displayName ? esc(team.displayName) + " · " : ""}${esc(a.position?.abbreviation || "")} ${esc(a.displayJersey || "")}</div>
-        ${mine ? `<div class="line" style="margin-top:6px">${esc(statLine(mine))}</div>` : ""}
+        ${mine ? `<div class="line" style="margin-top:6px">${esc(kit(lg).line(mine))}</div>` : ""}
         ${mine ? `<a class="btn small cmp-btn" href="#/comparar/${lg}/j/${encodeURIComponent(id)}/-">Comparar</a>` : ""}
         ${inj ? `<div class="small neg inj-line">Lesão: ${esc(inj.status || "")} ${esc(inj.details?.type || "")}</div>` : ""}
       </div>
@@ -138,4 +138,4 @@ async function renderPlayer(lg, id) {
     ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
   if (LEAGUES[lg].has.salary) fillContract(String(id), location.hash);
 }
-const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral" };
+const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral", averages: "Médias por jogo", totals: "Totais", miscellaneous: "Outros" };

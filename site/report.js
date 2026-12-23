@@ -15,7 +15,7 @@ function reportItemHTML(lg, it, mark = false) {
   const t = teamMap(lg)[it.team || it.id];
   const href = it.kind === "player" ? playerHref(lg, it.id) : `#/time/${lg}/${esc(it.id)}`;
   const pic = it.kind === "player" ? `<img class="rep-pic" src="${headshot(lg, it.id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : img(t?.logo, "", "rep-pic logo");
-  const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação" }[it.cat] || "";
+  const tag = { pass: "Passe", rush: "Corrida", rec: "Recepção", def: "Defesa", team: "Time", streak: "Sequência", clinch: "Classificação", pts: "Pontos", tp: "Bolas de 3", reb: "Rebotes", ast: "Assistências", td3: "Triple-double" }[it.cat] || "";
   return `<a class="rep-card" href="${href}">${pic}<div><div class="rep-tag">${esc(tag)}${t && it.kind === "player" ? ` · ${esc(t.short || t.abbr)}` : ""}${mark ? lgMark(lg) : ""}</div>
     <b>${esc(it.title)}</b><div class="rep-line">${esc(it.line)}</div>${it.game && !it.line.includes(it.game) ? `<div class="muted small">${esc(it.game)}</div>` : ""}</div></a>`;
 }
@@ -87,6 +87,7 @@ async function renderReport(lg) {
   if (LEAGUES[lg]) f[lg] = true; // link direto para uma liga: garante que ela aparece
   app.innerHTML = `<h1>Notícias</h1><p class="muted">Carregando…</p>`;
   const rep = await loadReport();
+  await Promise.all(Object.keys(LEAGUES).filter((x) => rep[x] && !state[x]).map((x) => loadLeague(x).catch(() => {}))); // escudos e nomes dos times
   if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;
   app.innerHTML = `<div class="rep-all"><h1>Notícias</h1>${lgFilterHTML(f)}<div id="rep-top"></div>
     ${REPORT_PARTS.map((p) => reportPartHTML(p, rep)).join("")}

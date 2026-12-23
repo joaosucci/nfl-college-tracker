@@ -6,7 +6,8 @@
 
 // tipo novo: uma linha aqui, o nome em TYPES (avisos/src/worker.js) e quem o detecta: diff (avisos/src/games.js) ou FEEDS (avisos/src/feeds.js)
 
-const NOTICE_TYPES = [["soon", "30 minutos antes"], ["start", "Início do jogo"], ["score", "Pontuação"], ["quarter", "Fim de cada quarto"], ["final", "Fim de jogo"], ["moves", "Transferências"], ["news", "Notícias"]];
+const NOTICE_TYPES = [["soon", "30 minutos antes"], ["start", "Início do jogo"], ["score", "Pontuação"], ["quarter", "Fim de cada quarto"], ["close", "Final apertado"], ["final", "Fim de jogo"], ["moves", "Transferências"], ["news", "Notícias"]];
+const noticeTypes = (lg) => NOTICE_TYPES.filter(([t]) => (LEAGUES[lg].notices ? LEAGUES[lg].notices.includes(t) : t !== "close"));
 const favLeagues = {
   list() { try { return JSON.parse(localStorage.getItem("favLigas")) || []; } catch { return []; } },
   has(lg) { return this.list().includes(lg); },
@@ -127,7 +128,7 @@ const panelHTML = (key) => `<div class="card notice-panel" data-panel="${esc(key
 function switchesHTML(key) {
   if (!notices.supported) return '<p class="muted">Para receber avisos, abra o site pelo ícone na tela de início.</p>';
   const gameOnly = /:(g\d+|cfp|ccg)$/.test(key); // bowl e playoff só têm aviso de jogo
-  return NOTICE_TYPES.filter(([t]) => !gameOnly || (t !== "moves" && t !== "news")).map(([t, name]) => `<label class="sw-row"><span>${name}<small class="muted" hidden></small></span><button type="button" class="sw" role="switch" data-sw="${esc(key)}" data-type="${t}" aria-label="${name}"></button></label>`).join("");
+  return noticeTypes(key.split(":")[0]).filter(([t]) => !gameOnly || (t !== "moves" && t !== "news")).map(([t, name]) => `<label class="sw-row"><span>${name}<small class="muted" hidden></small></span><button type="button" class="sw" role="switch" data-sw="${esc(key)}" data-type="${t}" aria-label="${name}"></button></label>`).join("");
 }
 
 function noticesHTML() {
@@ -148,6 +149,7 @@ function noticesHTML() {
 function openLeague(box) {
   const lg = box.dataset.nt, body = box.querySelector(".nt-body");
   if (body.innerHTML) return;
+  if (!state[lg]) { loadLeague(lg).then(() => { if (box.open) openLeague(box); }, () => {}); return; }
   // quem tem aviso ligado ou é favorito vem primeiro
   const rank = (t) => (notices.rules?.[`${lg}:${t.id}`] ? 0 : favs.has(lg, t.id) ? 1 : 2);
   const teams = allTeams(lg).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));

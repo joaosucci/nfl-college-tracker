@@ -13,7 +13,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? esc(u) : "");
 // No modo escuro, os escudos de fundo escuro da ESPN: Giants, Jets e outros somem com o escudo normal.
 const isDark = () => document.documentElement.dataset.theme === "dark";
-const logoUrl = (u) => String(u || "").replace(/(\/teamlogos\/(?:nfl|ncaa)\/)500(?:-dark)?\//, isDark() ? "$1500-dark/" : "$1500/");
+const logoUrl = (u) => String(u || "").replace(/(\/teamlogos\/(?:nfl|ncaa|nba)\/)500(?:-dark)?\//, isDark() ? "$1500-dark/" : "$1500/");
 // imagem que falhou: tenta o escudo normal e, se já era ele, some
 function imgFail(el) {
   const src = el.getAttribute("src");

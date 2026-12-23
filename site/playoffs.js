@@ -235,5 +235,5 @@ function teamOddsLine(lg, id) {
   if (x.final > 0) f.push(`${lg === "nfl" ? "Super Bowl" : "Final"} <b>${pctTxt(x.final)}</b>`);
   if (x.title > 0) f.push(`Título <b>${pctTxt(x.title)}</b>`);
   if (!f.length) return "";
-  return `<div class="odds-line"><a href="#/${lg}/playoffs">Chances (ESPN FPI)</a>: ${f.join(" · ")}</div>`;
+  return `<div class="odds-line"><a href="${oddsHref(lg)}">Chances (ESPN ${kit(lg).odds})</a>: ${f.join(" · ")}</div>`;
 }

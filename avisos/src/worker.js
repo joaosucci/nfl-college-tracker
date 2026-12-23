@@ -18,9 +18,9 @@ const GAP = 5 * 60e3; // sem consultar há mais que isso, pontos antigos não vi
 const CONFIRM = 20e3; // placar que diminui só vale se continuar assim
 const MAX_SUBS = 40; // o João e umas poucas pessoas; o site é público, e isto impede um estranho de gastar o plano grátis
 const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
-const TYPES = ["soon", "start", "score", "quarter", "final", "moves", "news"];
+const TYPES = ["soon", "start", "score", "quarter", "close", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
-const TTL = { soon: 900, start: 600, quarter: 600, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, test: 300 };
+const TTL = { soon: 900, start: 600, quarter: 600, close: 300, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, test: 300 };
 
 export { Contas };
 
@@ -425,10 +425,10 @@ export class Vigia extends DurableObject {
     let news = prev ? diff(prev, g) : [];
     if (gap) news = news.filter((n) => n.type === "final" ? prev.state === "in" : n.type === "soon" || (n.type === "start" && now - Date.parse(g.date) < 10 * 60e3));
     this.games.set(key, g);
-    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.teams.every((t, i) => t.score === g.teams[i].score);
-    // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim
+    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.close === g.close && (!LEAGUES[g.lg].score || prev.teams.every((t, i) => t.score === g.teams[i].score));
+    // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim (na NBA, nem o placar: muda o jogo inteiro)
     if (!same) this.sql.exec("INSERT OR REPLACE INTO games VALUES (?, ?)", key, JSON.stringify(g));
-    if (prev && prev.state !== "post" && g.state === "post") this.rotina.ended(now);
+    if (prev && prev.state !== "post" && g.state === "post") this.rotina.ended(now, g.lg);
     for (const n of news) this.notify(g, n, now);
   }
 

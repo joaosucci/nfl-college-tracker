@@ -20,10 +20,10 @@ export class Rotina {
   ms(x) { return this.env.ROTINA_MS || x; } // ROTINA_MS: só nos testes
   save(change) { this.store.put("rotina", this.plan = { ...this.plan, ...change }); }
 
-  // um jogo acabou
-  ended(now) {
+  // um jogo acabou: só a liga dele é atualizada. "lgs" junta as que acabaram desde o último pedido
+  ended(now, lg) {
     if (!this.on) return;
-    this.save({ at: this.plan.at || Math.max(now + this.ms(DELAY), this.plan.last + this.ms(GAP)), again: now + this.ms(AGAIN) });
+    this.save({ at: this.plan.at || Math.max(now + this.ms(DELAY), this.plan.last + this.ms(GAP)), again: now + this.ms(AGAIN), lgs: [...new Set([...(this.plan.lgs || []), lg])] });
   }
 
   // quando é o próximo pedido
@@ -31,12 +31,13 @@ export class Rotina {
 
   async run(now) {
     if (this.next() > now) return;
-    const { at, again, tries } = this.plan;
+    const { at, again, tries, lgs = [] } = this.plan;
     const left = { at: at > now ? at : 0, again: again > now ? again : 0 };
+    if (!left.at && !left.again) left.lgs = [];
     let error = "";
     try {
       const r = await fetch(URL, {
-        method: "POST", signal: AbortSignal.timeout(10e3), body: JSON.stringify({ ref: "main", inputs: { force: "true" } }),
+        method: "POST", signal: AbortSignal.timeout(10e3), body: JSON.stringify({ ref: "main", inputs: { force: "true", ligas: lgs.join(",") } }),
         headers: { Authorization: `Bearer ${this.env.GITHUB_KEY.trim()}`, Accept: "application/vnd.github+json", "User-Agent": "sport-stats-avisos" },
       });
       if (!r.ok) error = `HTTP ${r.status}`;
@@ -48,7 +49,7 @@ export class Rotina {
     } else {
       // depois de algumas falhas desiste deste jogo; o agendamento do GitHub ainda recupera os dados
       const stop = tries + 1 >= TRIES;
-      this.save(stop ? { ...left, tries: 0 } : { ...left, at: now + this.ms(RETRY), tries: tries + 1 });
+      this.save(stop ? { ...left, tries: 0 } : { ...left, lgs, at: now + this.ms(RETRY), tries: tries + 1 });
       this.info = { ...this.info, erro: error, erroEm: em };
     }
     this.store.put("rotinaInfo", this.info);

@@ -36,6 +36,11 @@ export function readGame(lg, e) {
   };
 }
 
+// último quarto ou prorrogação, 5 minutos ou menos, 5 pontos ou menos ("4:32" ou "45.2")
+const TIGHT = { left: 300, margin: 5 };
+const secs = (clock) => { const [m, s] = String(clock).split(":"); return s == null ? parseFloat(m) : m * 60 + +s; };
+const isTight = (g) => g.state === "in" && g.period >= 4 && g.ended < g.period && secs(g.clock) <= TIGHT.left && Math.abs(g.teams[0].score - g.teams[1].score) <= TIGHT.margin;
+
 const line = (g) => { const [a, b] = g.teams; return `${a.abbr} ${a.score} x ${b.score} ${b.abbr}`; };
 const when = (g) => (g.period > 4 ? "prorrogação" : g.period ? `${g.period}º quarto` : "");
 
@@ -58,15 +63,21 @@ export function diff(prev, g) {
     add("soon", "soon", `Começa em ${Math.max(1, Math.round((Date.parse(g.date) - Date.now()) / 60e3))} min`, `${a.name} x ${b.name} · ${at}`);
   }
   if (prev.state === "pre" && g.state === "in") add("start", "start", "Começou o jogo", `${a.name} x ${b.name}`);
-  const d = g.teams.map((t, i) => t.score - prev.teams[i].score);
+  const { score } = LEAGUES[g.lg];
+  const d = g.teams.map((t, i) => (score ? t.score - prev.teams[i].score : 0));
   g.afterTd = prev.afterTd ?? null;
+  if (!score) {
+    // uma vez por jogo; "close" vai junto com o jogo guardado
+    g.close = !!prev.close || isTight(g);
+    if (g.close && !prev.close) add("close", "close", "Final apertado", `${line(g)} · ${g.clock} ${g.period > 4 ? "na prorrogação" : "no 4º quarto"}`);
+  }
   if (d.some((x) => x < 0)) {
     g.afterTd = null;
     add("score", `fix-${a.score}-${b.score}`, "Placar corrigido", [line(g), when(g)].filter(Boolean).join(" · "));
   } else if (d.some((x) => x > 0)) {
     const i = d[0] > 0 ? 0 : 1;
     const team = g.teams[i];
-    const s = LEAGUES[g.lg].score({ team, delta: d[i], both: d[0] > 0 && d[1] > 0, afterTd: prev.afterTd === team.id, last: g.last });
+    const s = score({ team, delta: d[i], both: d[0] > 0 && d[1] > 0, afterTd: prev.afterTd === team.id, last: g.last });
     // depois de um touchdown de 6 pontos, o próximo +1 ou +2 do mesmo time é a conversão
     g.afterTd = s?.kind === "td" && d[i] === 6 ? team.id : null;
     if (s) add("score", `${a.score}-${b.score}`, s.title, [line(g), when(g), s.detail].filter(Boolean).join(" · "));

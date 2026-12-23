@@ -17,7 +17,7 @@ function retroGames(lg, id) {
 
 // A temporada do time acabou? Quem ganhou no mata-mata e espera o próximo adversário ainda não acabou.
 function retroReady(lg, id) {
-  if (!schedule.base[lg]) return false;
+  if (LEAGUES[lg].sport !== "fa" || !schedule.base[lg]) return false;
   const all = retroGames(lg, id), last = all[all.length - 1];
   if (!last || all.some((x) => x.g.state !== "post")) return false;
   if (last.post) return last.res === "D" || isTitleGame(lg, last.g) || (lg === "cfb" && !/Playoff/i.test(last.g.note || ""));

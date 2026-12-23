@@ -52,6 +52,8 @@ function route(keepScroll = false, force = false) {
     loadLeague(need).then(() => { if (location.hash === here) route(); }, () => { if (location.hash === here) app.innerHTML = '<p class="muted">Não consegui carregar esta liga agora.</p>'; });
     return;
   }
+  // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
+  if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["temporadas", "recordes", "mapa", "transferencias", "simular"].includes(a) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
   const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
   document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   // aviso no item Jogos quando tem jogo acontecendo
