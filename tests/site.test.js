@@ -1,0 +1,78 @@
+// Abre as páginas principais num Chrome de verdade, nos tamanhos de celular, tablet e computador, só com os dados salvos
+// em site/data (a ESPN fica bloqueada). Falha com erro de JavaScript, página vazia ou cortada, ou visual quebrado.
+// Rodar: npm i --no-save playwright-core@1.56.1 && node tests/site.test.js   (CHROME=caminho usa outro navegador)
+"use strict";
+const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
+const { chromium } = require("playwright-core");
+const SITE = path.join(__dirname, "../site");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
+const read = (f) => JSON.parse(fs.readFileSync(path.join(SITE, "data", f)));
+
+const nfl = read("nfl.json"), players = read("players-nfl.json");
+const list = Array.isArray(players) ? players : players.players;
+const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras", "#/draft", "#/transferencias", "#/transferencias/cfb", "#/tecnicos/nfl", "#/recordes/nfl",
+  ...["nfl", "cfb"].flatMap((lg) => [`#/${lg}`, `#/${lg}/resumo`, `#/${lg}/jogos`, `#/${lg}/playoffs`, `#/${lg}/mais`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/estatisticas/${lg}/power`, `#/mapa/${lg}`]),
+  "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`];
+const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
+
+const problems = [];
+function checkFiles() {
+  const css = fs.readFileSync(path.join(SITE, "style.css"), "utf8").replace(/\/\*[^]*?\*\/|"[^"\n]*"/g, "");
+  let depth = 0;
+  css.split("\n").forEach((line, i) => {
+    for (const c of line) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
+    if (depth < 0) { problems.push(`style.css:${i + 1}: "}" sobrando`); depth = 0; }
+    if (/^@media/.test(line) && depth > (line.includes("}") ? 0 : 1)) { problems.push(`style.css: falta "}" antes da linha ${i + 1}`); depth = 1; }
+  });
+  if (depth) problems.push('style.css: falta "}" no fim');
+  for (const f of fs.readdirSync(path.join(SITE, "data")).filter((x) => x.endsWith(".json"))) {
+    try { read(f); } catch (e) { problems.push(`data/${f}: ${e.message}`); }
+  }
+}
+
+async function checkSize(browser, base, name, [width, height]) {
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
+  await ctx.route((u) => u.origin !== base, (r) => r.abort());
+  const queue = [...PAGES];
+  await Promise.all([1, 2, 3].map(async () => {
+    const page = await ctx.newPage();
+    let at = "";
+    page.on("pageerror", (e) => problems.push(`${name} ${at}: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && /Error:/.test(m.text()) && !/Failed to fetch|ESPN/.test(m.text())) problems.push(`${name} ${at}: ${m.text().slice(0, 200)}`); });
+    while ((at = queue.shift())) {
+      await page.goto("about:blank");
+      await page.goto(`${base}/${at}`);
+      await page.waitForFunction(() => { const t = document.getElementById("app").innerText.trim(); return t && t !== "Carregando…"; }, null, { timeout: 15000 }).catch(() => problems.push(`${name} ${at}: a página não carregou`));
+      await page.waitForTimeout(250);
+      const r = await page.evaluate(() => {
+        const shown = (q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== "none"; };
+        const text = document.getElementById("app").innerText;
+        return { text: text.slice(0, 60), size: text.length, wide: document.documentElement.scrollWidth - innerWidth, bad: text.match(/.{0,20}(undefined|NaN|\[object).{0,20}/)?.[0], broken: /Algo deu errado/.test(text), bar: shown(".bottom-bar"), tabs: shown(".masthead .tabs"), league: document.body.classList.contains("in-league") };
+      });
+      const fail = (t) => problems.push(`${name} ${at}: ${t}`);
+      if (r.broken || r.size < 20) fail(`página vazia ou com erro ("${r.text}")`);
+      if (r.bad) fail(`texto estranho: ${r.bad}`);
+      if (r.wide > 1) fail(`passa ${r.wide}px da largura da tela`);
+      if (r.bar !== (name === "celular")) fail("barra de baixo no tamanho errado");
+      if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");
+    }
+  }));
+  await ctx.close();
+}
+
+(async () => {
+  checkFiles();
+  const server = http.createServer((req, res) => {
+    const file = path.join(SITE, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+    if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "text/plain" }).end(fs.readFileSync(file));
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
+  for (const [name, size] of Object.entries(SIZES)) await checkSize(browser, base, name, size);
+  await browser.close();
+  server.close();
+  if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
+  console.log(`${PAGES.length} páginas em ${Object.keys(SIZES).length} tamanhos, sem problema.`);
+})();

@@ -1,4 +1,4 @@
-/* Retrospectiva do time (#/time/<liga>/<id>/retrospectiva): melhor jogo, maior virada, destaques e a campanha semana a semana.
+/* Retrospectiva: última aba da página do time (endereço direto: #/time/<liga>/<id>/retrospectiva), com melhor jogo, maior virada, destaques e a campanha semana a semana.
    Só existe quando a temporada do time acabou; retroReady() diz isso. Os jogos vêm do calendário (games.js), sem pedir nada à ESPN;
    só a maior virada precisa das pontuações, e baixa o mínimo de jogos possível (ver biggestComeback). */
 "use strict";
@@ -134,7 +134,7 @@ function longestStreak(games) {
   games.forEach((x) => { run = x.res === "V" ? run + 1 : 0; best = Math.max(best, run); });
   return best;
 }
-// Tudo menos o topo; quem chama põe na página e depois chama fillRetro()
+// Conteúdo da aba; depois de pôr na página, chamar fillRetro()
 function retroHTML(lg, id) {
   const games = retroGames(lg, id).filter((x) => x.g.completed), best = bestGame(lg, games);
   const card = (title, body, key = "") => `<section class="card gl"${key ? ` id="${key}"` : ""}><div class="gl-head"><b>${title}</b></div>${body}</section>`;
@@ -166,22 +166,17 @@ function fillRetro(lg, id) {
     put("retro-stars", rows || '<p class="retro-note muted">Estatísticas indisponíveis.</p>');
   }).catch(() => put("retro-stars", '<p class="retro-note muted">Estatísticas indisponíveis.</p>'));
 }
-async function renderRetro(lg, id) {
-  const here = location.hash, t = teamMap(lg)[id];
-  if (!t) { app.innerHTML = '<p class="muted">Time não encontrado.</p>'; return; }
-  app.innerHTML = '<p class="muted">Carregando…</p>';
-  await loadSchedule();
-  if (location.hash !== here) return;
-  const back = `#/time/${lg}/${encodeURIComponent(id)}`;
-  app.innerHTML = `<div class="retro-head" style="--team:${teamColor(lg, t)}"><a href="${back}" aria-label="Voltar para o time">${icon("left")}</a>${img(t.logo)}<div><h1>${esc(t.name)}</h1><span>Retrospectiva ${esc(state[lg].season)}</span></div></div>
-    ${retroReady(lg, id) ? retroHTML(lg, id) : '<p class="muted">A retrospectiva sai quando a temporada do time acabar.</p>'}`;
-  if (retroReady(lg, id)) fillRetro(lg, id);
-}
-// link na página do time, só quando a retrospectiva existe
-function fillRetroLink(lg, id) {
-  const here = location.hash;
-  loadSchedule().then(() => {
-    const el = document.getElementById("retro-link");
-    if (el && location.hash === here && retroReady(lg, id)) el.innerHTML = `<a class="retro-link" href="${retroHref(lg, id)}">${icon("cup")}<b>Retrospectiva ${esc(state[lg].season)}</b>${icon("right")}</a>`;
-  });
+// Última aba da página do time, só quando a temporada dele acabou. O conteúdo é montado ao abrir a aba pela primeira vez.
+function addRetroTab(lg, id) {
+  const bar = app.querySelector(".team-page .gtabs"), panel = app.querySelector('[data-gp="retro"]');
+  if (!bar || !panel || state.teamTab.id !== `${lg}:${id}` || bar.querySelector('[data-gt="retro"]')) return;
+  if (!retroReady(lg, id)) {
+    if (state.teamTab.k === "retro") bar.querySelector('[data-gt="resumo"]').click();
+    return;
+  }
+  bar.insertAdjacentHTML("beforeend", `<button type="button" role="tab" data-gt="retro" aria-selected="${state.teamTab.k === "retro"}">Retrospectiva</button>`);
+  const open = () => { if (!panel.innerHTML) { panel.innerHTML = retroHTML(lg, id); fillRetro(lg, id); } };
+  const btn = bar.querySelector('[data-gt="retro"]');
+  btn.addEventListener("click", open);
+  if (state.teamTab.k === "retro") { open(); btn.scrollIntoView({ block: "nearest", inline: "end" }); }
 }
