@@ -22,6 +22,7 @@ from update_data import DATA_DIR, get_json, load_saved, write  # noqa: E402
 HOURS = 20
 MONTHS = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
 HEAD = re.compile(r"^(=+)[ \t]*((?:transfers?|loans?)?[ \t]*(?:in|out))[ \t]*=+[ \t]*$", re.I | re.M)
+NOTE = re.compile(r"\{\{\s*(?:efn|refn)\s*\|(?:\s*\w+\s*=[^|{}]*\|)*([^{}]*)\}\}", re.I)  # nota de rodapé: só interessa no valor
 REF = re.compile(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->", re.S)
 
 
@@ -101,7 +102,6 @@ COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("c", r"(moving|transferred|lo
 
 def club_rows(raw: str) -> list:
     """[(entrada?, linha)] das tabelas de entradas e saídas do artigo."""
-    raw = re.sub(r"\{\{(?:efn|refn)\|[^{}]*\}\}", lambda m: f" \x01{m[0][2:-2].split('|', 1)[1]}\x02", raw)  # nota de rodapé: só interessa no valor
     out = []
     for m in HEAD.finditer(raw):
         after = raw[m.end():]
@@ -112,7 +112,7 @@ def club_rows(raw: str) -> list:
             continue
         head, cols = None, {}
         for chunk in re.split(r"\n\|-[^\n]*", body[a:z if z > a else None]):
-            clean = REF.sub("", chunk)
+            clean = NOTE.sub("\x01\\1\x02", REF.sub("", chunk))
             if "\n!" in clean:
                 line = clean[clean.index("\n!"):]
                 head = [words(x) for x in cells_of(line)]
@@ -129,7 +129,7 @@ def club_rows(raw: str) -> list:
                 continue
             get = lambda k: cs[cols[k]] if k in cols and cols[k] < len(cs) else ""  # noqa: E731
             name, club = (words(re.sub(r"\x01.*?\x02", "", get(k), flags=re.S)) for k in ("n", "c"))
-            if not name:
+            if not name or "|" in name + club or max(len(name), len(club)) > 45:  # marcação que não soubemos ler
                 continue
             cites = [x for x in (day_of(r) for r in re.findall(r"\|\s*date\s*=\s*([^|}]+)", chunk)) if x]
             terms = f"{words(get('v'))} {words(get('k'))}"
@@ -243,11 +243,20 @@ def finish(groups: list, teams: list, players: list) -> list:
                 elif not side and r["c"]:
                     row[f"{k}c"] = r["c"]
             same = people.get(norm(r["n"]), [])
-            hit = [p for p in same if p["t"] in (a, b)] or (same if len(same) == 1 and (not r["p"] or same[0].get("p") in (None, r["p"])) else [])
+            hit = [p for p in same if {p["t"], *(c[0] for c in p.get("c", []))} & {a, b}]  # xará de outro clube não serve
             if len(hit) == 1:
                 row["id"] = hit[0]["id"]
                 row["p"] = row["p"] or hit[0].get("p") or ""
             out.append(row)
+    # a outra ponta do caminho: Sicrano saiu do time A para o B, e depois do B para fora da liga
+    ends = lambda r: {norm(r["f"]), norm(r["t"])} - {""}  # noqa: E731
+    found = True
+    while found:
+        found = False
+        for r in out:
+            near = {x["id"] for x in out if "id" in x and norm(x["n"]) == norm(r["n"]) and ends(x) & ends(r)} if "id" not in r else set()
+            if len(near) == 1:
+                r["id"], found = near.pop(), True
     return out
 
 
@@ -262,7 +271,14 @@ def merge(rows: list) -> list:
                     twin[k] = v
         else:
             out.append(dict(r))
-    return out
+    # "ficou sem clube" e, semanas depois, o clube novo: é a mesma saída
+    return [r for r in out if r["t"] or not any(left_for(r, x) for x in out)]
+
+
+def left_for(gone: dict, x: dict) -> bool:
+    if not x["t"] or x["k"] in ("emprestimo", "volta") or norm(x["n"]) != norm(gone["n"]) or norm(x["f"]) != norm(gone["f"]):
+        return False
+    return not gone["d"] or not x["d"] or 0 <= (dt.date.fromisoformat(x["d"]) - dt.date.fromisoformat(gone["d"])).days <= 120
 
 
 def same_move(a: dict, b: dict) -> bool:
