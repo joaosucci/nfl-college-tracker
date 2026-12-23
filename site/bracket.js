@@ -13,7 +13,7 @@ const brViews = {}; // zoom e posição de cada chave, para não perder quando a
 
 function brSide(s) {
   if (!s?.team) return `<div class="bk-row tbd"><span class="bk-tbd">${esc(s?.fallback || "A definir")}</span></div>`;
-  return `<div class="bk-row ${s.res || ""}" title="${esc(s.team.name || s.team.abbr || "")}"><span class="bk-seed">${esc(s.seed || "")}</span>${img(s.team.logo, "", "bk-logo")}<span class="bk-abbr">${esc(s.team.abbr || s.team.short || "")}</span><span class="bk-score">${esc(s.score ?? "")}</span></div>`;
+  return `<div class="bk-row ${s.res || ""}"${s.pick ? ` data-pick="${esc(s.pick)}" role="button" aria-pressed="${s.res === "win"}"` : ""} title="${esc(s.team.name || s.team.abbr || "")}"><span class="bk-seed">${esc(s.seed || "")}</span>${img(s.team.logo, "", "bk-logo")}<span class="bk-abbr">${esc(s.team.abbr || s.team.short || "")}</span><span class="bk-score">${esc(s.score ?? "")}</span></div>`;
 }
 function brBox(node, x, y, extra = "") {
   if (node.bye) {

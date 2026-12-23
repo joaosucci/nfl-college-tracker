@@ -1364,3 +1364,48 @@ h1 + .seg.fill { margin-top: 10px; }
   .tiles a { flex-direction: row; justify-content: flex-start; align-items: center; gap: 9px; min-height: 48px; padding: 8px 11px; font-size: 16px; }
   .tiles .ic { width: 20px; height: 20px; }
 }
+
+/* Simulador de playoffs e "Para quem torcer" (simulator.js) */
+.sim-strip { position: sticky; z-index: 15; top: calc(var(--sim-top, 0px) + env(safe-area-inset-top)); display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin: 0 0 10px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); }
+.sim-conf { display: grid; grid-template-columns: 34px repeat(7, minmax(0, 1fr)); align-items: center; }
+.sim-conf > b { font: 700 16px/1 "Barlow Condensed", sans-serif; color: var(--muted); }
+.sim-conf > span { display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 0; padding: 3px 1px; border-radius: 4px; }
+.sim-conf > span.new { box-shadow: inset 0 0 0 2px var(--win); }
+.sim-conf small { font-size: 11px; color: var(--muted); }
+.sim-conf img { width: 24px; height: 24px; object-fit: contain; }
+.sim-conf i { font: 600 14px/1 "Barlow Condensed", sans-serif; }
+#sim-bracket .bk-score { font-size: 16px; font-weight: 500; white-space: nowrap; }
+.sim-tools { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 8px; }
+.sim-tools .btn:disabled { opacity: .45; border-color: var(--line-strong); cursor: default; }
+.sim-games { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; }
+.sim-game > small { display: block; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.sim-game > small .live { font-size: 11.5px; }
+.sim-game > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sim-game button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 4px; border: 0; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--panel); color: var(--text); font-family: "Barlow Condensed", sans-serif; font-size: 17px; cursor: pointer; }
+.sim-game button:disabled { cursor: default; }
+.sim-game button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--win); }
+.sim-game button.lose { color: var(--muted); }
+.sim-game button.lose img { opacity: .45; }
+.sim-game img { width: 23px; height: 23px; object-fit: contain; }
+.bk-row[data-pick] { cursor: pointer; }
+.bk-row[data-pick].win { box-shadow: inset 3px 0 0 var(--win); }
+.root-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
+.root-top h2 { margin: 0; border: 0; padding: 0; }
+.root-top select { min-width: 0; max-width: 60%; }
+.root-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; }
+[data-theme="dark"] .root .gl-head img { padding: 0; border-radius: 0; background: none; }
+.root table.odds-tbl { margin: 0; }
+.root table.odds-tbl td { font-weight: 600; }
+.root tr:last-child td { border-bottom: 0; }
+.root tr.clickable { cursor: pointer; }
+.root-game { display: flex; align-items: center; gap: 8px; }
+.root-game img { width: 24px; height: 24px; object-fit: contain; }
+.root-game .muted { font-weight: 400; }
+.root-game small { display: block; font-size: 11.5px; font-weight: 400; line-height: 1.2; color: var(--muted); }
+@media (max-width: 1100px) { .sim-conf i { display: none; } }
+@media (max-width: 720px) {
+  .sim-strip { grid-template-columns: 1fr; gap: 0; padding: 3px 6px; }
+  .sim-conf img { width: 22px; height: 22px; }
+  .sim-games { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .sim-game button { min-height: 34px; font-size: 16px; }
+}
