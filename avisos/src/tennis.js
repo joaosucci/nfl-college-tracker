@@ -2,7 +2,8 @@
 // Quem segue o tênis todo recebe as finais dos torneios grandes; o resto é de quem segue o tenista.
 const SOON = 30 * 60e3;
 const RESULT = 3 * 60e3; // o vencedor pode chegar um pouco depois do fim: até quando esperar
-const HEADER = "https://site.web.api.espn.com/apis/v2/scoreboard/header?sport=tennis";
+// site.web.api tem o mesmo placar, mas recusa o Cloudflare (403)
+const HEADER = "https://site.api.espn.com/apis/v2/scoreboard/header?sport=tennis";
 // Os mesmos torneios e nomes do TOURS em scripts/tennis.py (o teste confere). Feminino fora da lista é WTA 125, que o site não mostra
 export const TOURS = {
   "154": "Australian Open", "172": "Roland Garros", "188": "Wimbledon", "189": "US Open", "411": "Indian Wells", "713": "Miami", "42": "Monte Carlo", "413": "Madri", "414": "Roma", "421": "Canadá", "718": "Cincinnati",

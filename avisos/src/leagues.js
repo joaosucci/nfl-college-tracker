@@ -29,7 +29,7 @@ export const LEAGUES = {
   ucl: { url: `${ESPN}/soccer/uefa.champions/scoreboard`, score: soccerScore, soccer: true, cup: true, extra: true },
   ufc: { url: `${ESPN}/mma/ufc/scoreboard`, read: readUfc, diff: diffUfc, line: ufcLine },
   f1: { url: `${ESPN}/racing/f1/scoreboard`, read: readF1, diff: diffF1, line: f1Line },
-  ten: { url: "https://site.web.api.espn.com/apis/v2/scoreboard/header?sport=tennis", urls: tennisUrls, events: tennisEvents, read: readTennis, diff: diffTennis, line: tennisLine },
+  ten: { url: "https://site.api.espn.com/apis/v2/scoreboard/header?sport=tennis", urls: tennisUrls, events: tennisEvents, read: readTennis, diff: diffTennis, line: tennisLine },
 };
 
 // lista de eventos da resposta da ESPN
