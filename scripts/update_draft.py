@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
@@ -129,6 +130,44 @@ def write(folder, name, data):
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def name_key(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s or "") if c.isalnum()).lower()
+
+
+def fill_ids(out):
+    """A ESPN não liga ao jogador muitas escolhas da NBA que vieram de fora do college (Doncic, Jokic...): acha pelo nome em quem está na liga."""
+    try:
+        with open(os.path.join(DATA, "players-nba.json"), encoding="utf-8") as f:
+            players = json.load(f)
+    except (OSError, ValueError):
+        return
+    ids = {}
+    for p in players:
+        ids.setdefault(name_key(p["n"]), set()).add(p["id"])
+    years = {}
+    for name in os.listdir(out):
+        if name[:4].isdigit():
+            with open(os.path.join(out, name), encoding="utf-8") as f:
+                years[name] = json.load(f)
+    words = {p["id"]: {name_key(w) for w in p["n"].split()} for p in players}
+    changed = dict.fromkeys(years, 0)
+    for name, rows in years.items():
+        for r in rows:
+            if r[5] in words and not words[r[5]] & {name_key(w) for w in r[6].split()}:  # id de outra pessoa (Turiaf vinha com o de Drummond)
+                r[5] = None
+                changed[name] += 1
+    used = {r[5] for rows in years.values() for r in rows}
+    for name, rows in years.items():
+        for r in rows:
+            who = ids.get(name_key(r[6])) or ()
+            if not r[5] and len(who) == 1 and not used & who:  # nome repetido (pai e filho) fica sem
+                r[5] = next(iter(who))
+                changed[name] += 1
+        if changed[name]:
+            write(out, name, rows)
+            print(f"draft nba {name[:4]}: {changed[name]} ids acertados pelo nome")
+
+
 def update(lg, force):
     out = LEAGUES[lg]["out"]
     os.makedirs(out, exist_ok=True)
@@ -163,6 +202,8 @@ def main():
     only = [a for a in sys.argv[1:] if a in LEAGUES]
     for lg in only or LEAGUES:
         update(lg, "--force" in sys.argv)
+        if lg == "nba":
+            fill_ids(LEAGUES[lg]["out"])
 
 
 if __name__ == "__main__":
