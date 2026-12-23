@@ -14,6 +14,7 @@ completo e a formação titular desenhada no campo. Tem modo claro e escuro.
   última hora, atualiza os dados, salva no repositório e publica no GitHub Pages. Fora disso
   não faz nada. O GitHub costuma atrasar ou pular execuções: por isso cada uma também confere se
   algum jogo acabou desde a última atualização e, se acabou, atualiza. Uma vez por dia (7h15 de Brasília) também confere as últimas 36 horas.
+- Quando um jogo acaba, o Worker dos avisos pede essa atualização na hora, sem esperar o agendamento (veja "Atualizar quando o jogo acaba").
 - A página aberta no navegador recarrega os dados sozinha a cada 5 minutos.
 
 ## Rodar localmente
@@ -35,6 +36,15 @@ npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
 ## Atualizar na hora
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
+
+## Atualizar quando o jogo acaba
+
+`avisos/src/rotina.js` vigia os jogos da NFL e do college, mesmo os que ninguém segue, e dispara o `update.yml` 2 minutos depois do
+fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as estatísticas. Jogos que acabam juntos viram um pedido só.
+
+Precisa do segredo `GITHUB_KEY` no Worker (Cloudflare → `sport-stats-avisos` → Settings → Variables and Secrets): um *fine-grained
+token* do GitHub só deste repositório, com a permissão *Actions: Read and write*. Sem ele, tudo segue pelo agendamento.
+O campo `rotina` do `GET /status` mostra o último pedido e o erro, se houver (`HTTP 401` = chave vencida ou errada).
 
 ## Organização das páginas
 
