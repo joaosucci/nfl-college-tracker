@@ -1,5 +1,5 @@
 /* Contratos e salary cap da NFL (Over The Cap, via nflverse) e valores na moeda escolhida para cada liga.
-   Os valores do arquivo estão em milhões de dólares. Usa funções do app.js. */
+   Os valores do arquivo estão em milhões de dólares. Usa funções do base.js e do live.js. */
 "use strict";
 
 const CURRENCIES = { USD: ["US$", "Dólar"], BRL: ["R$", "Real"], EUR: ["€", "Euro"], GBP: ["£", "Libra"] };

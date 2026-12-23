@@ -1,5 +1,5 @@
 /* Jogos: calendário da temporada, aba Jogos (dia a dia, por liga) e a aba Jogos de cada liga (semana a semana).
-   data/schedule.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o app.js mantém em state, entra por cima. */
+   data/schedule.json (scripts/schedule.py) traz todos os jogos; o placar da rodada, que o live.js mantém em state, entra por cima. */
 "use strict";
 
 const ICON = {

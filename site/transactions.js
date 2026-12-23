@@ -1,5 +1,5 @@
 /* Transferências da NFL e, no fim do arquivo, o transfer portal do college. A ESPN manda cada movimentação como frase em inglês ("Signed WR Fulano to the
-   practice squad."); aqui a frase vira linhas com jogador, posição e tipo. Usa funções do app.js. */
+   practice squad."); aqui a frase vira linhas com jogador, posição e tipo. Usa funções do base.js e do live.js. */
 "use strict";
 
 const TX_TYPES = {

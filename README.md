@@ -48,6 +48,8 @@ O campo `rotina` do `GET /status` mostra o último pedido e o erro, se houver (`
 
 ## Organização das páginas
 
+Cada página tem o seu arquivo em `site/` (`game.js`, `team.js`, `player.js`, `stats.js`...), com uma linha no alto que diz o que há nele. `base.js` traz o que todas usam, `live.js` busca os dados na ESPN e `app.js` tem as rotas e a abertura do site. Os scripts dividem as mesmas funções, sem módulos: arquivo novo entra na lista do `index.html`, antes do `app.js`.
+
 O menu tem só o que é geral: Jogos, Favoritos, Notícias e Buscar. Todo o resto fica dentro da liga: `site/league.js` desenha a
 faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada endereço pertence. Página nova de uma liga entra em
 `LEAGUE_TABS` ou `LEAGUE_MORE` e em `leagueAt()`.
@@ -92,7 +94,7 @@ com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `C
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
-altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/app.js`).
+altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/prefs.js`).
 
 ## Conta do Google
 
