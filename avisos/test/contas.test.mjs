@@ -14,12 +14,13 @@ function idToken(claims, key = google.privateKey) {
   return `${body}.${crypto.sign("sha256", Buffer.from(body), key).toString("base64url")}`;
 }
 
-async function start(t, vars = { GOOGLE_CLIENT_ID: CLIENT }) {
+async function start(t, vars = { GOOGLE_CLIENT_ID: CLIENT }, espn) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../src/worker.js", import.meta.url))], bundle: true, format: "esm", external: ["cloudflare:workers"], write: false });
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { SITE, ...vars },
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true }, CONTAS: { className: "Contas", useSQLite: true } },
     outboundService(req) {
+      if (espn && req.url.includes("espn.com")) return espn(req.url);
       assert.equal(req.url, "https://www.googleapis.com/oauth2/v3/certs");
       return Response.json({ keys: [{ ...google.publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256" }] });
     },
@@ -102,4 +103,41 @@ test("dono e limite de avisos valem para a conta, em qualquer aparelho", async (
   await post("/apagar", { token: a.token });
   assert.equal((await push("/sync", { sub: mac, rules: {} })).owner, false);
   assert.equal((await push("/sync", { sub: phone, rules: {} })).owner, true); // o aparelho dele continua
+});
+
+// Wild Card de 2025, com os ids da ESPN: 6 jogos; seeds 1 (não jogam): 26 (SEA) e 7 (DEN)
+const WC = [["29", "14"], ["3", "9"], ["30", "2"], ["21", "25"], ["17", "24"], ["23", "34"]];
+const FULL = [["14", "3", "21", "2", "17", "34"], ["26", "3", "7", "17"], ["26", "17"], ["26"]];
+const board = (games, date, state = "pre") => Response.json({ events: games.map((g) => ({ date: new Date(date).toISOString(), status: { type: { state } }, competitions: [{ timeValid: true, competitors: g.map((id) => ({ team: { id } })) }] })) });
+
+test("palpites: só com os times definidos, escondidos até fechar e guardados por conta", async (t) => {
+  const { post, enter } = await start(t, undefined, () => board(WC.map(() => ["-1", "-2"]), Date.now() + 9e7));
+  const ana = await enter("ana silva");
+  assert.equal((await post("/bolao", { token: "x" }))[0], 401);
+  let [, r] = await post("/bolao", { token: ana.token, picks: FULL });
+  assert.deepEqual([r.open, r.closed, r.refused, r.players], [false, false, true, []]);
+  await t.test("com os times definidos", async () => {
+    const s = await start(t, undefined, () => board(WC, Date.now() + 9e7));
+    const a = await s.enter("ana silva"), b = await s.enter("bia");
+    const send = async (who, body) => (await s.post("/bolao", { token: who.token, ...body }))[1];
+    const [wc, div, champs, sb] = FULL;
+    for (const bad of ["x", [wc, div, champs], [["29", "14"], [], [], []], [[], ["14"], [], []], [wc, ["26", "3", "14"], [], []], [wc, div, ["26", "3"], []], [wc, div, champs, ["3"]], [wc, div, champs, [26]], [["1"], [], [], []], [[], ["26", "19"], [], []]]) assert.equal((await send(a, { picks: bad })).refused, true, JSON.stringify(bad));
+    r = await send(a, { picks: FULL });
+    assert.deepEqual([r.open, r.refused, r.players], [true, false, [{ id: 1, name: "ana", n: 13, me: true, picks: FULL }]]);
+    r = await send(b, { picks: [["14"], [], [], []], name: "  Bia\n Souza " });
+    assert.deepEqual(r.players, [{ id: 1, name: "ana", n: 13 }, { id: 2, name: "Bia Souza", n: 1, me: true, picks: [["14"], [], [], []] }]);
+    assert.ok(!JSON.stringify(r).includes("@"));
+    await s.post("/apagar", { token: a.token });
+    assert.deepEqual((await send(b)).players.map((p) => p.name), ["Bia Souza"]);
+  });
+});
+
+test("palpites: fecham no primeiro jogo e aí todos veem todos", async (t) => {
+  const lock = Date.now() + 2500;
+  const { post, enter } = await start(t, undefined, () => board(WC, lock));
+  const ana = await enter("ana"), bia = await enter("bia");
+  assert.equal((await post("/bolao", { token: ana.token, picks: FULL }))[1].refused, false);
+  await new Promise((ok) => setTimeout(ok, lock - Date.now() + 100));
+  const [, r] = await post("/bolao", { token: bia.token, picks: FULL });
+  assert.deepEqual([r.open, r.closed, r.refused, r.players], [false, true, true, [{ id: 1, name: "ana", n: 13, picks: FULL }]]);
 });

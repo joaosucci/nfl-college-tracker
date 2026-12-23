@@ -1422,8 +1422,23 @@ h1 + .seg.fill { margin-top: 10px; }
 .sim-game button.lose { color: var(--muted); }
 .sim-game button.lose img { opacity: .45; }
 .sim-game img { width: 23px; height: 23px; object-fit: contain; }
+.bk-row.hit .bk-score { color: var(--win); }
+.bk-row.miss .bk-score, .bk-row.miss .bk-abbr { color: var(--loss); }
+.bk-row.miss .bk-abbr { text-decoration: line-through; }
 .bk-row[data-pick] { cursor: pointer; }
 .bk-row[data-pick].win { box-shadow: inset 3px 0 0 var(--win); }
+.bolao-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.bolao-top span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+table.bolao { max-width: 640px; }
+table.bolao img { display: block; width: 24px; height: 24px; margin: 0 auto; object-fit: contain; }
+table.bolao .gone { opacity: .35; }
+table.bolao tr.me { font-weight: 700; }
+table.bolao tr.on td { background: var(--panel-2); }
+table.bolao form { display: flex; gap: 6px; }
+table.bolao input { min-width: 0; flex: 1; font-size: 16px; font-weight: 400; }
+.bolao-who, .bolao-edit { border: 0; background: none; color: inherit; font: inherit; padding: 4px 0; cursor: pointer; text-align: left; }
+.bolao-who { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.bolao-edit { padding: 4px 10px; color: var(--muted); }
 .root-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
 .root-top h2 { margin: 0; border: 0; padding: 0; }
 .root-top select { min-width: 0; max-width: 60%; }

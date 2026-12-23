@@ -29,7 +29,7 @@ const conta = {
     const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const secret = b64(crypto.getRandomValues(new Uint8Array(32)));
     const id = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)));
-    this.write("contaLogin", { secret, at: Date.now() });
+    this.write("contaLogin", { secret, at: Date.now(), from: location.hash });
     location.href = `${this.url}/conta/entrar?d=${id}`;
   },
   async claim(code) {
@@ -48,6 +48,7 @@ const conta = {
     }
     this.write("contaDono", me.user.id);
     this.write("conta", me);
+    document.dispatchEvent(new Event("conta")); // os palpites dependem de quem entrou
     await this.sync().catch(() => {});
     notices.syncSoon();
   },
@@ -167,7 +168,8 @@ async function renderLogin(code) {
     app.innerHTML = `<h1>Falta um passo</h1><div class="card conta-code"><p>Feche esta janela e digite este código no Sport Stats, em Preferências:</p><b>${code}</b><p class="muted">Vale por 10 minutos. Não passe a ninguém.</p></div>`;
     return;
   }
-  history.replaceState(null, "", "#/preferencias"); // o código não fica no histórico
+  // volta para a página em que a pessoa tocou em entrar; o código não fica no histórico
+  history.replaceState(null, "", own?.from?.startsWith("#/nfl/palpites") ? own.from : "#/preferencias");
   if (failed) { conta.write("contaLogin", null); conta.msg = failed; }
   else if (own) {
     app.innerHTML = '<p class="muted">Entrando…</p>';

@@ -63,6 +63,13 @@ de `site/data/schedule.json` (`scripts/schedule.py`); o placar ao vivo entra por
 nas temporadas de 2021 a 2025). `site/simulator.js` tem as duas telas: o simulador, em que a pessoa escolhe os vencedores que faltam
 (guardados no navegador), e "Para quem torcer", que joga o resto da temporada 20 mil vezes com o ESPN FPI e compara os resultados da rodada.
 
+## Palpites dos playoffs
+
+`site/bolao.js` (`#/nfl/palpites`): quem entra com a conta do Google escolhe quem passa em cada rodada da NFL, e cada toque já grava.
+`avisos/src/bolao.js` abre os palpites quando a ESPN define os 12 times do Wild Card e fecha no primeiro jogo; antes disso, o serviço
+não manda a ninguém os palpites dos outros. Um acerto vale 1, 2, 4 ou 8 pontos, conforme a rodada (`BOLAO_PTS`), e conta o time que
+passou, mesmo que o adversário tenha sido outro. O ranking mostra só o nome que a pessoa escolher, nunca o e-mail.
+
 ## Melhores momentos
 
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
