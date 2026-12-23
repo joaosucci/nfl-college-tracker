@@ -270,6 +270,7 @@ function matchCost(words, e) {
     typo = true;
   }
   if (e.title === words.join(" ")) c -= 0.5;
+  else if (words.length > 1 && e.full.includes(words.join(" "))) c -= 0.05; // empate: primeiro quem tem as palavras juntas
   return { x: e.x, c, typo, altTypo };
 }
 const NO_HITS = [];
