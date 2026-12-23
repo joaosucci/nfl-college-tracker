@@ -418,6 +418,7 @@ dl.bio dd { margin: 0; font-weight: 600; }
 .player-photo { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; background: var(--panel-2); border: 3px solid var(--line); flex: none; }
 details.stat-block { margin: 10px 0; }
 details.stat-block > summary { font-family: "Barlow Condensed", sans-serif; font-size: 20px; padding: 4px 0; }
+details.stat-block > summary h3 { display: inline; }
 tr.tot td { font-weight: 700; border-top: 2px solid var(--line-strong); }
 .stats-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .stats-top .seg { margin: 0; }
@@ -667,6 +668,11 @@ table.duel { width: 100%; border-collapse: collapse; }
 table.duel .rk, .duel .rk { font-size: 11px; color: var(--muted); }
 table.lead { width: 100%; border-collapse: collapse; }
 table.lead td, table.lead th { text-align: center; padding: 6px; border-bottom: 1px solid var(--line); }
+@media (max-width: 720px) {
+  table.lead { table-layout: fixed; }
+  table.lead th:nth-child(2) { width: 62px; }
+  table.lead td { padding: 6px 2px; white-space: normal; overflow-wrap: break-word; }
+}
 .form { display: flex; flex-direction: column; gap: 4px; }
 .fg { font-size: 14px; padding: 3px 8px; border-left: 3px solid var(--line-strong); background: var(--panel); }
 .fg.w { border-left-color: #2e7d32; } .fg.l { border-left-color: var(--accent); }
@@ -757,6 +763,7 @@ table.rec-pace tr.hot td { background: var(--accent-soft); }
 .map-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .map-grp { width: 100%; display: flex; align-items: center; gap: 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
 .map-grp .sw { width: 14px; height: 14px; border-radius: 3px; background: var(--c); flex: none; }
+.map-grp .sw::after { content: none; } /* a bolinha é só dos interruptores dos avisos */
 .map-grp .nm { flex: 1; }
 .map-grp .ct { color: var(--muted); font-size: 12px; }
 .map-grp:hover, .map-grp.on, .map-grp.hint { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--panel)); }

@@ -369,7 +369,7 @@ async function renderTransactions(team) {
   document.getElementById("tx-type").addEventListener("change", (e) => { tx.type = e.target.value; start(); });
   document.getElementById("tx-team").addEventListener("change", (e) => {
     tx.team = e.target.value;
-    history.replaceState(null, "", `#/transferencias${tx.team === "all" ? "" : `/${tx.team}`}`);
+    history.replaceState(history.state, "", `#/transferencias${tx.team === "all" ? "" : `/${tx.team}`}`);
     start();
   });
   more.addEventListener("click", () => { want += STEP; fill(); });
@@ -414,7 +414,7 @@ async function renderPortal(team) {
   document.getElementById("tx-type").addEventListener("change", (e) => { st.status = e.target.value; want = STEP; if (st.rows) draw(); });
   document.getElementById("tx-team").addEventListener("change", (e) => {
     cur = e.target.value;
-    history.replaceState(null, "", `#/transferencias/cfb${cur === "all" ? "" : `/${cur}`}`);
+    history.replaceState(history.state, "", `#/transferencias/cfb${cur === "all" ? "" : `/${cur}`}`);
     want = STEP;
     if (st.rows) draw();
   });
