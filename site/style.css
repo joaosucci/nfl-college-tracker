@@ -1652,6 +1652,8 @@ table.lead td.small { white-space: nowrap; }
 .sc-clubs li > * { display: flex; align-items: center; gap: 8px; padding: 5px 0; color: inherit; text-decoration: none; }
 .sc-clubs img { width: 22px; height: 22px; object-fit: contain; }
 .sc-clubs .small { margin-left: auto; text-align: right; }
+.sc-split { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.sc-split li { display: flex; align-items: center; }
 @media (max-width: 640px) {
   .sc-st th, .sc-st td { padding: 6px 3px; font-size: 13px; }
   .sc-st th { font-size: 10.5px; letter-spacing: 0; }
@@ -1659,6 +1661,11 @@ table.lead td.small { white-space: nowrap; }
   .sc-pos { min-width: 19px; margin-right: 5px; font-size: 12px; }
   .sc-st .sc-form { gap: 2px; }
   .sc-st .sc-form i { width: 6px; height: 14px; border-radius: 2px; font-size: 0; }
-  .sc-st .sc-l5 { white-space: normal; font-size: 9.5px; line-height: 1.1; max-width: 44px; }
   .sc-mini td, .sc-mini th { padding: 5px 8px; }
 }
+/* transferências */
+#tf-sort { margin: 4px 0 8px; }
+.tx-to small { display: block; font-size: 12px; font-weight: 500; }
+.tx-to small.fee { color: var(--win); font-weight: 700; }
+.tf-flag img { width: 24px; height: 24px; margin: 2px; }
+.tf-market { display: block; text-align: center; margin-top: 12px; }

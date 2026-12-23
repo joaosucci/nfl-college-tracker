@@ -81,7 +81,7 @@ function route(keepScroll = false, force = false) {
     else if (a === "jogo") renderGame(LEAGUES[b] ? b : "nfl", c);
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches(b);
-    else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else if (LEAGUES[b]) renderTransactions(b, c); else renderTransactions("nfl", b); }
+    else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else if (LEAGUES[b] && kit(b).soccer) renderTransfers(b, c); else if (LEAGUES[b]) renderTransactions(b, c); else renderTransactions("nfl", b); }
     else if (a === "draft") { if (LEAGUES[b]) renderDraft(b, c, parts[3]); else renderDraft("nfl", b, c); }
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);

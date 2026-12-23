@@ -61,7 +61,7 @@ const SEARCH_TERMS = [
   "double-doubles|double double|duplo duplo|dd",
   "minutos|minutes|min|mpg",
   // futebol
-  "gols|gol|goals|goal|artilheiro|artilheiros|artilharia|goleador|goleadores",
+  "gols|gol|goals|goal",
   "finalizacoes|finalizacao|chutes ao gol|chutes a gol|shots|shot",
   "cartoes|cartao|cards|card",
   "amarelos|amarelo|yellow",
@@ -169,7 +169,7 @@ const SEARCH_POS = {
 };
 const SEARCH_POS_BB = { G: "guard armador ala-armador pg sg", F: "forward ala ala-pivo sf pf", C: "center pivo" };
 const SEARCH_POS_SC = { GOL: "goleiro goalkeeper keeper", DEF: "defensor zagueiro lateral defender", MEI: "meia meio-campista volante midfielder", ATA: "atacante centroavante ponta forward striker" };
-const SEARCH_STATS_SC = { g: "gol", a: "ast", ga: "g+a ga", sh: "chutes", sot: "chutes", sv: "goleiro", svp: "goleiro", yc: "ca", rc: "cv", gp: "presenca" };
+const SEARCH_STATS_SC = { g: "gol artilheiros artilheiro artilharia goleador goleadores", a: "ast", ga: "g+a ga", sh: "chutes", sot: "chutes", sv: "goleiro", svp: "goleiro", yc: "ca", rc: "cv", gp: "presenca" };
 // siglas de cada estatística (as chaves são as dos quadros de cada esporte)
 const SEARCH_STATS_BB = {
   pts: "pts pt ppg cestinha cestinhas", tpm: "3pm 3pt 3p tres", fgp: "fg fgp", tpp: "3p 3pt", ftp: "ft ftp", reb: "reb rpg", ast: "ast apg", dd: "dd dd2", td3: "td3 td",
@@ -325,6 +325,7 @@ function searchPages() {
   if (typeof renderDraft === "function") add("Draft da NFL", "#/draft", "draft drafts pick picks escolha escolhas rodada round primeira prospects prospect calouros rookies rookie mock recrutamento");
   add("Transferências NBA", "#/transferencias/nba", `transferencia transacoes transactions transfers trocas troca trades trade contratacoes contratacao signings signed dispensas dispensa waived waivers free agency agent mercado movimentacoes two-way ten day g league ${LEAGUE_WORDS.nba}`);
   add("Draft da NBA", "#/draft/nba", `draft drafts pick picks escolha escolhas rodada round primeira calouros rookies rookie recrutamento ${LEAGUE_WORDS.nba}`);
+  add("Transferências Brasileirão", "#/transferencias/bra", `transferencia transfers transfer mercado da bola contratacoes contratacao reforcos reforco saidas emprestimos emprestimo loan vendas venda compras compra janela transfermarkt valor mais caras ${LEAGUE_WORDS.bra}`);
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   if (typeof notices === "object" && notices.url) add("Código do dono", "#/preferencias/dono", "dono owner administrador admin sem limite de avisos");
   if (typeof notices === "object" && notices.url) add("Avisos", "#/preferencias", "notificacoes notificacao notifications alertas alerta alerts push avisar celular iphone");

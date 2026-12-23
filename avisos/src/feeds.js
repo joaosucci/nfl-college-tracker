@@ -12,6 +12,8 @@ export const FEEDS = [
   { name: "news:bra", lg: "bra", type: "news", label: "Notícias do Brasileirão", every: 5 * MIN, url: () => `${ESPN}/soccer/bra.1/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "bra", "Brasileirão"), all: "#/report/bra" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
   { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
+  // as do futebol também não vêm da ESPN: são do arquivo que a rotina do site monta uma vez por dia
+  { name: "moves:bra", lg: "bra", type: "moves", label: "Transferências do Brasileirão", every: 60 * MIN, url: (site) => `${site}data/transfers-bra.json`, read: (d) => soccerMoves(d, "bra"), all: "#/transferencias/bra" },
   // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
   { name: "moves:cfb", lg: "cfb", type: "moves", label: "Transfer portal", every: 60 * MIN, url: (site) => `${site}data/portal-cfb.json`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(portal(d, cfb), cfb), all: "#/transferencias/cfb" },
 ];
@@ -57,6 +59,18 @@ function transactions(d, page) {
     }
   }
   return out;
+}
+
+const HOW = { emprestimo: "empréstimo", livre: "sem custo", fim: "fim de contrato", volta: "fim do empréstimo" };
+// "minor": fim de contrato, volta de empréstimo e quem sai para fora da liga sem valor divulgado só interessam a quem segue o time
+function soccerMoves(d, lg) {
+  return d.rows.filter((r) => r.d && Date.now() - Date.parse(r.d) < 21 * 86400e3).map((r) => ({
+    // o clube de destino e o jogador não mudam quando chega o valor ou a data certa
+    id: `${r.n}|${r.ti || r.t}|${r.k === "volta" ? "volta" : ""}`, teams: [r.ti, r.fi].filter(Boolean), minor: r.k === "volta" || r.k === "fim" || (!r.ti && !r.v),
+    title: `Transferência · ${r.ti ? r.t : r.f}`,
+    body: `${r.n}: ${r.f || "sem clube"} → ${r.t || "sem clube"}${r.v ? `, ${r.v}` : ""}${HOW[r.k] ? ` (${HOW[r.k]})` : ""}`,
+    url: `#/transferencias/${lg}/${r.ti || r.fi}`,
+  }));
 }
 
 function portal(d, cfb) {
