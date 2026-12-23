@@ -164,7 +164,7 @@ def sections(raw: str) -> list:
 
 
 def club_rows(raw: str, linked: bool = False) -> list:
-    """[(entrada?, linha)] das tabelas de transferências do artigo. Da base, só quem teve valor divulgado.
+    """[(entrada?, linha)] das tabelas de transferências do artigo. Quem é da base e não teve valor divulgado sai com "base": só completa a linha do outro clube.
     linked = os artigos misturam a base com o time principal: quem não tem artigo próprio na Wikipedia conta como da base."""
     out = []
     raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
@@ -211,17 +211,23 @@ def transfer_table(path: list, body: str, linked: bool) -> list:
         name = re.sub(r"\s*\((?:captain|on loan|c)\)$", "", name, flags=re.I)
         if not name or "|" in name + club or max(len(name), len(club)) > 45 or re.search(r"^promoted", club, re.I):  # marcação que não soubemos ler, ou veio da base
             continue
-        terms = " ".join(words(re.sub(r"\x03\d+\x04", "", get(k))) for k in ("v", "k", "k2"))
+        pound = lambda c: re.sub(r"\{\{\s*abbr\s*\|([^{}|]*£[^{}|]*)\|[^{}]*\}\}", r"\1", c, flags=re.I)  # {{abbr|£60m|€70m}}: vale a libra  # noqa: E731
+        terms = " ".join(words(re.sub(r"\x03\d+\x04", "", pound(get(k)))) for k in ("v", "k", "k2"))
         free_agent = re.search(r"unattached|contract|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
         what = " ".join([h for h in path[-2:-1] if not re.search(r"transfer", h, re.I)] + [path[-1], club_head])
         gone = re.search(r"released|out of contract", what, re.I)
-        k = "volta" if re.search(r"loans? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
+        k = "volta" if re.search(r"loan(?:s|ed)? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
         seen = [cites[int(n)] for n in re.findall(r"\x03(\d+)\x04", "".join(cs)) if cites[int(n)]]
-        if (young or linked and not LINK.search(get("n"))) and not money(terms):
-            continue
+        youth = (young or linked and not LINK.search(get("n"))) and not money(terms)  # só completa a linha do outro clube
         out.append((came, {"d": day_of(get("d")) if "d" in cols else min(seen, default=None), "n": name, "p": position(words(get("p"))),
-                           "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": money(terms)}))
+                           "club": "" if free_agent else club, "c": country(get("c")), "k": k, "v": money(terms), "w": link(get("n")), "cw": link(get("c")), "base": youth}))
     return out
+
+
+def link(cell: str) -> str:
+    """O artigo da Wikipedia que a célula cita: o mesmo jogador ou clube pode ter dois nomes."""
+    m = re.search(r"\[\[([^\]|#]+)", cell)
+    return norm(m[1]) if m else ""
 
 
 def position(p: str) -> str:
@@ -295,6 +301,21 @@ def from_rosters(lg: str, year: int, teams: list, players: list, seen: dict, tod
     return rows
 
 
+ALIAS = {"abdul fatawu": "fatawu issahaku"}  # Wikipedia -> ESPN, quando não há como deduzir
+
+
+def similar(name: str, p: dict, pos: str) -> bool:
+    """O mesmo jogador escrito de outro jeito: "Dan Bentley" e "Daniel Bentley", "Florentino Luís" e "Florentino"."""
+    a, b = ([norm(w) for w in re.split(r"[\s-]+", n.replace("ø", "o").replace("Ø", "O"))] for n in (name, p["n"]))
+    if ALIAS.get(" ".join(a)) == " ".join(b):
+        return True
+    if pos and p.get("p") and pos != p["p"]:
+        return False
+    if set(a) <= set(b) or set(b) <= set(a):
+        return min(len(a), len(b)) > 1 or bool(pos and p.get("p"))  # só o primeiro nome: a posição tem de confirmar
+    return len(a) > 1 and len(b) > 1 and a[-1] == b[-1] and a[0] != b[0] and min(len(a[0]), len(b[0])) >= 3 and (a[0].startswith(b[0]) or b[0].startswith(a[0]))
+
+
 def finish(groups: list, teams: list, players: list) -> list:
     """Linhas do site: acha os ids dos times e dos jogadores."""
     names = {t["id"]: t["short"] for t in teams}
@@ -304,11 +325,20 @@ def finish(groups: list, teams: list, players: list) -> list:
     for p in players:
         people.setdefault(norm(p["n"]), []).append(p)
     out = []
+    listed = {norm(r["n"]) for *_, rows in groups for _, r in rows or []}
+    called = {}  # nomes de cada clube de fora: "Westerlo" e "KVC Westerlo" são o mesmo artigo
+    for *_, rows in groups:
+        for _, r in rows or []:
+            if r["cw"] and r["club"]:
+                called.setdefault(r["cw"], []).append(r["club"])
     for tid, year, rows in groups:
         for came, r in rows or []:
             other = find(r["club"])
+            short = min(known := called.get(r["cw"], [r["club"]]), key=lambda n: (-known.count(n), len(n), n))  # o mais usado
+            if r["club"] and (norm(short) in norm(r["club"]) or norm(r["club"]) in norm(short)):
+                r["club"] = short
             a, b = (other, tid) if came else (tid, other)
-            row = {"d": r["d"], "n": r["n"], "p": r["p"], "k": r["k"], "v": r["v"], "y": year, "o": tid}
+            row = {"d": r["d"], "n": r["n"], "p": r["p"], "k": r["k"], "v": r["v"], "y": year, "o": tid, "w": r["w"], "base": r["base"]}
             for k, i, side in (("f", a, not came), ("t", b, came)):
                 row[k] = names[i] if i else r["club"]
                 if i:
@@ -317,6 +347,8 @@ def finish(groups: list, teams: list, players: list) -> list:
                     row[f"{k}c"] = r["c"]
             same = people.get(norm(r["n"]), [])
             hit = [p for p in same if {p["t"], *(c[0] for c in p.get("c", []))} & {a, b}]  # xará de outro clube não serve
+            if not same and b:
+                hit = [p for p in players if p["t"] == b and norm(p["n"]) not in listed and similar(r["n"], p, r["p"])]
             if len(hit) == 1:
                 row["id"] = hit[0]["id"]
                 row["p"] = row["p"] or hit[0].get("p") or ""
@@ -336,13 +368,17 @@ def finish(groups: list, teams: list, players: list) -> list:
 def merge(rows: list) -> list:
     """Tira as repetidas: a mesma transferência aparece no artigo dos dois clubes e no elenco da ESPN."""
     out = []
-    for r in sorted(rows, key=lambda r: (r.get("s") == "espn", not r.get("v"), not r.get("d"))):
-        twin = next((x for x in out if (norm(x["n"]) == norm(r["n"]) or (r.get("id") and r.get("id") == x.get("id"))) and same_move(x, r)), None)
+    for r in sorted(rows, key=lambda r: (bool(r.get("base")), r.get("s") == "espn", not r.get("v"), not r.get("d"))):
+        twin = next((x for x in out if (norm(x["n"]) == norm(r["n"]) or any(r.get(k) and r.get(k) == x.get(k) for k in ("id", "w"))) and same_move(x, r)), None)
         if twin:
+            if r.get("id") and not twin.get("id"):
+                twin["n"] = r["n"]  # o nome que o resto do site usa
+            if r["k"] == "livre" and twin["k"] == "compra" and not twin["v"]:
+                twin["k"] = "livre"  # um artigo diz "não divulgado", o outro diz que foi de graça
             for k, v in r.items():
-                if v and not twin.get(k):
+                if v and k != "base" and not twin.get(k):
                     twin[k] = v
-        else:
+        elif not r.get("base"):
             out.append(dict(r))
     # o clube novo diz só que ele estava livre: de onde saiu está na linha da dispensa
     for x in out:
@@ -405,6 +441,7 @@ def update(lg: str, now: dt.datetime) -> None:
                 # o id só vale para clube que está na copa: é ele que tem página lá
                 rows.append({**{k: v for k, v in r.items() if k not in ("fi", "ti") or v in ids}, "o": x})
     rows = [r for r in merge(rows) if not r["d"] or r["d"] >= since]
+    rows = [{k: v for k, v in r.items() if k not in ("w", "base")} for r in rows]
     rows.sort(key=lambda r: r["d"] or "", reverse=True)
     if old.get("rows") and len(rows) < len(old["rows"]) / 2 and old.get("year") == year:
         print(f"transferências {lg}: poucas linhas ({len(rows)}), mantém o arquivo anterior")
