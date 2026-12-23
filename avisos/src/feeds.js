@@ -1,6 +1,6 @@
 // Avisos que não dependem de jogo: notícias e transferências. Cada fonte devolve itens { id, teams, title, body, url, minor }.
 // "teams" são os ids dos times envolvidos (e "c8", da conferência); "minor" só interessa a quem segue o time, não a quem segue a liga toda.
-import { CONF } from "./leagues.js";
+import { CONF, LEAGUES } from "./leagues.js";
 
 const ESPN = "https://site.api.espn.com/apis/site/v2/sports";
 const MIN = 60e3;
@@ -13,6 +13,7 @@ export const FEEDS = [
   { name: "news:lib", lg: "lib", type: "news", label: "Notícias da Libertadores", every: 5 * MIN, url: () => `${ESPN}/soccer/conmebol.libertadores/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "lib", "Libertadores"), all: "#/report/lib" },
   { name: "news:eng", lg: "eng", type: "news", label: "Notícias da Premier League", every: 5 * MIN, url: () => `${ESPN}/soccer/eng.1/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "eng", "Premier League"), all: "#/report/eng" },
   { name: "news:ucl", lg: "ucl", type: "news", label: "Notícias da Champions League", every: 5 * MIN, url: () => `${ESPN}/soccer/uefa.champions/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "ucl", "Champions League"), all: "#/report/ucl" },
+  { name: "news:ufc", lg: "ufc", type: "news", label: "Notícias do UFC", every: 5 * MIN, url: () => `${ESPN}/mma/ufc/news?limit=50&lang=pt&region=br`, read: (d) => news(d, "ufc", "UFC"), all: "#/report/ufc" },
   { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
   { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
   // as do futebol também não vêm da ESPN: são do arquivo que a rotina do site monta uma vez por dia
@@ -33,7 +34,8 @@ function byConf(items, cfb) {
 // só notícia de fato (HeadlineNews; dStory na ESPN do Brasil): colunas, rankings, fantasy e vídeos ficam de fora
 function news(d, lg, league) {
   return d.articles.filter((a) => (a.type === "HeadlineNews" || a.type === "dStory") && a.headline && Date.now() - Date.parse(a.published) < 12 * 60 * MIN).map((a) => {
-    const teams = new Map((a.categories || []).filter((c) => c.type === "team" && c.teamId).map((c) => [String(c.teamId), c.team?.shortDisplayName || c.description || ""]));
+    const own = (c) => (c.type === "team" ? c.teamId : c.type === "athlete" && LEAGUES[lg].read ? c.athleteId : null); // no UFC, o favorito é o lutador
+    const teams = new Map((a.categories || []).filter(own).map((c) => [String(own(c)), c.team?.shortDisplayName || c.description || ""]));
     const url = a.links?.web?.href || "";
     return {
       id: String(a.id), teams: teams.size <= 3 ? [...teams.keys()] : [], body: a.headline,

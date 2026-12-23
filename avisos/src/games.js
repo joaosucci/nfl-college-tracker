@@ -39,6 +39,13 @@ export function readGame(lg, e) {
   };
 }
 
+// os jogos de um evento da ESPN: um, com dois times, ou o que o leitor da liga devolver
+export function readEvent(lg, e) {
+  if (LEAGUES[lg].read) return LEAGUES[lg].read(e).map((g) => ({ lg, ...g }));
+  const g = readGame(lg, e);
+  return g.teams.length === 2 ? [g] : [];
+}
+
 // último quarto ou prorrogação, 5 minutos ou menos, 5 pontos ou menos ("4:32" ou "45.2")
 const TIGHT = { left: 300, margin: 5 };
 const secs = (clock) => { const [m, s] = String(clock).split(":"); return s == null ? parseFloat(m) : m * 60 + +s; };
@@ -50,10 +57,11 @@ const when = (g) => (LEAGUES[g.lg].soccer ? g.clock : g.period > 4 ? "prorrogaç
 // o placar "voltou no tempo"? Os servidores da ESPN às vezes devolvem uma cópia mais velha que a anterior.
 // Também acontece de verdade, quando a revisão tira os pontos: quem chama espera a queda se repetir.
 export const isBackwards = (prev, g) =>
-  STATES[g.state] < STATES[prev.state] || g.teams.some((t, i) => t.score < prev.teams[i].score);
+  STATES[g.state] < STATES[prev.state] || g.teams.some((t, i) => t.score < prev.teams[i]?.score);
 
 // O que avisar entre "prev" e "g". Tudo sai daqui: jogo real e simulação.
 export function diff(prev, g) {
+  if (LEAGUES[g.lg].diff) return LEAGUES[g.lg].diff(prev, g);
   const out = [];
   const add = (type, key, title, body) => out.push({ type, key, title, body });
   const [a, b] = g.teams;

@@ -2,7 +2,7 @@
 // a cada 5 s enquanto houver jogo de um time favorito de alguém, e manda o aviso. Sem jogo, acorda uma vez por hora.
 import { DurableObject } from "cloudflare:workers";
 import { LEAGUES } from "./leagues.js";
-import { readGame, diff, isBackwards, SOON } from "./games.js";
+import { readEvent, diff, isBackwards, SOON } from "./games.js";
 import { FEEDS } from "./feeds.js";
 import { CORS, json } from "./http.js";
 import { accounts, accountOf, Contas } from "./contas.js";
@@ -211,18 +211,17 @@ export class Vigia extends DurableObject {
     const code = clean(b?.code);
     const s = code && this.subs.find((x) => x.code === code);
     if (!s || !this.person(s).owner) return [403, { error: "código errado" }];
-    let prev, g, news;
+    const news = [];
     try {
       if (!Object.hasOwn(LEAGUES, b.lg)) throw new Error("liga");
-      prev = readGame(b.lg, b.prev);
-      g = readGame(b.lg, b.event);
-      news = diff(prev, g);
+      const old = new Map(readEvent(b.lg, b.prev).map((g) => [g.id, g]));
+      for (const g of readEvent(b.lg, b.event)) if (old.has(g.id)) news.push(...diff(old.get(g.id), g).map((n) => ({ ...n, hash: gameHash(g) })));
     } catch { return [400, { error: "evento inválido" }]; }
     const notices = [];
     for (const n of news) {
       if (!this.allow(code, 30, 600e3)) return [429, { error: "muitos envios", notices }];
       const title = `Simulação · ${n.title}`;
-      notices.push({ title, body: n.body, status: await this.deliver(s, this.message(title, n.body, `#/jogo/${g.lg}/${g.id}`, `sim-${Date.now()}`), TTL.test) });
+      notices.push({ title, body: n.body, status: await this.deliver(s, this.message(title, n.body, n.hash, `sim-${Date.now()}`), TTL.test) });
     }
     return [200, { notices }];
   }
@@ -267,7 +266,7 @@ export class Vigia extends DurableObject {
 
   // ---------------------------------------------------------------- vigia
   // o aparelho quer este tipo de aviso deste jogo, pela liga, por um time, pela conferência ou por ser este bowl?
-  wants(s, g, type) { return [g.lg, ...g.teams.map((t) => `${g.lg}:${t.id}`), ...(g.tags || []).map((t) => `${g.lg}:${t}`)].some((k) => s.rules[k]?.includes(type)); }
+  wants(s, g, type, minor) { return [...(minor ? [] : [g.lg]), ...g.teams.map((t) => `${g.lg}:${t.id}`), ...(g.tags || []).map((t) => `${g.lg}:${t}`)].some((k) => s.rules[k]?.includes(type)); }
   watched(g) { return this.subs.some((s) => GAME_TYPES.some((t) => this.wants(s, g, t))); }
   // hora de buscar o lembrete de antes do jogo
   isDue(g, now) { const start = Date.parse(g.date); return g.state === "pre" && !g.off && g.soon === false && now >= start - SOON && now < start - EARLY; }
@@ -325,7 +324,7 @@ export class Vigia extends DurableObject {
       try {
         const r = await fetch(yesterdayUrl(lg, now), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        for (const e of (await r.json()).events) { try { const g = readGame(lg, e); if (g.teams.length === 2) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
+        for (const e of (await r.json()).events) { try { for (const g of readEvent(lg, e)) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
       } catch (e) { failed = true; console.log("resumo", lg, String(e)); }
     }
     // a ESPN falhou: tenta de novo por meia hora e, depois, manda o que tiver
@@ -402,9 +401,9 @@ export class Vigia extends DurableObject {
     const now = Date.now();
     const gap = now - (this.polled[lg] || 0) > GAP;
     for (const e of events) {
-      let g;
-      try { g = readGame(lg, e); if (g.teams.length !== 2) continue; } catch { continue; }
-      this.see(g, gap, now);
+      let games;
+      try { games = readEvent(lg, e); } catch { continue; }
+      for (const g of games) this.see(g, gap, now);
     }
     this.polled[lg] = now;
     this.info[lg] = { em: new Date(now).toISOString(), ms: now - t0, jogos: events.length, aoVivo: events.filter((e) => e.status?.type?.state === "in").length };
@@ -426,17 +425,17 @@ export class Vigia extends DurableObject {
     let news = prev ? diff(prev, g) : [];
     if (gap) news = news.filter((n) => n.type === "final" ? prev.state === "in" : n.type === "soon" || (n.type === "start" && now - Date.parse(g.date) < 10 * 60e3));
     this.games.set(key, g);
-    const same = prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.close === g.close && (!LEAGUES[g.lg].score || prev.teams.every((t, i) => t.score === g.teams[i].score));
+    const same = LEAGUES[g.lg].read ? JSON.stringify(prev) === JSON.stringify(g) : prev && prev.state === g.state && prev.off === g.off && prev.date === g.date && String(prev.tags) === String(g.tags) && prev.soon === g.soon && prev.ended === g.ended && prev.afterTd === g.afterTd && prev.close === g.close && (!LEAGUES[g.lg].score || prev.teams.every((t, i) => t.score === g.teams[i].score));
     // o relógio muda a cada consulta e não vale uma gravação; estado e placar, sim (na NBA, nem o placar: muda o jogo inteiro)
     if (!same) this.sql.exec("INSERT OR REPLACE INTO games VALUES (?, ?)", key, JSON.stringify(g));
-    if (prev && prev.state !== "post" && g.state === "post") this.rotina.ended(now, g.lg);
+    if (prev && prev.state !== "post" && g.state === "post" && !g.part) this.rotina.ended(now, g.lg);
     for (const n of news) this.notify(g, n, now);
   }
 
   notify(g, n, now) {
-    const to = this.subs.filter((s) => this.wants(s, g, n.type));
+    const to = this.subs.filter((s) => this.wants(s, g, n.type, n.minor));
     if (!to.length) return;
-    this.queue(to, n.type, this.message(n.title, n.body, `#/jogo/${g.lg}/${g.id}`, `${g.lg}-${g.id}-${n.key}`), `${g.lg}:${g.id}`, now);
+    this.queue(to, n.type, this.message(n.title, n.body, gameHash(g), `${g.lg}-${g.id}-${n.key}`), `${g.lg}:${g.id}`, now);
   }
 
   queue(to, type, message, from, now) {
@@ -482,6 +481,7 @@ function toRules(v, types) {
   return out;
 }
 
+const gameHash = (g) => `#/jogo/${g.lg}/${g.page || g.id}`;
 const clean = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 function newCode() {
   // sem letras e números que se confundem (0/O, 1/I/L)
