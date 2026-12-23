@@ -112,7 +112,9 @@ async function renderPlayer(lg, id) {
     const rows = evRows
       .map((e) => {
         const ev = log.events?.[e.eventId] || {};
-        const opp = ev.opponent || {};
+        const fix = sc ? scLogSide(lg, mine, ev) : null;
+        const opp = fix?.opp || ev.opponent || {};
+        if (fix) Object.assign(ev, fix);
         const res = ev.gameResult ? `<span class="${ev.gameResult === "W" ? "pos" : ev.gameResult === "L" ? "neg" : ""}">${ev.gameResult === "W" ? "V" : ev.gameResult === "L" ? "D" : "E"}</span> ${esc(ev.score || "")}` : "";
         const date = ev.gameDate ? new Date(ev.gameDate).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "";
         return `<tr><td>${esc(date)}</td><td class="l"><span class="team">${sc ? (ev.atVs === "@" ? "fora" : "casa") : esc(ev.atVs || "")} ${img(opp.logo)}<span>${esc(opp.abbreviation || "")}</span></span></td><td class="l">${res}</td>${e.stats.map((v) => `<td>${esc(brNum(v))}</td>`).join("")}</tr>`;

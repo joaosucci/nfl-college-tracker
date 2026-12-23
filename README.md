@@ -70,7 +70,8 @@ para o outro: quadros de estatísticas, líderes, tabela da classificação, box
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
-e as telas de `site/soccer.js`.
+e as telas de `site/soccer.js`. Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
+um clube por jogador e perde quem saiu.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm
 de `site/data/schedule-<liga>.json` (`scripts/schedule.py`); o placar ao vivo entra por cima. O filtro de ligas fica salvo no navegador.
@@ -110,6 +111,9 @@ recusada; o que não foi traduzido aparece em inglês e é tentado de novo na ro
 jogador, posição e tipo. `scripts/update_athletes.py` liga os nomes aos ids da ESPN (foto e página do jogador).
 
 O transfer portal do college vem do CollegeFootballData (`scripts/update_portal.py`).
+
+As do futebol (`scripts/update_transfers.py`, uma vez por dia) vêm do artigo da temporada de cada clube na Wikipedia, com data e valor, e da
+comparação dos elencos da ESPN de um dia para o outro. O valor de mercado fica só no Transfermarkt, que o site abre por link.
 
 ## Draft
 

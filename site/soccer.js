@@ -112,7 +112,7 @@ const scGroups = (lg) => state[lg].conferences;
 // antes da primeira rodada a ordem é a alfabética: ninguém está em zona nenhuma
 const scZones = (lg) => (scGroups(lg).some((c) => c.teams.some((t) => +t.gp)) ? state[lg].zones || {} : {});
 function scTableHTML(lg, teams, { zones = {}, form = null } = {}) {
-  return `<div class="scroll"><table class="sc-st"><thead><tr><th class="l">Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th class="hide-sm">GP</th><th class="hide-sm">GC</th><th>SG</th>${form ? `<th class="sc-l5">Últimos 5</th>` : ""}</tr></thead><tbody>
+  return `<div class="scroll"><table class="sc-st"><thead><tr><th class="l">Time</th><th>P</th><th>J</th><th>V</th><th>E</th><th>D</th><th class="hide-sm">GP</th><th class="hide-sm">GC</th><th>SG</th>${form ? `<th class="sc-l5" title="Últimos 5 jogos">Últ. 5</th>` : ""}</tr></thead><tbody>
     ${teams.map((t, i) => `<tr><td class="l"><span class="sc-pos ${zones[t.seed || i + 1] || ""}">${esc(t.seed || i + 1)}</span>${teamLink(lg, t, favs.has(lg, t.id) ? ' <span title="Favorito">★</span>' : "")}</td><td><b>${esc(t.pts)}</b></td><td>${esc(t.gp)}</td><td>${esc(t.w)}</td><td>${esc(t.d)}</td><td>${esc(t.l)}</td><td class="hide-sm">${esc(t.pf)}</td><td class="hide-sm">${esc(t.pa)}</td><td class="${diffCls(t.diff)}">${esc(t.diff)}</td>${form ? `<td>${form(t)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 function scZonesHTML(zones) {
@@ -196,9 +196,22 @@ function scSpot(x) {
   const far = /Center/.test(n) ? 1 : 2;
   return { line, side: /Left/.test(n) ? -far : /Right/.test(n) ? far : 0, place };
 }
+// a ESPN às vezes repete um titular com outro id, sem lugar na formação
+function scRoster(team) {
+  const all = team.roster || [];
+  return all.filter((x) => x.starter).length > 11 ? all.filter((x) => !x.starter || +x.formationPlace) : all;
+}
+// cor de cada time no jogo; com cores parecidas, o visitante fica cinza
+function scColors(lg, home, away) {
+  const h = teamColor(lg, home), a = teamColor(lg, away);
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  if (h[0] !== "#" || a[0] !== "#") return [h, a];
+  const [x, y] = [rgb(h), rgb(a)];
+  return [h, Math.hypot(...x.map((v, i) => v - y[i])) < 90 ? "#9aa1ab" : a];
+}
 // titulares em linhas, do goleiro para o ataque; null se não há os 11
 function scRows(team) {
-  const xi = (team.roster || []).filter((x) => x.starter).map((x) => ({ ...x, at: scSpot(x) }));
+  const xi = scRoster(team).filter((x) => x.starter).map((x) => ({ ...x, at: scSpot(x) }));
   if (xi.length !== 11) return null;
   xi.sort((a, b) => a.at.line - b.at.line || a.at.place - b.at.place);
   const sizes = String(team.formation || "").split("-").map(Number);
@@ -224,20 +237,20 @@ const scMarks = (x = {}) => `${x.goals ? SC_IC.goal.repeat(Math.min(x.goals, 4))
 function scLineupsHTML(d, lg, home, away) {
   const T = [home, away].map((c) => (d.rosters || []).find((r) => r.team?.id === c.team.id || r.homeAway === c.homeAway) || {});
   if (!T.some((t) => t.roster?.some((x) => x.starter))) return "";
-  const deeds = scDeeds(d), rows = T.map(scRows);
+  const deeds = scDeeds(d), rows = T.map(scRows), colors = scColors(lg, home.team, away.team);
   const short = (a) => (a.displayName.length > 13 ? a.shortName && a.shortName.length < a.displayName.length ? a.shortName : a.displayName.split(" ").slice(-1)[0] : a.displayName);
   const dot = (x) => { const w = deeds[x.athlete.id]; return `<a class="sc-dot" href="${playerHref(lg, x.athlete.id)}"><i>${esc(x.jersey || "")}</i><span class="sc-mk">${scMarks(w)}</span>${w?.out ? `<span class="sc-out">${esc(w.out)}</span>` : ""}<b>${esc(short(x.athlete))}</b></a>`; };
   // o mandante fica em cima, atacando para baixo: a esquerda dele é a direita de quem olha
   const half = (rs, c, top) => {
     const lines = (top ? rs.map((r) => [...r].reverse()) : [...rs].reverse()).map((r) => `<div class="sc-line">${r.map(dot).join("")}</div>`).join("");
-    return `<div class="sc-side" style="--tc:${teamColor(lg, c.team)};--tx:${scInk(teamColor(lg, c.team))}">${lines}</div>`;
+    return `<div class="sc-side" style="--tc:${colors[top ? 0 : 1]};--tx:${scInk(colors[top ? 0 : 1])}">${lines}</div>`;
   };
   const head = (t, c) => `<div class="sc-fhead">${img(c.team.logos?.[0]?.href || c.team.logo)}<b>${esc(c.team.shortDisplayName || c.team.displayName)}</b><span>${esc(t.formation || "")}</span></div>`;
   const pitch = rows.every(Boolean) ? `<div class="sc-pitch">${head(T[0], home)}<div class="sc-grass"><svg viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0 75H100M25 0V20H75V0M38 0V8H62V0M25 150V130H75V150M38 150V142H62V150"/><ellipse cx="50" cy="75" rx="13" ry="13"/></svg>${half(rows[0], home, true)}${half(rows[1], away, false)}</div>${head(T[1], away)}</div>` : "";
   const line = (x) => { const w = deeds[x.athlete.id]; return `<li><span class="n">${esc(x.jersey || "")}</span><a href="${playerHref(lg, x.athlete.id)}">${esc(x.athlete.displayName)}</a><span class="sc-mk">${scMarks(w)}</span>${w?.in ? `<span class="sc-in">${esc(w.in)}</span>` : ""}${w?.out ? `<span class="sc-out">${esc(w.out)}</span>` : ""}</li>`; };
   const minute = (x) => parseFloat(deeds[x.athlete.id]?.in) || 999;
   const bench = T.map((t, i) => {
-    const all = t.roster || [], c = [home, away][i];
+    const all = scRoster(t), c = [home, away][i];
     const xi = rows[0] && rows[1] ? [] : all.filter((x) => x.starter), sub = all.filter((x) => !x.starter).sort((a, b) => minute(a) - minute(b));
     return `<div class="card sc-bench"><h3>${img(c.team.logos?.[0]?.href || c.team.logo)} ${esc(c.team.shortDisplayName || c.team.displayName)}</h3>${xi.length ? `<h4>Titulares</h4><ul>${xi.map(line).join("")}</ul>` : ""}${sub.length ? `<h4>Reservas</h4><ul>${sub.map(line).join("")}</ul>` : ""}</div>`;
   });
@@ -259,7 +272,7 @@ function scBoxHTML(d, lg) {
     return k === "passPct" ? (v("totalPasses") ? (100 * v("accuratePasses")) / v("totalPasses") : null) : v(k);
   };
   const rows = T.length === 2 ? SC_TEAM.map(([k, label, pct]) => [label, pct, ...T.map((t) => stat(t, k))]).filter(([, , a, b]) => a != null && b != null) : [];
-  const colors = T.map((t) => teamColor(lg, t.team));
+  const colors = T.length === 2 ? scColors(lg, T[0].team, T[1].team) : [];
   const fmt = (v, pct) => (pct ? `${Math.round(v)}%` : num(v));
   const bars = rows.some(([, , a, b]) => a || b) ? `<div class="card sc-stats" style="--hc:${colors[0]};--ac:${colors[1]}"><div class="sc-shead">${T.map((t) => `<span>${img(t.team.logo)}<b>${esc(t.team.abbreviation)}</b></span>`).join("")}</div>
     ${rows.map(([label, pct, a, b]) => `<div class="sc-stat"><b${a > b ? ' class="up"' : ""}>${fmt(a, pct)}</b><span>${label}</span><b${b > a ? ' class="up"' : ""}>${fmt(b, pct)}</b><div class="sc-bar"><i style="width:${a + b ? (100 * a) / (a + b) : 50}%"></i><i style="width:${a + b ? (100 * b) / (a + b) : 50}%"></i></div></div>`).join("")}</div>` : "";
@@ -267,7 +280,7 @@ function scBoxHTML(d, lg) {
   const COLS = [["totalGoals", "G", "Gols"], ["goalAssists", "A", "Assistências"], ["totalShots", "Fin", "Finalizações"], ["shotsOnTarget", "Gol", "Finalizações no gol"], ["foulsCommitted", "FC", "Faltas cometidas"], ["foulsSuffered", "FS", "Faltas sofridas"], ["saves", "Def", "Defesas"]];
   const R = [...(d.rosters || [])].sort((a) => (a.homeAway === "home" ? -1 : 1));
   const table = (t) => {
-    const on = (t.roster || []).filter((x) => (x.starter || x.subbedIn) && x.stats?.length);
+    const on = scRoster(t).filter((x) => (x.starter || x.subbedIn) && x.stats?.length);
     if (!on.length) return "";
     const v = (x, k) => +(x.stats.find((s) => s.name === k)?.value ?? x.stats.find((s) => s.name === k)?.displayValue ?? 0);
     return `<h3 class="bb-team">${img(t.team.logos?.[0]?.href || t.team.logo)} ${esc(t.team.shortDisplayName || t.team.displayName)}</h3><div class="card scroll"><table class="box sc-box"><thead><tr><th class="l">Jogador</th>${COLS.map(([, l, title]) => `<th title="${title}">${l}</th>`).join("")}</tr></thead><tbody>
@@ -324,7 +337,7 @@ async function renderSoccerSeason(lg, year) {
   // a página do time e a do jogador são da temporada atual: só leva até elas quem ainda está no site
   const now = teamMap(lg);
   const LABEL = { goalsLeaders: "Gols", assistsLeaders: "Assistências" };
-  const leaders = (stats?.stats || []).filter((s) => LABEL[s.name] && s.leaders?.length).map((s) => `<div class="card"><h3>${LABEL[s.name]}</h3><ol class="lead-list">${s.leaders.slice(0, 5).map((r) => `<li><a href="${playerHref(lg, r.athlete.id)}">${esc(r.athlete.displayName)}</a> <span class="muted small">${esc(r.athlete.team?.shortDisplayName || r.athlete.team?.displayName || "")}</span> <b>${num(r.value)}</b></li>`).join("")}</ol></div>`).join("");
+  const leaders = (stats?.stats || []).filter((s) => LABEL[s.name] && s.leaders?.[0]?.value).map((s) => `<div class="card"><h3>${LABEL[s.name]}</h3><ol class="lead-list">${s.leaders.slice(0, 5).map((r) => `<li><a href="${playerHref(lg, r.athlete.id)}">${esc(r.athlete.displayName)}</a> <span class="muted small">${esc(r.athlete.team?.shortDisplayName || r.athlete.team?.displayName || "")}</span> <b>${num(r.value)}</b></li>`).join("")}</ol></div>`).join("");
   app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${esc(champ.pts)} pontos · ${scRecord(champ.record)}</div></div></div>` : ""}
     ${leaders ? `<div class="grid two">${leaders}</div>` : ""}
     <h2>Classificação final</h2>${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}`;
@@ -332,11 +345,21 @@ async function renderSoccerSeason(lg, year) {
 
 // ------------------------------------------------------------------ página do jogador
 const SC_LOG = { G: ["G", "Gols"], A: ["A", "Assistências"], SHOT: ["Fin", "Finalizações"], SOG: ["Gol", "Finalizações no gol"], FC: ["FC", "Faltas cometidas"], FA: ["FS", "Faltas sofridas"], OFF: ["Imp", "Impedimentos"], YC: ["CA", "Cartões amarelos"], RC: ["CV", "Cartões vermelhos"], SV: ["Def", "Defesas"], GA: ["GS", "Gols sofridos"], CS: ["SG", "Jogos sem sofrer gol"], W: ["V", "Vitórias"], D: ["E", "Empates"], L: ["D", "Derrotas"] };
+// A ESPN escreve o placar com o vencedor primeiro e trata o clube atual como o de sempre: aqui os gols do time dele vêm antes e, no jogo contra o ex-clube, vale onde ele estava.
+function scLogSide(lg, p, ev) {
+  if (ev.homeTeamScore == null || ev.homeTeamScore === "") return null;
+  const day = String(ev.gameDate).slice(0, 10), sides = [String(ev.homeTeamId), String(ev.awayTeamId)];
+  const then = (p?.c || []).filter((c) => sides.includes(c[0]) && day >= c[1] && day <= c[2])[0];
+  const me = then?.[0] || String(ev.team?.id), home = me === sides[0], other = home ? sides[1] : sides[0];
+  const f = +(home ? ev.homeTeamScore : ev.awayTeamScore), a = +(home ? ev.awayTeamScore : ev.homeTeamScore);
+  const t = teamMap(lg)[other];
+  return { atVs: home ? "vs" : "@", score: `${f}-${a}`, gameResult: f > a ? "W" : f < a ? "L" : "D", ...(t ? { opp: { logo: t.logo, abbreviation: t.abbr } } : {}) };
+}
 function scSeasonHTML(lg, p) {
   if (!p) return "";
   const gk = p.p === "GOL";
   const list = [["Jogos", p.gp], ["Titular", (p.gp || 0) - (p.sub || 0)], ["Gols", p.g], ["Assistências", p.a], ...(gk ? [["Defesas", p.sv], ["Gols sofridos", p.gc], ["Chutes defendidos", p.svp && `${dec(p.svp)}%`]] : [["Finalizações", p.sh], ["No gol", p.sot]]), ["Faltas sofridas", p.fs], ["Faltas cometidas", p.fc], ["Amarelos", p.yc], ["Vermelhos", p.rc]];
-  return p.gp ? `<h2>Temporada ${seasonName(lg, state[lg].season)}</h2><div class="card team-facts"><div class="facts">${list.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div></div>` : "";
+  return p.gp ? `<h2>Temporada ${seasonName(lg, state[lg].season)}</h2><div class="card team-facts"><div class="facts">${list.filter(([, v]) => v).map(([k, v]) => `<div class="fact"><b>${esc(v)}</b><span>${k}</span></div>`).join("")}</div>${(p.c || []).length ? `<ul class="sc-clubs sc-split">${p.c.map(([t, , , gp, g, a]) => `<li>${teamLink(lg, teamMap(lg)[t] || { id: t, short: "" })}<span class="muted small">${[[gp, "jogo", "jogos"], [g, "gol", "gols"], [a, "assistência", "assistências"]].filter(([n]) => n).map(([n, one, more]) => `${n} ${n === 1 ? one : more}`).join(", ")}</span></li>`).join("")}</ul>` : ""}</div>` : "";
 }
 // clubes e seleções por onde passou, do mais novo para o mais velho; "2019-2022, 2025-CURRENT" vira "2019 a 2022, desde 2025"
 async function fillClubs(lg, id, here) {
@@ -348,4 +371,87 @@ async function fillClubs(lg, id, here) {
   const end = (t) => (/CURRENT/.test(t.seasons) ? 9999 : Math.max(...(String(t.seasons).match(/\d{4}/g) || [0]).map(Number)));
   const block = (title, xs) => (xs.length ? `<div class="card"><h3>${title}</h3><ul class="sc-clubs">${xs.sort((a, b) => end(b) - end(a)).map((t) => { const body = `${img(t.logo)}<b>${esc(country(t) ? natPT(t.displayName) : t.displayName)}</b><span class="muted small">${esc([...new Set(String(t.seasons || "").split(",").map(span))].join(", "))}</span>`; return `<li>${teamMap(lg)[t.id] ? `<a href="#/time/${lg}/${esc(t.id)}">${body}</a>` : `<span>${body}</span>`}</li>`; }).join("")}</ul></div>` : "");
   el.innerHTML = `<h2>Carreira</h2><div class="grid two">${block("Clubes", d.teamHistory.filter((t) => !country(t)))}${block("Seleção", d.teamHistory.filter(country))}</div>`;
+}
+
+// ------------------------------------------------------------------ transferências
+// Linhas de data/transfers-<liga>.json, escritas por scripts/update_transfers.py (os campos estão explicados lá).
+const TF_KINDS = { compra: "Contratações", emprestimo: "Empréstimos", livre: "Sem custo", fim: "Fim de contrato", volta: "Voltas de empréstimo" };
+const TF_LABEL = { emprestimo: "Empréstimo", livre: "Sem custo", fim: "Fim de contrato", volta: "Retorno" };
+const marketSearch = (name) => `https://www.transfermarkt.com.br/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(name)}`;
+// "€ 10,2 mi" em dólares, para ordenar valores de moedas diferentes
+function feeUsd(v, rates) {
+  const m = /^(US\$|R\$|€|£) ([\d,]+) (mi|mil)$/.exec(v || "");
+  if (!m) return 0;
+  const cur = { US$: "USD", R$: "BRL", "€": "EUR", "£": "GBP" }[m[1]];
+  return (+m[2].replace(",", ".") * (m[3] === "mi" ? 1e6 : 1e3)) / (rates?.[cur] || { USD: 1, BRL: 5.5, EUR: 0.9, GBP: 0.78 }[cur]);
+}
+function transferRow(lg, r) {
+  const tm = teamMap(lg);
+  const logo = (id, name, c) => {
+    if (tm[id]) return txLogo(tm[id], lg);
+    const flag = c ? `https://a.espncdn.com/i/teamlogos/countries/500/${encodeURIComponent(c)}.png` : "";
+    return `<span class="tx-logo${flag ? " tf-flag" : " tx-nologo"}" title="${esc(name || "Sem clube")}">${flag ? img(flag, name) : ""}</span>`;
+  };
+  const label = r.v || TF_LABEL[r.k] || "";
+  const sub = [r.p, r.f ? `ex-${r.f}` : ""].filter(Boolean).join(" · ");
+  return `<div class="tx-row">${logo(r.fi, r.f, r.fc)}${shot(lg, r.id, r.n)}
+    <span class="tx-who"><b>${r.id ? `<a href="${playerHref(lg, r.id)}">${esc(r.n)}</a>` : esc(r.n)}</b><span class="muted small">${esc(sub)}</span></span>
+    <span class="tx-to"><span>${esc(r.t || "Sem clube")}${label ? `<small class="${r.v ? "fee" : "muted"}">${esc(label)}${r.v && r.k === "emprestimo" ? " (empréstimo)" : ""}</small>` : ""}</span>${logo(r.ti, r.t, r.tc)}</span></div>`;
+}
+async function renderTransfers(lg, team) {
+  const st = (state.transfers = state.transfers || {})[lg] = state.transfers[lg] || { rows: null, kind: "all", sort: "new" };
+  const here = location.hash, STEP = 60;
+  const teams = [...allTeams(lg)].sort((a, b) => a.short.localeCompare(b.short)), tm = teamMap(lg);
+  const mine = favs.list().filter((k) => k.startsWith(`${lg}:`)).map((k) => k.slice(lg.length + 1));
+  let cur = team === "meus" && mine.length ? "meus" : tm[team] ? team : "all", want = STEP;
+  if (cur === "all" && /^(in|out)$/.test(st.kind)) st.kind = "all";
+  const opt = (v, label, on) => `<option value="${esc(v)}" ${v === on ? "selected" : ""}>${esc(label)}</option>`;
+  const kinds = () => `${opt("all", "Todos os tipos", st.kind)}${cur === "all" ? "" : opt("in", "Chegadas", st.kind) + opt("out", "Saídas", st.kind)}${Object.entries(TF_KINDS).map(([k, l]) => opt(k, l, st.kind)).join("")}`;
+  app.innerHTML = `<div class="seg" id="tf-sort"><button data-s="new">Mais recentes</button><button data-s="fee">Mais caras</button></div>
+    <div class="tx-filters">
+      <select id="tx-type" aria-label="Tipo">${kinds()}</select>
+      <select id="tx-team" aria-label="Time">${opt("all", "Todos os times", cur)}${mine.length ? opt("meus", "Meus times", cur) : ""}${teams.map((t) => opt(t.id, t.short, cur)).join("")}</select>
+    </div>
+    <div id="tx-list"><p class="muted">Carregando…</p></div>
+    <button class="btn tx-more" id="tx-more" hidden>Mostrar mais</button>
+    <a class="btn tf-market" id="tf-market" target="_blank" rel="noopener"></a>`;
+  const $ = (id) => document.getElementById(id);
+  function draw() {
+    const ids = cur === "all" ? null : cur === "meus" ? mine : [cur];
+    let rows = st.rows.filter((r) => !ids || (st.kind !== "out" && ids.includes(r.ti)) || (st.kind !== "in" && ids.includes(r.fi)));
+    if (TF_KINDS[st.kind]) rows = rows.filter((r) => r.k === st.kind);
+    if (st.sort === "fee") rows = rows.filter((r) => r.v).sort((a, b) => feeUsd(b.v, state.rates) - feeUsd(a.v, state.rates));
+    const shown = rows.slice(0, want);
+    if (st.sort === "fee") $("tx-list").innerHTML = shown.length ? `<div class="card tx-day">${shown.map((r) => transferRow(lg, r)).join("")}</div>` : "";
+    else {
+      const days = new Map();
+      for (const r of shown) (days.get(r.d) || days.set(r.d, []).get(r.d)).push(r);
+      $("tx-list").innerHTML = [...days].map(([day, xs]) => `<h3 class="day">${day ? esc(txDay(day)) : "Sem data"}</h3><div class="card tx-day">${xs.map((r) => transferRow(lg, r)).join("")}</div>`).join("");
+    }
+    if (!shown.length) $("tx-list").innerHTML = '<p class="muted">Nenhuma transferência com esse filtro.</p>';
+    $("tx-more").hidden = rows.length <= want;
+    $("tf-sort").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.s === st.sort));
+    $("tf-market").href = tm[cur] ? marketSearch(tm[cur].name) : LEAGUES[lg].market;
+    $("tf-market").textContent = `${tm[cur] ? tm[cur].short : LG_NAME[lg]} no Transfermarkt`;
+  }
+  try {
+    const [d] = await Promise.all([st.rows ? null : load(`transfers-${lg}`), state.rates ? null : load("rates").then((r) => { state.rates = r; }).catch(() => null)]);
+    if (d) st.rows = d.rows;
+  } catch (e) {
+    if (location.hash === here) $("tx-list").innerHTML = '<p class="muted">Não consegui carregar as transferências agora.</p>';
+    return;
+  }
+  if (location.hash !== here) return;
+  $("tf-sort").addEventListener("click", (e) => { const s = e.target.dataset?.s; if (s) { st.sort = s; want = STEP; draw(); } });
+  $("tx-type").addEventListener("change", (e) => { st.kind = e.target.value; want = STEP; draw(); });
+  $("tx-team").addEventListener("change", (e) => {
+    cur = e.target.value;
+    if (cur === "all" && /^(in|out)$/.test(st.kind)) st.kind = "all";
+    want = STEP;
+    $("tx-type").innerHTML = kinds();
+    history.replaceState(history.state, "", `${txHref("transferencias", lg)}${cur === "all" ? "" : `/${cur}`}`);
+    draw();
+  });
+  $("tx-more").addEventListener("click", () => { want += STEP; draw(); });
+  draw();
 }

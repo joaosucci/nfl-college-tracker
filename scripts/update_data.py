@@ -686,7 +686,9 @@ COACHES = {}  # técnicos do futebol, que vêm junto com os outros dados da liga
 
 def update_soccer(lg: str):
     def update(board: dict, now: str) -> dict:
-        d, players, COACHES[lg] = futebol.build(lg, get_json, dt.datetime.now(dt.timezone.utc), load_saved(f"{lg}.json"))
+        plan = load_saved(f"schedule-{lg}.json")
+        d, players, COACHES[lg], matches = futebol.build(lg, get_json, dt.datetime.now(dt.timezone.utc), load_saved(f"{lg}.json"), plan, load_saved(f"matches-{lg}.json"))
+        write(f"matches-{lg}.json", matches)  # o site não lê: é a soma dos jogos já contados
         write(f"players-{lg}.json", players)
         d["games"] = [g for g in two_days(board, futebol.site(lg)) if g["status"] != "Postponed"]
         d["updated"] = now

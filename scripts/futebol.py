@@ -14,10 +14,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # path = liga na ESPN; wiki = artigo da temporada na Wikipedia em inglês (zonas da tabela, técnicos e estádios)
+# club_wiki = artigo da temporada de cada clube (transferências)
 # zones = zonas usadas enquanto o artigo não responde: posição -> zona (nomes em ZONES, no site/soccer.js)
 LEAGUES = {
     "bra": {
-        "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A",
+        "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A", "club_wiki": "{y} {club} season",
         "zones": {**{n: "lib" for n in range(1, 5)}, 5: "lib2", 6: "lib2", **{n: "sula" for n in range(7, 13)}, **{n: "reb" for n in range(17, 21)}},
     },
 }
@@ -92,7 +93,83 @@ def _splits(d: dict) -> dict:
     return {s["name"]: s.get("value") for c in ((d or {}).get("splits") or {}).get("categories", []) for s in c.get("stats", [])}
 
 
-def players(lg: str, get_json, year: int, teams: list) -> list:
+RECENT = dt.timedelta(hours=36)  # a ESPN ainda corrige o jogo no dia seguinte: até lá ele é lido de novo
+
+
+def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt.datetime) -> tuple[dict, dict]:
+    """Soma os números de cada jogador jogo a jogo: o total da ESPN só conta o clube em que ele mais jogou, e some com quem saiu.
+    games = [(id, data)]. Devolve (o que guardar, {id do jogador: total com os jogos recentes})."""
+    if saved.get("season") != year:
+        saved = {"season": year, "done": [], "p": {}}
+    done = set(saved["done"])
+    todo = [(gid, day) for gid, day in games if gid not in done and day < now - dt.timedelta(minutes=100)]
+
+    def read(g):
+        try:
+            d = get_json(f"{site(lg)}/summary?event={g[0]}")
+        except RuntimeError:
+            return g, None
+        status = d["header"]["competitions"][0]["status"]["type"]
+        return g, d.get("rosters") or [] if status.get("completed") else None
+
+    def add(people, rosters, day):
+        for side in rosters or []:
+            xs = side.get("roster") or []
+            crowded = sum(1 for x in xs if x.get("starter")) > 11
+            for x in xs:
+                v = {s["name"]: s.get("value") for s in x.get("stats") or []}
+                # titular repetido com outro id: vem sem lugar na formação
+                if not v.get("appearances") or (crowded and x.get("starter") and not int(x.get("formationPlace") or 0)):
+                    continue
+                a = x["athlete"]
+                p = people.setdefault(str(a["id"]), {"d": "", "c": {}})
+                club = p["c"].setdefault(str(side["team"]["id"]), {"a": day, "b": day, "s": {}})
+                club["a"], club["b"] = min(club["a"], day), max(club["b"], day)
+                if day >= p["d"]:
+                    pos = (x.get("position") or {}).get("abbreviation")
+                    p.update({"d": day, "n": a["displayName"], "t": str(side["team"]["id"]), "j": x.get("jersey"), **({"p": pos} if pos and pos != "SUB" else {})})
+                for k, n in PLAYER_KEYS.items():
+                    if v.get(n):
+                        club["s"][k] = _short(club["s"].get(k, 0) + v[n])
+
+    fresh = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for (gid, day), rosters in pool.map(read, todo):
+            if rosters and day < now - RECENT:
+                add(saved["p"], rosters, day.strftime("%Y-%m-%d"))
+                done.add(gid)
+            elif rosters:
+                fresh.append((rosters, day.strftime("%Y-%m-%d")))
+    keep = {"season": year, "done": sorted(done), "p": saved["p"]}
+    total = json.loads(json.dumps(saved["p"]))
+    for rosters, day in fresh:
+        add(total, rosters, day)
+    for p in total.values():
+        clubs = sorted(p["c"].items(), key=lambda c: c[1]["a"])
+        # jogando pelos dois clubes na mesma época: são dois xarás com o mesmo id na ESPN, e fica o que mais jogou
+        if any(x["b"] > y["a"] for (_, x), (_, y) in zip(clubs, clubs[1:])):
+            clubs = [max(clubs, key=lambda c: c[1]["s"].get("gp", 0))]
+            p["t"] = clubs[0][0]
+        p["c"], p["s"] = clubs, {}
+        for _, c in clubs:
+            for k, v in c["s"].items():
+                p["s"][k] = _short(p["s"].get(k, 0) + v)
+    return keep, total
+
+
+def line_position(abbr: str | None) -> str | None:
+    """Posição no campo ("CD-L", "AM", "LW") -> as quatro do site."""
+    a = (abbr or "").split("-")[0]
+    if a in ("G", "GK"):
+        return "GOL"
+    if a in ("D", "CD", "LB", "RB", "CB", "LWB", "RWB", "SW"):
+        return "DEF"
+    if a in ("M", "DM", "CM", "AM", "LM", "RM"):
+        return "MEI"
+    return "ATA" if a in ("F", "CF", "LF", "RF", "LW", "RW", "ST", "S") else None
+
+
+def players(lg: str, get_json, year: int, teams: list, totals: dict) -> list:
     """Elencos com os números da temporada. Quem saiu do clube no meio do ano some do elenco: os artilheiros e garçons que faltam vêm da lista da liga."""
     def one(tid):
         now = get_json(f"{site(lg)}/teams/{tid}/roster?season={year}").get("athletes", [])
@@ -106,19 +183,17 @@ def players(lg: str, get_json, year: int, teams: list) -> list:
                 v = _splits(a.get("statistics"))
                 p = {"id": str(a["id"]), "n": a.get("displayName"), "t": tid, "p": POS.get((a.get("position") or {}).get("abbreviation")), "j": a.get("jersey"), "age": a.get("age"),
                      "nat": a.get("citizenship")}
-                p.update({k: _short(v[n]) for k, n in PLAYER_KEYS.items() if v.get(n)})
+                p.update(totals[p["id"]]["s"] if p["id"] in totals else {k: _short(v[n]) for k, n in PLAYER_KEYS.items() if v.get(n)})
                 p = {k: x for k, x in p.items() if x is not None}
-                # emprestado no meio do ano aparece em dois elencos: vale onde mais jogou
-                if p["id"] not in out or p.get("gp", 0) > out[p["id"]].get("gp", 0):
+                # quem trocou de clube aparece em dois elencos: vale o do último jogo
+                if p["id"] not in out or (totals[p["id"]]["t"] == tid if p["id"] in totals else p.get("gp", 0) > out[p["id"]].get("gp", 0)):
                     out[p["id"]] = p
-    for board in get_json(f"{site(lg)}/statistics?season={year}").get("stats", []):
-        for x in board.get("leaders", []):
-            a = x["athlete"]
-            if str(a["id"]) in out or not a.get("team"):
-                continue
-            v = {s["name"]: s.get("value") for s in a.get("statistics", [])}
-            out[str(a["id"])] = {"id": str(a["id"]), "n": a["displayName"], "t": str(a["team"]["id"]), "p": POS.get((a.get("position") or {}).get("abbreviation")), "j": a.get("jersey"),
-                                 **{k: _short(v[n]) for k, n in PLAYER_KEYS.items() if v.get(n)}}
+    for pid, x in totals.items():  # jogou e já saiu
+        if pid not in out:
+            out[pid] = {k: v for k, v in {"id": pid, "n": x["n"], "t": x["t"], "p": line_position(x.get("p")), "j": x.get("j"), **x["s"]}.items() if v is not None}
+    for pid, x in totals.items():  # mais de um clube na temporada: [clube, primeiro jogo, último, jogos, gols, assistências]
+        if len(x["c"]) > 1:
+            out[pid]["c"] = [[tid, c["a"], c["b"], *(c["s"].get(k, 0) for k in ("gp", "g", "a"))] for tid, c in x["c"]]
     for p in out.values():
         if p.get("g") or p.get("a"):
             p["ga"] = p.get("g", 0) + p.get("a", 0)
@@ -174,10 +249,9 @@ def rounds(games: list) -> list | None:
 
 # ---------------------------------------------------------------- Wikipedia: zonas, técnicos e estádios
 
-def wiki(lg: str, year: int) -> str:
-    """Texto do artigo da temporada, ou "" se não existe ou não respondeu."""
-    title = urllib.parse.quote(LEAGUES[lg]["wiki"].format(y=year))
-    req = urllib.request.Request(f"https://en.wikipedia.org/w/index.php?title={title}&action=raw", headers={"User-Agent": "Mozilla/5.0 (compatible; sports-site)"})
+def wiki_page(title: str) -> str | None:
+    """Texto do artigo, "" se ele não existe e None se a Wikipedia não respondeu."""
+    req = urllib.request.Request(f"https://en.wikipedia.org/w/index.php?title={urllib.parse.quote(title)}&action=raw", headers={"User-Agent": "Mozilla/5.0 (compatible; sports-site)"})
     for wait in (2, 8, 0):  # a Wikipedia às vezes recusa por alguns segundos
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -188,7 +262,12 @@ def wiki(lg: str, year: int) -> str:
         except OSError:
             pass
         time.sleep(wait)
-    return ""
+    return None
+
+
+def wiki(lg: str, year: int) -> str:
+    """Artigo da temporada da liga."""
+    return wiki_page(LEAGUES[lg]["wiki"].format(y=year)) or ""
 
 
 ZONE_WORDS = ((r"relegat", "reb"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
@@ -271,8 +350,8 @@ def stadiums(raws: list, teams: list) -> dict:
 
 # ---------------------------------------------------------------- tudo junto
 
-def build(lg: str, get_json, now: dt.datetime, saved: dict) -> tuple[dict, list, dict]:
-    """(data/<liga>.json, data/players-<liga>.json, técnicos)."""
+def build(lg: str, get_json, now: dt.datetime, saved: dict, plan: dict, matches: dict) -> tuple[dict, list, dict, dict]:
+    """(data/<liga>.json, data/players-<liga>.json, técnicos, data/matches-<liga>.json). plan = data/schedule-<liga>.json; matches = a soma já guardada."""
     year = season(lg, get_json, now)[0]
     groups = standings(lg, get_json, year)
     teams = [t for g in groups for t in g["teams"]]
@@ -280,4 +359,6 @@ def build(lg: str, get_json, now: dt.datetime, saved: dict) -> tuple[dict, list,
     raws = [wiki(lg, year + 1), wiki(lg, year)]
     z = zones(raws[1]) or (saved.get("zones") if saved.get("season") == year else None) or LEAGUES[lg]["zones"]
     d = {"season": year, "conferences": groups, "zones": z, "teamStats": team_stats(lg, get_json, year, ids)}
-    return d, players(lg, get_json, year, ids), coaches([*raws, wiki(lg, year - 1)], teams)
+    games = [(g["i"], dt.datetime.fromisoformat(g["d"].replace("Z", "+00:00"))) for w in plan.get("weeks", []) for g in w["games"]] if plan.get("season") == year else []
+    keep, totals = match_totals(lg, get_json, year, games, matches, now)
+    return d, players(lg, get_json, year, ids, totals), coaches([*raws, wiki(lg, year - 1)], teams), keep

@@ -201,7 +201,8 @@ async function renderGame(lg, id, sim = null) {
   const cur = state.gameTab.k;
   const mini = (c) => `<span class="gs-team${status.completed && !c.winner ? " lose" : ""}">${img(c.team.logos?.[0]?.href || c.team.logo)}<b>${esc(c.team.abbreviation)}</b></span>`;
   const [one, two] = sides(lg, away, home);
-  const colors = `--ac:${teamColor(lg, one.team)};--hc:${teamColor(lg, two.team)}`;
+  const pair = K.soccer ? scColors(lg, one.team, two.team) : [teamColor(lg, one.team), teamColor(lg, two.team)];
+  const colors = `--ac:${pair[0]};--hc:${pair[1]}`;
   const xg = { date: comp.date };
   paint(`<div class="game-page" style="${colors}">
     <div class="gs-bar" aria-hidden="true"><div class="gs-in">${mini(one)}<span class="gs-mid"><b>${showScore ? `${esc(one.score)} – ${esc(two.score)}` : "x"}</b><span>${live ? '<span class="live"></span>' : ""}${pre && comp.date ? esc(fmtDate(comp.date)) : esc(stText)}</span></span>${mini(two)}</div></div>

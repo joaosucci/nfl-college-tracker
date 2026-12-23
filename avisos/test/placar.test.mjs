@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { diff, isBackwards, readGame } from "../src/games.js";
 import { detail } from "../src/football.js";
+import { FEEDS } from "../src/feeds.js";
 import { pushHost } from "../src/push.js";
 import { game, event } from "./fake.mjs";
 
@@ -105,4 +106,16 @@ test("futebol: gols, intervalo, gol anulado e fim", () => {
   assert.deepEqual(run(g("in", 0, 1, { goals: [["home", "Pedro"]] }), g("in", 0, 2, { clock: "30'", goals: [["home", "Pedro"]] })), [["Gol: Eagles", `${abbrH} 2 x 0 ${abbrA} · 30'`]]);
   assert.deepEqual(run(g("in", 0, 1), g("in", 0, 0, { clock: "31'" })), [["Gol anulado", `${abbrH} 0 x 0 ${abbrA} · 31'`]]);
   assert.deepEqual(run(g("in", 0, 0), g("in", 0, 0, { name: "STATUS_HALFTIME" }), g("in", 0, 0, { period: 2 }), g("post", 0, 0, { period: 2 })).map((x) => x[0]), ["Intervalo", "Final: empate"]);
+});
+
+test("transferências do futebol", () => {
+  const d = new Date(Date.now() - 86400e3).toISOString().slice(0, 10), { read } = FEEDS.find((f) => f.name === "moves:bra");
+  const [buy, back, old] = read({ rows: [
+    { d, n: "Fulano", p: "ATA", k: "compra", v: "€ 5 mi", f: "Porto", t: "Santos", ti: "2674" },
+    { d, n: "Beltrano", p: "MEI", k: "volta", v: "", f: "Santos", fi: "2674", t: "Vila Nova" },
+    { d: "2026-01-01", n: "Antigo", p: "MEI", k: "compra", v: "", f: "Santos", fi: "2674", t: "Porto" },
+    { d: null, n: "Sem data", p: "MEI", k: "compra", v: "", f: "Santos", fi: "2674", t: "Porto" }] });
+  assert.deepEqual([buy.title, buy.body, buy.teams, buy.minor, buy.url], ["Transferência · Santos", "Fulano: Porto → Santos, € 5 mi", ["2674"], false, "#/transferencias/bra/2674"]);
+  assert.deepEqual([back.title, back.body, back.minor], ["Transferência · Santos", "Beltrano: Santos → Vila Nova (fim do empréstimo)", true]);
+  assert.equal(old, undefined);
 });
