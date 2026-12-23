@@ -16,11 +16,13 @@ Temporadas passadas (uma vez só): python scripts/f1.py 2010 2025
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sys
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 PATH, HOURS, NEWS_PT = "racing/f1", 2, False
 SITE = f"https://site.api.espn.com/apis/site/v2/sports/{PATH}"
@@ -362,6 +364,98 @@ def wiki_text(title: str) -> str:
     return raw or ""
 
 
+def official(raw: str) -> dict:
+    """Resultado oficial de cada corrida, do artigo da temporada: {etapa: {pole, fast: nome, rows: {nome: "3", "17", "Ret", "DNS", "DSQ", "NC"... ou ""}}}."""
+    raw = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->|<ref[^>]*>", "", raw, flags=re.S)
+    out: dict = {}
+
+    def name(cell):
+        m = re.findall(r"\[\[([^\]|]*)\|?([^\]]*)\]\]", re.split(r"\{\{efn", cell, flags=re.I)[0])  # a nota cita outros pilotos
+        return re.sub(r"\s*\(.*?\)", "", m[-1][1] or m[-1][0]) if m else None
+    at = re.search(r"===\s*Grands Prix\s*===", raw)
+    table = raw[at.end():].split("\n|}")[0] if at else ""
+    for row in re.split(r"\n\|-[^\n]*", table)[1:]:
+        c = [x for x in re.split(r"\n[|!]|\|\|", row) if x.strip()]
+        n = len(c) >= 6 and re.search(r"(\d+)\s*$", c[0])
+        if n:
+            out[int(n[1])] = {"pole": name(c[2]), "fast": name(c[3]), "rows": {}}
+    at = re.search(r"===\s*World Drivers' Championship standings\s*===", raw)
+    table = raw[at.end():].split("Constructors' Championship standings")[0] if at else ""
+    for row in re.split(r"\n\|-[^\n]*", table)[1:]:
+        c = re.split(r"\n\s*[|!]", row)[1:]
+        i = next((k for k, x in enumerate(c[:3]) if "[[" in x and re.search("flagicon|flagg", x)), None)
+        if i is None:
+            continue
+        cells = [x for x in c[i + 1:] for _ in range(int((re.search(r'colspan="?(\d+)', x) or [0, 1])[1]))]
+        for n, x in enumerate(cells[:max(out, default=0)], 1):
+            g = re.search(r"position\|\s*([^|}]*)", x)
+            code = re.match(r"[A-Za-z0-9]*", re.sub(r"'|<.*", "", g[1] if g else re.sub(r"^.*?\|(?=[^|]*$)", "", x)).strip())[0]
+            if n in out:
+                out[n]["rows"].setdefault(name(c[i]), code)
+    return out
+
+
+def correct(d: dict, right: dict) -> None:
+    """Passa o resultado oficial para a temporada: a ESPN erra poles, voltas mais rápidas, algumas posições e quem não largou.
+    Quem completou 90% da prova é classificado mesmo sem cruzar a linha."""
+    words = lambda s: set(plain(s.replace("-", " ")).split())  # noqa: E731
+    known = {i: words(v[0]) for i, v in d["drivers"].items()}
+
+    def who(name):
+        w = words(name or "")
+        full = plain((name or "").replace("-", " ")).split()
+        near = [i for i, k in known.items() if k == w] or [i for i, k in known.items() if full and full[-1] in k and any(x[:3] == full[0][:3] for x in k)]
+        same = near or [i for i, k in known.items() if full and full[-1] in k]
+        return same[0] if near or len(same) == 1 else None
+    for e in d["events"]:
+        race = next((s for s in e["sessions"] if s["k"] == "race" and s.get("rows")), None)
+        r = right.get(e.get("r")) or right.get(str(e.get("r")))
+        if not race or not r:
+            continue
+        codes = {who(n): c for n, c in r["rows"].items() if who(n)}
+        rows = {x["a"]: x for x in race["rows"]}
+        same = [str(x["p"]) == codes[a] for a, x in rows.items() if not x.get("o") and codes.get(a, "").isdigit()]
+        if len(same) < 10 or sum(same) < .6 * len(same):  # tabela ainda sem esta corrida, ou fora de ordem
+            continue
+        laps = race["rows"][0].get("l") or 0
+        for a, c in codes.items():
+            x = rows.get(a)
+            if not x and c in ("DNS", "Ret") or not x and c.isdigit():
+                near = next((y for f in d["events"] for s in f["sessions"] for y in s.get("rows") or [] if y["a"] == a), {})
+                x = rows[a] = {k: v for k, v in {"a": a, "t": near.get("t"), "n": near.get("n"), "p": 99}.items() if v is not None}
+            if not x:
+                continue
+            if c.isdigit():
+                if x.pop("o", None) and laps and x.get("l", laps) < laps:
+                    x["v"] = laps - x["l"]
+                x["p"] = int(c)
+            elif c == "DNS" or c in ("Ret", "NC", "DSQ"):
+                x["o"] = {"DNS": "dns", "DSQ": "dsq"}.get(c, "dnf")
+                for k in ("x", "d", "v") + (("l", "s", "b") if c == "DNS" else ()):
+                    x.pop(k, None)
+            elif not x.get("l") and not x.get("pt"):  # só treinou
+                del rows[a]
+        for a in [a for a, x in rows.items() if a not in codes and not x.get("l") and not x.get("pt")]:  # nem está na tabela oficial
+            del rows[a]
+        race["rows"] = sorted(rows.values(), key=lambda x: (x.get("o") == "dns", x.get("o") == "dsq", bool(x.get("o")), -x.get("l", 0) if x.get("o") else x["p"]))
+        for n, x in enumerate(race["rows"], 1):
+            if x.get("o"):
+                x["p"] = n
+        if who(r["pole"]):
+            e["pole"] = who(r["pole"])
+        fast = who(r["fast"])
+        for x in race["rows"]:
+            if x["a"] != fast:
+                x.pop("b", None)
+            else:
+                x.setdefault("b", "")  # sem o tempo
+
+
+def pole(e: dict) -> str | None:
+    """Pole oficial; sem ela, quem largou em primeiro."""
+    return e.get("pole") or next((r["a"] for s in e["sessions"] if s["k"] == "race" for r in s.get("rows") or [] if r.get("g") == 1), None)
+
+
 def years(txt: str) -> list:
     return [int(y) for y in re.findall(r"\{\{F1\|(\d{4})", txt)]
 
@@ -388,7 +482,10 @@ def wiki_data(year: int, old: dict, now: dt.datetime) -> dict:
     fresh = bool(old.get("date")) and now - utc(old["date"]) < dt.timedelta(days=WIKI_DAYS)
     out = {"date": old["date"] if fresh else iso(now), "seasons": {}, "drivers": {}, "teams": {}}
     for y in (str(year), str(year + 1)):
-        found = entries(wiki_text(f"{y} Formula One World Championship"))
+        raw = wiki_text(f"{y} Formula One World Championship")
+        found = entries(raw)
+        if y == str(year):
+            out["official"] = official(raw) or old.get("official") or {}
         out["seasons"][y] = found if len(found) >= 8 else (old.get("seasons") or {}).get(y, [])
     out["dstat"] = stat_table(wiki_text("Template:F1stat")) or old.get("dstat", {})
     out["tstat"] = stat_table(wiki_text("Template:F1cstat")) or old.get("tstat", {})
@@ -436,9 +533,9 @@ def tally(results: dict) -> tuple[dict, dict]:
                             add(who, "pod")
                         if r.get("o") == "dnf":
                             add(who, "dnf")
-                        if r.get("g") == 1:  # quem larga em primeiro: punição pode tirar a pole do mais rápido
+                        if r["a"] == pole(e):
                             add(who, "pole")
-                        if r.get("b"):
+                        if "b" in r:
                             add(who, "fl")
                     elif s["k"] == "sprint" and r["p"] == 1:
                         add(who, "sw")
@@ -483,7 +580,6 @@ def update(get_json, board: dict, now: dt.datetime, load_saved, write) -> dict:
     results = season_results(get_json, year, boards[year], load_saved(f"f1/{year}.json"), now)
     stand = standings(get_json, year)
     results = with_standings(results, stand)
-    write(f"f1/{year}.json", results)
     write("f1/circuits.json", circuits(get_json, {track_of(e) for y in (year, year + 1) for e in boards.get(y, [])}, load_saved("f1/circuits.json")))
     try:
         wiki = wiki_data(year, load_saved("f1/wiki.json"), now)
@@ -491,6 +587,8 @@ def update(get_json, board: dict, now: dt.datetime, load_saved, write) -> dict:
     except Exception as e:  # noqa: BLE001
         print(f"F1, Wikipedia: {type(e).__name__}: {e}")
         wiki = load_saved("f1/wiki.json")
+    correct(results, wiki.get("official") or {})
+    write(f"f1/{year}.json", results)
     count, last = tally(results)
     seasons = wiki.get("seasons") or {}
     lineup, coming = seasons.get(str(year), []), seasons.get(str(year + 1), [])
@@ -557,6 +655,8 @@ def due(saved: dict, now: dt.datetime) -> bool:
 
 def schedule(get_json, saved: dict, now: dt.datetime) -> dict:
     year, boards = season_of(get_json, now)
+    file = Path(__file__).resolve().parents[1] / "site/data/f1/circuits.json"
+    tracks = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}  # o nome da pista serve à busca
     weeks = []
     for y in (year, year + 1):
         rnd = 0
@@ -564,7 +664,8 @@ def schedule(get_json, saved: dict, now: dt.datetime) -> dict:
             name, cc = gp_of(ev)
             off = is_off(ev)
             rnd += not off
-            weeks.append({"k": ev["id"], "n": name, "y": y, "c": track_of(ev), "cc": cc, **({"off": 1} if off else {"r": rnd}),
+            track = tracks.get(str(track_of(ev))) or {}
+            weeks.append({"k": ev["id"], "n": name, "y": y, "c": track_of(ev), "v": f"{track.get('name', '')} {track.get('city', '')}".strip(), "cc": cc, **({"off": 1} if off else {"r": rnd}),
                           "games": [{"i": s["id"], "k": s["k"], "d": s["date"], "e": s["end"], "st": s["state"], **({"c": 1} if s["completed"] else {}), **({"top": s["top"]} if s["completed"] else {})} for s in sessions(ev) if off or not s["off"]]})
     return {"season": year, "weeks": weeks}
 
@@ -590,7 +691,7 @@ def history(load_saved, write, last: int) -> None:
         for e in reversed(d["events"]):
             race = next((s["rows"] for s in e["sessions"] if s["k"] == "race" and s.get("rows")), None)
             if race:
-                out["tracks"].setdefault(e["c"], []).append([y, e["id"], race[0]["a"], race[0].get("t"), next((r["a"] for r in race if r.get("g") == 1), None)])
+                out["tracks"].setdefault(e["c"], []).append([y, e["id"], race[0]["a"], race[0].get("t"), pole(e)])
     write("f1/history.json", out)
 
 
@@ -628,10 +729,10 @@ def report(get_json, d: dict, prev: dict | None) -> dict:
     career = next((t for c in d["conferences"] for t in c["teams"] if t["id"] == race[0]["a"]), {}).get("career", {})
     if career.get("wins") == 1:
         out[-1]["line"] = "Primeira vitória na Fórmula 1"
-    r = next((r for r in race if r.get("g") == 1), None)
+    r = next((r for r in race if r["a"] == pole(e)), None)
     if r:
         lap = next((q.get("x") for q in by.get("quali", {}).get("rows", []) if q["a"] == r["a"]), None)
-        add(r, "pole", 40, f"{name(r)} largou na pole", f"Volta de {lap.replace('.', ',')}" if lap else f"Pela {r.get('t')}")
+        add(r, "pole", 40, f"{name(r)} fez a pole", f"Volta de {lap.replace('.', ',')}" if lap else f"Pela {r.get('t')}")
     if by.get("sprint", {}).get("rows"):
         r = by["sprint"]["rows"][0]
         add(r, "win", 38, f"{name(r)} vence a sprint", f"Pela {r.get('t')}")
@@ -656,6 +757,13 @@ def past(first: int, last: int) -> None:
     for y in range(first, last + 1):
         evs = sorted(u.get_json(f"{SITE}/scoreboard?dates={y}&limit=500").get("events", []), key=lambda e: e["date"])
         d = with_standings(season_results(u.get_json, y, evs, u.load_saved(f"f1/{y}.json"), now, practice=False), standings(u.get_json, y))
+        raw = wiki_text(f"{y} Formula One World Championship")
+        if f"{{{{F1R{y}|" in raw:  # 2020: os resultados ficam numa predefinição
+            cells = dict(re.findall(r"^ \| ([A-Z]{3}) = \{\{safesubst(.*?)(?=^ \| [A-Z]{3} = \{\{safesubst|\Z)", wiki_text(f"Template:F1R{y}"), re.S | re.M))
+            raw = re.sub(rf"\{{\{{F1R{y}\|(\w+)\|(\w+)\}}\}}", lambda m: (re.search(rf"^ \| {m[2]} = \{{\{{Coltit[^}}]*\}}\}}(.*)", cells.get(m[1], ""), re.M) or ["", ""])[1], raw)
+        correct(d, official(raw))
+        ran = {r["a"] for e in d["events"] for s in e["sessions"] if s["k"] in ("race", "sprint") for r in s.get("rows") or []}
+        d["stand"]["d"] = [x for x in d["stand"]["d"] if x[1] or x[0] in ran]  # reservas que não correram
         u.write(f"f1/{y}.json", d)
         print(y, len(evs), "etapas", flush=True)
         tracks = circuits(u.get_json, {track_of(e) for e in evs}, tracks)
