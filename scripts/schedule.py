@@ -172,7 +172,8 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
         games = [(g["q"], {k: v for k, v in g.items() if k != "n"}) for w in weeks.values() for g in w["games"]]
         return {"season": year, "teams": teams, "weeks": futebol.cup_weeks(games)}
     if lg in futebol.LEAGUES:
-        out = futebol.rounds([g for w in weeks.values() for g in w["games"]])
+        games = [g for w in weeks.values() for g in w["games"]]
+        out = futebol.rounds(games) or futebol.rounds_by_date(games, saved.get("weeks", []))
         if out:
             return {"season": year, "teams": teams, "weeks": out}
         print(f"Calendário {lg}: não deu para separar por rodada, ficou por semana")

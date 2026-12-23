@@ -1574,9 +1574,10 @@ table.lead td.small { white-space: nowrap; }
 .sc-pos { display: inline-block; min-width: 22px; margin-right: 8px; padding: 1px 0; border-radius: 4px; text-align: center; font-size: 13px; font-weight: 600; vertical-align: middle; }
 .sc-pos.lib, .sc-zones .lib { background: #1d5fc4; color: #fff; }
 .sc-pos.lib2, .sc-zones .lib2 { background: #4aa3df; color: #06243a; }
-.sc-pos.sula, .sc-zones .sula { background: #e59a1c; color: #2b1a00; }
+.sc-pos.sula, .sc-zones .sula, .sc-pos.uel, .sc-zones .uel { background: #e59a1c; color: #2b1a00; }
+.sc-pos.uecl, .sc-zones .uecl { background: #2e8b57; color: #fff; }
 .sc-pos.reb, .sc-zones .reb { background: #c62828; color: #fff; }
-.sc-pos.oit, .sc-zones .oit { background: #1d5fc4; color: #fff; }
+.sc-pos.oit, .sc-zones .oit, .sc-pos.ucl, .sc-zones .ucl { background: #1d5fc4; color: #fff; }
 .sc-zones { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .sc-zones span { display: inline-flex; align-items: center; gap: 6px; }
 .sc-zones i { width: 11px; height: 11px; border-radius: 3px; }

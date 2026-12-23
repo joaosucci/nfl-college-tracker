@@ -4,13 +4,15 @@
 
 const dec2 = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
 // zonas da tabela: o código vem de data/<liga>.json (scripts/futebol.py)
-const ZONES = { oit: "Oitavas", lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", reb: "Rebaixamento" };
+const ZONES = { oit: "Oitavas", lib: "Libertadores", lib2: "Pré-Libertadores", sula: "Sul-Americana", ucl: "Champions League", uel: "Europa League", uecl: "Conference League", reb: "Rebaixamento" };
 const SC_POS = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meio-campista", ATA: "Atacante" };
 const SC_POS_EN = { G: "GOL", D: "DEF", M: "MEI", F: "ATA" };
 const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ecuador: "Equador", Paraguay: "Paraguai", Italy: "Itália", Spain: "Espanha", Ghana: "Gana", Mexico: "México", Morocco: "Marrocos", "Ivory Coast": "Costa do Marfim", Ukraine: "Ucrânia",
   Bolivia: "Bolívia", Guinea: "Guiné", England: "Inglaterra", Netherlands: "Holanda", USA: "Estados Unidos", "United States": "Estados Unidos", Croatia: "Croácia", Denmark: "Dinamarca", "Cape Verde Islands": "Cabo Verde", Panama: "Panamá", Sweden: "Suécia", Cameroon: "Camarões",
   "Congo DR": "RD Congo", France: "França", Germany: "Alemanha", Belgium: "Bélgica", Japan: "Japão", "South Korea": "Coreia do Sul", Switzerland: "Suíça", Norway: "Noruega", Scotland: "Escócia", Wales: "País de Gales", Ireland: "Irlanda", Poland: "Polônia", Turkey: "Turquia",
-  "Costa Rica": "Costa Rica", "Dominican Republic": "República Dominicana", Haiti: "Haiti", Canada: "Canadá", Algeria: "Argélia", Tunisia: "Tunísia", Egypt: "Egito", Nigeria: "Nigéria", Serbia: "Sérvia", Austria: "Áustria", Russia: "Rússia", Greece: "Grécia" };
+  "Costa Rica": "Costa Rica", "Dominican Republic": "República Dominicana", Haiti: "Haiti", Canada: "Canadá", Algeria: "Argélia", Tunisia: "Tunísia", Egypt: "Egito", Nigeria: "Nigéria", Serbia: "Sérvia", Austria: "Áustria", Russia: "Rússia", Greece: "Grécia", "Northern Ireland": "Irlanda do Norte", "Republic of Ireland": "Irlanda", Czechia: "Tchéquia", Hungary: "Hungria", Türkiye: "Turquia", Slovenia: "Eslovênia", Slovakia: "Eslováquia",
+  "Bosnia and Herzegovina": "Bósnia", Uzbekistan: "Uzbequistão", Gambia: "Gâmbia", Bulgaria: "Bulgária", Iceland: "Islândia", "Burkina Faso": "Burkina Fasso", "New Zealand": "Nova Zelândia", Mozambique: "Moçambique", Albania: "Albânia", Australia: "Austrália",
+  Georgia: "Geórgia", Mali: "Mali", Finland: "Finlândia", Romania: "Romênia", "South Africa": "África do Sul", Zimbabwe: "Zimbábue", Kosovo: "Kosovo", "North Macedonia": "Macedônia do Norte", Iran: "Irã", "Saudi Arabia": "Arábia Saudita" };
 const natPT = (s) => { const [, c, u] = /^(.*?)(?: U-?(\d+))?$/.exec(s || ""); return (NAT_PT[c] || c) + (u ? ` sub-${u}` : ""); }; // "Brazil U20" vira "Brasil sub-20"
 const scWDL = (r) => String(r || "").split("-").map(Number); // vitórias, empates e derrotas
 const scRecord = (r) => (r ? scWDL(r).map((n, i) => `${n}${"VED"[i]}`).join(" ") : "");
@@ -342,7 +344,7 @@ function scH2HHTML(d, lg, home, away, id) {
 async function renderSoccerSeason(lg, year) {
   year = pastYear(lg, year);
   const here = location.hash;
-  app.innerHTML = `<p class="muted">Carregando a temporada ${year}…</p>`;
+  app.innerHTML = `<p class="muted">Carregando a temporada ${seasonName(lg, year)}…</p>`;
   const [table, stats] = await settle([espn(`${espnStand(lg)}/standings?season=${year}`), espn(`${espnSite(lg)}/statistics?season=${year}`)]);
   if (location.hash !== here) return;
   const groups = (table?.children || []).map((c) => ({ name: c.name, teams: c.standings.entries.map(scStandRow).sort((a, b) => a.seed - b.seed) }));
@@ -351,7 +353,7 @@ async function renderSoccerSeason(lg, year) {
   // a página do time e a do jogador são da temporada atual: só leva até elas quem ainda está no site
   const now = teamMap(lg);
   const LABEL = { goalsLeaders: "Gols", assistsLeaders: "Assistências" };
-  const leaders = (stats?.stats || []).filter((s) => LABEL[s.name] && s.leaders?.[0]?.value).map((s) => `<div class="card"><h3>${LABEL[s.name]}</h3><ol class="lead-list">${s.leaders.slice(0, 5).map((r) => `<li><a href="${playerHref(lg, r.athlete.id)}">${esc(r.athlete.displayName)}</a> <span class="muted small">${esc(r.athlete.team?.shortDisplayName || r.athlete.team?.displayName || "")}</span> <b>${num(r.value)}</b></li>`).join("")}</ol></div>`).join("");
+  const leaders = (LEAGUES[lg].noLeaders?.includes(year) ? [] : stats?.stats || []).filter((s) => LABEL[s.name] && s.leaders?.[0]?.value).map((s) => `<div class="card"><h3>${LABEL[s.name]}</h3><ol class="lead-list">${s.leaders.slice(0, 5).map((r) => `<li><a href="${playerHref(lg, r.athlete.id)}">${esc(r.athlete.displayName)}</a> <span class="muted small">${esc(r.athlete.team?.shortDisplayName || r.athlete.team?.displayName || "")}</span> <b>${num(r.value)}</b></li>`).join("")}</ol></div>`).join("");
   app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${esc(champ.pts)} pontos · ${scRecord(champ.record)}</div></div></div>` : ""}
     ${leaders ? `<div class="grid two">${leaders}</div>` : ""}
     <h2>Classificação final</h2>${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}`;
