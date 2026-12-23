@@ -320,7 +320,7 @@ async function renderMmaFighter(lg, id) {
   const wins = split ? [["Nocaute", ko, koL], ["Finalização", sub, subL], ["Decisão e outros", w - ko - sub, l - koL - subL]] : [];
   const div = MMA_DIV[Object.keys(MMA_DIV).find((k) => MMA_DIV[k][1] === String(a.weightClass?.id))]?.[0] || state[lg].conferences.find((c) => c.teams.some((x) => x.id === id))?.name || "";
   const spots = t ? Object.keys(mmaRanks?.[id]?.all || {}).sort((x, y) => mmaPos(mmaRanks[id].all[x]) - mmaPos(mmaRanks[id].all[y])) : [];
-  const where = spots.length > 1 ? spots.map((k) => `${mmaDiv(k)} ${mmaRank(id, k)}`).join(" · ") : [spots[0] ? mmaDiv(spots[0]) : div, spots[0] && mmaRank(id)].filter(Boolean).join(" · ");
+  const where = spots.length > 1 ? spots.map((k) => `${mmaDiv(k)}\u00a0${mmaRank(id, k)}`).join(" · ") : [spots[0] ? mmaDiv(spots[0]) : div, spots[0] && mmaRank(id)].filter(Boolean).join(" · ");
   const cc = /500\/([a-z]+)\.png/.exec(a.flag?.href || "")?.[1] || t?.cc || saved.c, country = natPT(a.citizenship || a.flag?.alt || "");
   const dob = /^(\d+)\/(\d+)\/(\d{4})$/.exec(a.displayDOB || ""), two = (x) => String(x).padStart(2, "0");
   const bio = [["Idade", a.age || saved.age ? `${a.age || saved.age} anos${dob ? ` (${two(dob[2])}/${two(dob[1])}/${dob[3]})` : ""}` : ""], ["Altura", fmtHeight(a.displayHeight || saved.h)], ["Peso", fmtWeight(a.displayWeight || saved.w)], ["Envergadura", mmaReach(a.displayReach || saved.reach)],
