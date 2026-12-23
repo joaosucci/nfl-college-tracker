@@ -1,7 +1,7 @@
 // Avisos dos jogos no celular. Um único objeto (Vigia) guarda os aparelhos inscritos, confere o placar da ESPN
 // a cada 5 s enquanto houver jogo de um time favorito de alguém, e manda o aviso. Sem jogo, acorda uma vez por hora.
 import { DurableObject } from "cloudflare:workers";
-import { LEAGUES } from "./leagues.js";
+import { LEAGUES, eventsOf } from "./leagues.js";
 import { readEvent, diff, isBackwards, SOON } from "./games.js";
 import { FEEDS } from "./feeds.js";
 import { CORS, json } from "./http.js";
@@ -278,7 +278,7 @@ export class Vigia extends DurableObject {
 
   // de quanto em quanto tempo olhar uma liga sem jogo seguido por alguém
   every(lg, now) {
-    return this.rotina.on && [...this.games.values()].some((g) => g.lg === lg && this.isOn(g, now)) ? this.rotina.ms(GAME_EVERY) : SLOW;
+    return this.rotina.on && [...this.games.values()].some((g) => g.lg === lg && !g.part && this.isOn(g, now)) ? this.rotina.ms(GAME_EVERY) : SLOW;
   }
 
   async alarm() {
@@ -324,7 +324,7 @@ export class Vigia extends DurableObject {
       try {
         const r = await fetch(yesterdayUrl(lg, now), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        for (const e of (await r.json()).events) { try { for (const g of readEvent(lg, e)) if (now - Date.parse(g.date) < 34 * 3600e3) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
+        for (const e of eventsOf(lg, await r.json())) { try { for (const g of readEvent(lg, e)) if (now - Date.parse(g.date) < 34 * 3600e3) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
       } catch (e) { failed = true; console.log("resumo", lg, String(e)); }
     }
     // a ESPN falhou: tenta de novo por meia hora e, depois, manda o que tiver
@@ -391,10 +391,12 @@ export class Vigia extends DurableObject {
     const t0 = this.tried[lg] = Date.now();
     let events;
     try {
-      const r = await fetch(this.env[`URL_${lg}`] || LEAGUES[lg].url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      events = (await r.json()).events;
-      if (!Array.isArray(events)) throw new Error("sem jogos na resposta");
+      const own = this.env[`URL_${lg}`];
+      events = (await Promise.all((own ? [own] : LEAGUES[lg].urls?.(t0) || [LEAGUES[lg].url]).map(async (url) => {
+        const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return eventsOf(lg, await r.json());
+      }))).flat();
     } catch (e) {
       this.info[lg] = { ...this.info[lg], erro: String(e.message || e), erroEm: new Date().toISOString() };
       return;
@@ -407,7 +409,7 @@ export class Vigia extends DurableObject {
       for (const g of games) this.see(g, gap, now);
     }
     this.polled[lg] = now;
-    this.info[lg] = { em: new Date(now).toISOString(), ms: now - t0, jogos: events.length, aoVivo: events.filter((e) => e.status?.type?.state === "in").length };
+    this.info[lg] = { em: new Date(now).toISOString(), ms: now - t0, jogos: events.length, aoVivo: events.filter((e) => (e.status?.type?.state || e.status) === "in").length };
     if (gap || now - this.savedPolled > 60e3) {
       this.put("polled", this.polled);
       this.savedPolled = now;

@@ -126,7 +126,7 @@ def scoreboards() -> dict:
     for key, url in (("nfl", f"{SITE}/nfl/scoreboard"), ("cfb", f"{SITE}/college-football/scoreboard?groups=80&limit=300"), ("nba", f"{nba.SITE}/scoreboard"),
                      *((lg, f"{futebol.site(lg)}/scoreboard") for lg in futebol.LEAGUES), *((lg, f"https://site.api.espn.com/apis/site/v2/sports/{m.PATH}/scoreboard") for lg, m in solo.LEAGUES.items())):
         try:
-            out[key] = get_json(url)
+            out[key] = solo.LEAGUES[key].board(get_json) if hasattr(solo.LEAGUES.get(key), "board") else get_json(url)
         except RuntimeError:
             out[key] = {"events": []}
     return out

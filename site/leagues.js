@@ -10,9 +10,10 @@ const SPORTS = [
   { id: "fut", name: "Futebol", icon: "soccer" },
   { id: "mma", name: "UFC", icon: "octagon" },
   { id: "auto", name: "Fórmula 1", icon: "flag" },
+  { id: "ten", name: "Tênis", icon: "tennis" },
 ];
 
-/* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; photos = pasta das fotos dos jogadores
+/* path = endereço da liga na ESPN; board = o que vai junto no pedido do placar; scores = endereço do placar, quando não é o comum; photos = pasta das fotos dos jogadores
    start = os dados são baixados ao abrir o site (as outras só quando fazem falta)
    games = placar mais novo da liga (o calendário inteiro vem de data/schedule-<liga>.json, em games.js)
    first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos: true se a ESPN usa o ano do fim (NBA: 2027 é 2026-27), "start" se usa o do começo (futebol europeu: 2026 é 2026-27); money = moeda dos salários, se a liga tem contratos no site
@@ -134,6 +135,17 @@ const LEAGUES = {
     tabs: [["resumo", "Resumo", "#/f1/resumo"], ["jogos", "Corridas", "#/f1/jogos"], ["tabela", "Classificação", "#/f1"], ["stats", "Estatísticas", "#/f1/stats"], ["grid", "Grid", "#/f1/grid"], ["campeoes", "Campeões", "#/f1/campeoes"]],
     pages: { "": (item, page) => f1Standings(item, page), stats: () => f1StatsPage(), grid: () => f1Garage(), campeoes: () => f1Champions() },
   },
+  ten: {
+    name: "Tênis", sport: "ten", path: "tennis/atp", board: "", photos: "tennis", first: 2007, pro: true,
+    scores: () => tnHeader(), // o placar comum traz a chave inteira do torneio (2 MB num Grand Slam)
+    logo: "icons/tennis.svg",
+    has: {},
+    words: "tenis tennis atp wta raquete tenista tenistas grand slam",
+    notices: ["soon", "start", "quarter", "final", "news"],
+    games: () => state.ten?.games || [],
+    tabs: [["resumo", "Resumo", "#/ten/resumo"], ["jogos", "Torneios", "#/ten/jogos"], ["tabela", "Rankings", "#/ten"], ["campeoes", "Grand Slams", "#/ten/campeoes"], ["numeros", "Estatísticas", "#/ten/numeros"], ["tenistas", "Tenistas", "#/ten/tenistas"]],
+    pages: { "": () => renderTnRank(), campeoes: () => renderTnSlams(), numeros: () => renderTnStats("ten"), tenistas: (k) => renderTnPlayers("ten", k) },
+  },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js, soccer.js.
    boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
@@ -143,7 +155,7 @@ const LEAGUES = {
    homeFirst = mandante antes do visitante; record(campanha) = campanha por extenso; status, game(jogo) = situação do jogo em português; posShort = sigla da posição
    game recebe (jogo, liga); place recebe (time, liga)
    preview, h2h, lineups = prévia, confrontos e escalações, quando o esporte tem os seus; homeCard(liga) = quadro no resumo da liga; past(liga, ano) = temporada passada
-   solo = esporte em que o evento não é um jogo entre dois times (F1, UFC): as páginas comuns chamam estas funções no lugar das delas:
+   solo = esporte em que o evento não é um jogo entre dois times (F1, UFC, tênis): as páginas comuns chamam estas funções no lugar das delas:
      row(liga, evento, comDia), count(n), unit = linha na aba Jogos, "2 sessões" e o nome do período nas setas ("Etapa"); mine(liga, evento) = se é de algum favorito
      fromFile(calendário), fromBoard(placar da ESPN) = lista de eventos { id, date, end, week, state, status, completed, teams: [] }; end = fim previsto
      home(liga), games(liga) = resumo e aba Jogos da liga (games é opcional); page(liga, id) = "#/jogo/..."; who(liga, id) = "#/time/..." e "#/jogador/..."
@@ -165,4 +177,4 @@ const espnSite = (lg) => `https://site.api.espn.com/apis/site/v2/sports/${LEAGUE
 const espnStand = (lg) => `https://site.api.espn.com/apis/v2/sports/${LEAGUES[lg].path}`;
 const espnWeb = (lg) => `https://site.web.api.espn.com/apis/common/v3/sports/${LEAGUES[lg].path}`;
 const espnCore = (lg) => `https://sports.core.api.espn.com/v2/sports/${LEAGUES[lg].path.replace("/", "/leagues/")}`;
-const boardUrl = (lg) => `${espnSite(lg)}/scoreboard${LEAGUES[lg].board}`;
+const boardUrl = (lg) => LEAGUES[lg].scores?.() || `${espnSite(lg)}/scoreboard${LEAGUES[lg].board}`;

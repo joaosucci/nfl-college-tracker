@@ -67,7 +67,7 @@ Liga nova:
 Esporte novo: além disso, uma ficha em `SPORT_KIT`, em arquivo próprio (`football.js`, `basketball.js`, `soccer.js`), com o que muda de um esporte
 para o outro: quadros de estatísticas, líderes, tabela da classificação, box score e resumo do jogo. As páginas comuns pedem tudo por `kit(liga)`.
 
-Esporte sem jogo entre dois times (Fórmula 1, UFC): a ficha em `SPORT_KIT` ganha `solo`, com as funções que as páginas comuns chamam no lugar
+Esporte sem jogo entre dois times (Fórmula 1, UFC, tênis): a ficha em `SPORT_KIT` ganha `solo`, com as funções que as páginas comuns chamam no lugar
 das delas (a lista está em `site/leagues.js`), e os dados saem de um módulo próprio, registrado em `scripts/solo.py`.
 
 No UFC (`scripts/ufc.py`, `site/mma.js`), o evento é o "jogo" e os lutadores entram no lugar dos times, por categoria. A página do evento
@@ -77,6 +77,11 @@ usa o `fightcenter` da ESPN: `card()` em Python e `mmaCard()` no site montam o m
 Na Fórmula 1 (`scripts/f1.py`, `site/f1.js`), cada sessão (treino, quali, sprint, corrida) é um "jogo" e a página do jogo é a etapa inteira;
 pilotos e equipes entram no lugar dos times. Os resultados ficam em `site/data/f1/<ano>.json`, e `python scripts/f1.py 2010 2025` baixa anos
 que já acabaram. Correções de erros da ESPN, cores e nomes das equipes ficam no começo do `f1.py`. Equipe nova também entra em `avisos/src/f1.js`.
+
+No tênis (`scripts/tennis.py`, `site/tennis.js`), ATP e WTA são uma liga só, o "jogo" é um dia de torneio e os tenistas entram no lugar dos times.
+O placar do dia vem de outro endereço da ESPN (`board` no módulo Python, `scores` na ficha, `urls` e `events` nos avisos), porque o comum traz a chave
+inteira. Categoria e piso não vêm da ESPN: ficam em `TOURS`, no começo do `tennis.py`. Torneio novo entra lá e em `avisos/src/tennis.js` (o teste
+dos avisos confere se as duas listas batem).
 
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
