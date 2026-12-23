@@ -53,7 +53,7 @@ function route(keepScroll = false, force = false) {
     return;
   }
   // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
-  if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["temporadas", "recordes", "mapa", "transferencias", "simular"].includes(a) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
+  if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["temporadas", "recordes", "mapa", "simular"].includes(a) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
   const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
   document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   // aviso no item Jogos quando tem jogo acontecendo
@@ -81,8 +81,8 @@ function route(keepScroll = false, force = false) {
     else if (a === "jogo") renderGame(LEAGUES[b] ? b : "nfl", c);
     else if (a === "simular") renderSim(b, c);
     else if (a === "tecnicos") renderCoaches(b);
-    else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else renderTransactions(b); }
-    else if (a === "draft") renderDraft(b, c);
+    else if (a === "transferencias") { if (b === "cfb") renderPortal(c); else if (LEAGUES[b]) renderTransactions(b, c); else renderTransactions("nfl", b); }
+    else if (a === "draft") { if (LEAGUES[b]) renderDraft(b, c, parts[3]); else renderDraft("nfl", b, c); }
     else if (a === "regras") renderRules(b);
     else if (a === "report") renderReport(b);
     else if (a === "comparar") renderCompare(b, c, parts[3], parts[4]);

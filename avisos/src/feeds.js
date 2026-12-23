@@ -9,7 +9,8 @@ export const FEEDS = [
   { name: "news:nfl", lg: "nfl", type: "news", label: "Notícias da NFL", every: 5 * MIN, url: () => `${ESPN}/football/nfl/news?limit=50`, read: (d) => news(d, "nfl", "NFL"), all: "#/report/nfl" },
   { name: "news:cfb", lg: "cfb", type: "news", label: "Notícias do College", every: 5 * MIN, url: () => `${ESPN}/football/college-football/news?limit=50`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(news(d, "cfb", "College"), cfb), all: "#/report/cfb" },
   { name: "news:nba", lg: "nba", type: "news", label: "Notícias da NBA", every: 5 * MIN, url: () => `${ESPN}/basketball/nba/news?limit=50`, read: (d) => news(d, "nba", "NBA"), all: "#/report/nba" },
-  { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: transactions, all: "#/transferencias" },
+  { name: "moves:nfl", lg: "nfl", type: "moves", label: "Transferências da NFL", every: 10 * MIN, url: () => `${ESPN}/football/nfl/transactions?limit=100`, read: (d) => transactions(d, "#/transferencias"), all: "#/transferencias" },
+  { name: "moves:nba", lg: "nba", type: "moves", label: "Transferências da NBA", every: 10 * MIN, url: () => `${ESPN}/basketball/nba/transactions?limit=50`, read: (d) => transactions(d, "#/transferencias/nba"), all: "#/transferencias/nba" },
   // a ESPN não tem as do college: vem do arquivo que a rotina do site atualiza uma vez por dia
   { name: "moves:cfb", lg: "cfb", type: "moves", label: "Transfer portal", every: 60 * MIN, url: (site) => `${site}data/portal-cfb.json`, extra: (site) => `${site}data/cfb.json`, read: (d, cfb) => byConf(portal(d, cfb), cfb), all: "#/transferencias/cfb" },
 ];
@@ -32,17 +33,18 @@ function news(d, lg, league) {
   });
 }
 
-const VERBS = "Signed|Re-signed|Placed|Activated|Reinstated|Designated|Waived|Released|Claimed|Elevated|Acquired|Traded|Hired|Fired|Named|Promoted|Agreed|Reverted|Announced|Terminated|Suspended|Assigned";
+const VERBS = "Signed|Re-signed|Placed|Activated|Reinstated|Designated|Waived|Released|Claimed|Elevated|Acquired|Traded|Hired|Fired|Named|Promoted|Agreed|Reverted|Announced|Terminated|Suspended|Assigned|Converted";
 const SAY = [
-  [/^Signed (.+?) to an? (.+?) contract extension$/, "Renovou: $1"], [/^Re-signed (.+)$/, "Renovou: $1"],
-  [/^Signed (.+?)(?: to (?:the active roster|a contract|an? .*contract))?$/, "Contratou: $1"],
+  [/^Signed (.+?) to an? (.+?) contract extension$/, "Renovou: $1"], [/^Re-signed (.+?)(?: to (?:an? .*(?:contract|extension)|contracts))?$/, "Renovou: $1"],
+  [/^Signed (.+?)(?: to (?:the active roster|a contract|an? .*contract|contracts))?$/, "Contratou: $1"],
+  [/^Converted (?:the contract of )?(.+?)(?:['’]s contract)? to an? .*contract$/, "Novo contrato: $1"],
   [/^Claimed (.+?) off waivers(?: from (?:the )?(.+))?$/, (m, a, b) => `Contratou: ${a} (waivers${b ? `, ex-${b}` : ""})`],
   [/^(?:Waived|Released) (.+)$/, "Dispensou: $1"], [/^Acquired (.+)$/, "Troca, recebeu: $1"], [/^Traded (.+)$/, "Troca, enviou: $1"],
   [/^(?:Hired|Named) (.+)$/, "Comissão técnica, contratou: $1"], [/^Fired (.+)$/, "Comissão técnica, demitiu: $1"], [/^Promoted (.+)$/, "Promoveu: $1"],
 ];
 // Uma frase da ESPN traz vários movimentos e cresce ao longo do dia; cada movimento é um item.
 // Ficam fora practice squad e lista de lesionados: são o vaivém de toda semana.
-function transactions(d) {
+function transactions(d, page) {
   const out = [];
   for (const t of d.transactions) {
     if (!t.team?.id || Date.now() - Date.parse(t.date) > 4 * 86400e3) continue;
@@ -50,7 +52,7 @@ function transactions(d) {
       if (/practice squad|injur|reserve|\bIR\b|\bPUP\b/i.test(s)) continue;
       const rule = SAY.find(([re]) => re.test(s));
       if (!rule) continue;
-      out.push({ id: `${t.team.id}|${s}`, teams: [String(t.team.id)], title: `Transferência · ${t.team.shortDisplayName || t.team.name || t.team.displayName}`, body: s.replace(rule[0], rule[1]), url: `#/transferencias/${t.team.id}` });
+      out.push({ id: `${t.team.id}|${s}`, teams: [String(t.team.id)], title: `Transferência · ${t.team.shortDisplayName || t.team.name || t.team.displayName}`, body: s.replace(rule[0], rule[1]), url: `${page}/${t.team.id}` });
     }
   }
   return out;

@@ -287,6 +287,7 @@ function searchPages() {
   both("Técnicos", (lg) => `#/tecnicos/${lg}`, "tecnico treinador treinadores coach coaches head coach comissao tecnica coaching staff hc oc dc stc coordenador coordenadores coordinator coordinators", { ...ranked, tags: "hc oc dc stc" });
   add("NFL · Classificação", "#/nfl", `nfl classificacao tabela standings table divisoes divisao divisions division conferencias conferences afc nfc campanha record w l wl pct pf pa vitorias derrotas wins losses profissional ${now("nfl")}`);
   add("Playoffs NFL", "#/nfl/playoffs", `${PO} super bowl superbowl sb wild card wildcard wc wcg div divisional champ afccg nfccg repescagem afc nfc ${now("nfl")}`, { tags: "sb wc" });
+  add("Playoffs NBA", "#/nba/playoffs", `${PO} ${LEAGUE_WORDS.nba} play-in playin finals finais serie series final de conferencia ${now("nba")}`);
   add("Simulador de playoffs", "#/nfl/simulador", `${PO} simular simulacao simulator simulation machine cenarios scenarios e se what if escolher vencedores pick winners ${LEAGUE_WORDS.nfl}`);
   add("Palpites dos playoffs", "#/nfl/palpites", `${PO} palpite palpitar bolao aposta apostas picks pick em pickem predictions previsao prediction challenge acertos ${LEAGUE_WORDS.nfl}`);
   add("Para quem torcer", "#/nfl/torcer", `torcida torcendo rooting guide root for secar resultados que ajudam vaga ${PO} ${LEAGUE_WORDS.nfl}`);
@@ -309,6 +310,8 @@ function searchPages() {
   if (typeof renderPrefs === "function") add("Preferências", "#/preferencias", "configuracoes configuracao ajustes opcoes settings preferences options tema theme claro escuro light dark mode pagina inicial home medidas unidades units altura peso height weight metros quilos pes libras");
   if (typeof renderTransactions === "function") add("Transferências NFL", "#/transferencias", "transferencia transacoes transacao transactions transaction transfers trocas troca trades trade contratacoes contratacao contratados signings signing signed dispensas dispensa dispensados cortes cortados cuts released waivers waiver practice squad ps free agency agent agents fa mercado movimentacoes roster moves ir pup elenco profissional");
   if (typeof renderDraft === "function") add("Draft da NFL", "#/draft", "draft drafts pick picks escolha escolhas rodada round primeira prospects prospect calouros rookies rookie mock recrutamento");
+  add("Transferências NBA", "#/transferencias/nba", `transferencia transacoes transactions transfers trocas troca trades trade contratacoes contratacao signings signed dispensas dispensa waived waivers free agency agent mercado movimentacoes two-way ten day g league ${LEAGUE_WORDS.nba}`);
+  add("Draft da NBA", "#/draft/nba", `draft drafts pick picks escolha escolhas rodada round primeira calouros rookies rookie recrutamento ${LEAGUE_WORDS.nba}`);
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   if (typeof notices === "object" && notices.url) add("Código do dono", "#/preferencias/dono", "dono owner administrador admin sem limite de avisos");
   if (typeof notices === "object" && notices.url) add("Avisos", "#/preferencias", "notificacoes notificacao notifications alertas alerta alerts push avisar celular iphone");

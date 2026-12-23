@@ -270,6 +270,7 @@ a.bk-box:hover { color: inherit; box-shadow: 0 0 0 2px var(--accent); }
 .tx-get { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .tx-asset { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 14px; line-height: 1.25; }
 .tx-asset .tx-shot { width: 32px; height: 32px; }
+.tx-from { margin-left: auto; white-space: nowrap; }
 .dr-rounds { display: flex; }
 .dr-rounds button { flex: 1; }
 .dr-n { flex: none; width: 28px; text-align: right; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1525,6 +1526,11 @@ a.rw:hover { color: var(--text); background: var(--panel-2); }
 /* ---------- Basquete ---------- */
 .bb-confs { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1100px) { .bb-confs { grid-template-columns: 1fr 1fr; align-items: start; } .bb-st th, .bb-st td { padding-left: 4px; padding-right: 4px; font-size: 14px; } .bb-st th { font-size: 11px; } }
+.bb-pis { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.bb-pi { display: grid; gap: 7px; align-content: start; }
+.bb-pi .seed { margin-right: 6px; }
+.bb-pi .seed, .bb-pi .team { vertical-align: middle; }
+.bb-pi small { font-size: 12px; line-height: 1.3; }
 .bb-st .seed { margin-right: 6px; }
 .bb-st .team { vertical-align: middle; }
 .bb-st tr.cut td { border-bottom: 2px solid var(--win); }

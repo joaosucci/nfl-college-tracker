@@ -8,7 +8,12 @@ const CONF_PT = { East: "Leste", West: "Oeste" };
 const bbRegular = (p, lg, games) => (p.gp || 0) >= 0.7 * games;
 const bbMade = (att, pct, min) => (p, lg, games) => ((p[att] || 0) * (p[pct] || 0) * (p.gp || 0)) / 100 >= min * games;
 
+// "East 1st Round - Game 6" -> "Leste · 1ª rodada · Jogo 6"
+const BB_NOTE = [[/^NBA (Play-In|Cup)/, "$1"], [/Play-In/, "Play-in"], [/\bEast\b/, "Leste"], [/\bWest\b/, "Oeste"], [/^(Leste|Oeste) (?=\S)(?!- )/, "$1 · "], [/1st Round/, "1ª rodada"], [/Quarterfinals/, "Quartas"], [/Semifinals/, "Semifinal"],
+  [/^NBA Finals/, "Finais da NBA"], [/\bFinals\b/, "Final"], [/Cup Championship/, "Cup · Final"], [/Group Play/, "Fase de grupos"], [/(\d+)th Place vs (\d+)th Place/, "$1º x $2º"], [/8th Seed Game/, "vaga de 8º"], [/Game (\d)$/, "Jogo $1"], [/ - /g, " · "]];
+
 SPORT_KIT.basq = {
+  note: (s) => BB_NOTE.reduce((t, [re, pt]) => t.replace(re, pt), s),
   leaders: [["pts", "Pontos"], ["reb", "Rebotes"], ["ast", "Assistências"], ["tpm", "Bolas de 3"]],
   boards: [
     { g: "Pontuação", items: [
@@ -89,6 +94,85 @@ function renderNBA() {
   };
   app.innerHTML = `<div class="bb-confs">${state.nba.conferences.map(table).join("")}</div>
     <p class="legend">1º ao 6º: playoffs · 7º ao 10º: play-in · JA: jogos atrás do líder</p>`;
+}
+
+// ------------------------------------------------------------------ playoffs
+// Cada par de times da chave é uma série de até 7. O placar da série sai dos jogos da temporada, e "East 1st Round - Game 6",
+// da nota da ESPN, diz a rodada.
+const BB_WINS = 4;
+const bbGameNo = (g) => +(/Game (\d)/.exec(g.note || "") || [])[1] || 0;
+function nbaSeries(games, a, b) {
+  const gs = games.filter((g) => g.k?.startsWith("3-") && g.teams.some((t) => t.id === a) && g.teams.some((t) => t.id === b));
+  const wins = (id) => gs.filter((g) => winnerId(g) === id).length;
+  return { gs, a: wins(a), b: wins(b) };
+}
+// quadro da chave: vitórias de cada time, e o jogo ao vivo, o próximo ou o último da série
+function nbaMatch(games, a, b) {
+  if (!a?.team || !b?.team) return { a, b, cap: "" };
+  const s = nbaSeries(games, a.team.id, b.team.id);
+  if (!s.gs.length) return { a, b, cap: "" };
+  const over = Math.max(s.a, s.b) >= BB_WINS;
+  const live = s.gs.find(isLiveNow);
+  const g = live || (over ? null : s.gs.find((x) => !x.completed)) || s.gs.filter((x) => x.completed).at(-1);
+  const side = (t, w, l) => ({ ...t, score: w, res: over ? (w > l ? "win" : "lose") : "" });
+  const no = bbGameNo(g) ? `Jogo ${bbGameNo(g)} · ` : "";
+  return { a: side(a, s.a, s.b), b: side(b, s.b, s.a), href: gameHref("nba", g.id), live: !!live, cap: live ? `AO VIVO · ${no}${live.status}` : over ? brDate(g.date) : `${no}${brDate(g.date)}${g.tbd ? "" : ` ${new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`}` };
+}
+// 1º x 8º, 4º x 5º, 3º x 6º e 2º x 7º; o 7º e o 8º saem do play-in
+function nbaBracketHTML(confs, games) {
+  const passed = (a, b) => {
+    if (!a?.team || !b?.team) return null;
+    const s = nbaSeries(games, a.team.id, b.team.id);
+    return s.a >= BB_WINS ? a : s.b >= BB_WINS ? b : null;
+  };
+  const first = games.filter((g) => g.k === "3-1");
+  const sides = confs.map((c) => {
+    const bySeed = Object.fromEntries(c.teams.map((t) => [+t.seed, { team: t, seed: +t.seed }]));
+    const byId = Object.fromEntries(c.teams.map((t) => [t.id, t]));
+    // quem veio do play-in só se sabe pelo jogo marcado contra o 1º ou o 2º
+    const fromPlayIn = (top, seed) => {
+      const g = first.find((x) => x.teams.some((t) => t.id === bySeed[top]?.team.id));
+      const t = g && byId[g.teams.find((x) => x.id !== bySeed[top].team.id)?.id];
+      return t ? { team: t, seed } : { fallback: "Play-in" };
+    };
+    const r1 = [[bySeed[1], fromPlayIn(1, 8)], [bySeed[4], bySeed[5]], [bySeed[3], bySeed[6]], [bySeed[2], fromPlayIn(2, 7)]];
+    const w1 = r1.map(([a, b]) => passed(a, b));
+    const r2 = [[w1[0], w1[1]], [w1[2], w1[3]]];
+    const w2 = r2.map(([a, b]) => passed(a, b));
+    const box = (a, b) => nbaMatch(games, a || { fallback: "Vencedor" }, b || { fallback: "Vencedor" });
+    const kids = r1.map(([a, b]) => ({ match: box(a, b) }));
+    const semis = r2.map(([a, b], i) => ({ match: box(a, b), kids: kids.slice(i * 2, i * 2 + 2) }));
+    return { root: { match: box(...w2), kids: semis }, champ: passed(...w2) || { fallback: `Campeão do ${c.name}` } };
+  });
+  return bracketHTML({
+    key: `nba-${state.nba.season}`, left: sides[0].root, right: sides[1].root, final: { match: nbaMatch(games, sides[0].champ, sides[1].champ) },
+    heads: ["1ª rodada", "Semifinal", "Final"], leftTitle: confs[0].name, rightTitle: confs[1].name, finalTitle: "Finais da NBA",
+  });
+}
+// 7º x 8º: quem vence é o 7º. O perdedor enfrenta o vencedor de 9º x 10º pela última vaga.
+function nbaPlayInHTML(confs, games) {
+  const real = games.filter((g) => g.k === "5-1");
+  if (real.length) return `<h2>Play-in</h2><section class="card gl"><div class="gl-list">${real.map((g) => gameRow("nba", g)).join("")}</div></section>`;
+  const pair = (c, x, y, what) => {
+    const team = (n) => { const t = c.teams.find((q) => +q.seed === n); return t ? `<span class="seed">${n}</span>${teamLink("nba", t)}` : ""; };
+    return `<div class="bb-pi"><div>${team(x)}</div><div>${team(y)}</div><small class="muted">${what}</small></div>`;
+  };
+  return `<h2>Play-in</h2><div class="bb-confs">${confs.map((c) => `<div class="card"><h3>${esc(c.name)}</h3><div class="bb-pis">${pair(c, 7, 8, "Quem vence é o 7º; quem perde tem outra chance")}${pair(c, 9, 10, "Quem perde está fora")}</div></div>`).join("")}</div>`;
+}
+const NBA_ODDS = [["playoffs", "Playoffs"], ["playin", "Play-in"], ["confGame", "Final conf."], ["final", "Finais"], ["title", "Título"]];
+async function renderNBAPlayoffs() {
+  const here = location.hash;
+  app.innerHTML = '<p class="muted">Carregando…</p>';
+  await loadSchedule(["nba"]);
+  if (location.hash !== here) return;
+  const games = leagueGames("nba").filter((g) => /^[35]-/.test(g.k || ""));
+  const confs = state.nba.conferences.map((c) => ({ name: CONF_PT[c.abbr] || c.name, teams: c.divisions.flatMap((d) => d.teams) }));
+  const playIn = nbaPlayInHTML(confs, games), started = games.some((g) => g.k !== "5-1");
+  app.innerHTML = `${games.length ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
+    ${nbaBracketHTML(confs, games)}
+    ${playIn}
+    ${started ? "" : oddsHTML("nba", NBA_ODDS, (c) => `Conferência ${CONF_PT[c.abbr] || c.name}`)}`;
+  bindBrackets(app);
 }
 
 // ------------------------------------------------------------------ página do jogo

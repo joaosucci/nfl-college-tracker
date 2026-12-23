@@ -69,7 +69,7 @@ function renderNFLPlayoffs() {
   app.innerHTML = `${nflPostTabs("playoffs")}${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
     ${bracket}
     ${started ? "" : nflPictureHTML()}
-    ${nflOddsHTML()}`;
+    ${oddsHTML("nfl", NFL_ODDS)}`;
   bindBrackets(app);
 }
 
@@ -179,7 +179,7 @@ function nflPictureHTML() {
     ${d.conferences.map(conf).join("")}${gamesHTML}</details>`;
 }
 
-// ------------------------------------------------------------------ Chances de playoff (ESPN FPI)
+// ------------------------------------------------------------------ Chances de playoff (ESPN FPI, ou BPI no basquete)
 const pctTxt = (v) => (v == null ? "—" : v >= 99.95 ? "✓" : v <= 0 ? "—" : v < 0.1 ? "<0,1%" : `${v >= 10 ? Math.min(99, Math.round(v)) : v.toFixed(1).replace(".", ",")}%`);
 const pctCell = (v) => `<td class="odds" style="--p:${Math.max(0, Math.min(100, v || 0))}">${pctTxt(v)}</td>`;
 // probabilidade de vitória pela diferença de FPI (pontos acima de um time médio, campo neutro)
@@ -193,19 +193,21 @@ function oddsUpdated(lg) {
   const u = state[lg]?.odds?.updated;
   return u ? new Date(u).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "";
 }
-function nflOddsHTML() {
-  const o = state.nfl.odds?.teams;
+// cols: [chave, nome da coluna]
+const NFL_ODDS = [["playoffs", "Playoffs"], ["div", "Divisão"], ["divRound", "Divisional"], ["confGame", "Final conf."], ["final", "Super Bowl"], ["title", "Título"]];
+function oddsHTML(lg, cols, confName = (c) => c.name) {
+  const o = state[lg].odds?.teams;
   if (!o) return "";
   const tbl = (c) => {
     const rows = c.divisions.flatMap((d) => d.teams).map((t) => ({ t, o: o[t.id] || {} }))
       .sort((a, b) => (b.o.playoffs || 0) - (a.o.playoffs || 0) || (b.o.title || 0) - (a.o.title || 0));
-    return `<h3>${esc(c.name)}</h3><div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Time</th><th>Proj.</th><th>Playoffs</th><th>Divisão</th><th>Divisional</th><th>Final conf.</th><th>Super Bowl</th><th>Título</th></tr></thead><tbody>
-      ${rows.map(({ t, o: x }) => `<tr><td class="l">${teamLink("nfl", t)}</td><td class="muted">${x.projW != null ? `${Math.round(x.projW)}-${Math.round(x.projW + x.projL) - Math.round(x.projW)}` : ""}</td>${["playoffs", "div", "divRound", "confGame", "final", "title"].map((k) => pctCell(x[k])).join("")}</tr>`).join("")}
+    return `<h3>${esc(confName(c))}</h3><div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Time</th><th>Proj.</th>${cols.map(([, name]) => `<th>${name}</th>`).join("")}</tr></thead><tbody>
+      ${rows.map(({ t, o: x }) => `<tr><td class="l">${teamLink(lg, t)}</td><td class="muted">${x.projW != null ? `${Math.round(x.projW)}-${Math.round(x.projW + x.projL) - Math.round(x.projW)}` : ""}</td>${cols.map(([k]) => pctCell(x[k])).join("")}</tr>`).join("")}
       </tbody></table></div>`;
   };
   return `<details class="sec" open><summary><h2>Chances de playoff</h2></summary>
-    <p class="muted small">ESPN FPI · atualizado em ${esc(oddsUpdated("nfl"))}</p>
-    ${state.nfl.conferences.map(tbl).join("")}</details>`;
+    <p class="muted small">ESPN ${kit(lg).odds} · atualizado em ${esc(oddsUpdated(lg))}</p>
+    ${state[lg].conferences.map(tbl).join("")}</details>`;
 }
 function cfbOddsHTML(seeds, games) {
   const o = state.cfb.odds?.teams;

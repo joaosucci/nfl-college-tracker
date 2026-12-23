@@ -45,18 +45,21 @@ const LEAGUES = {
   nba: {
     name: "NBA", sport: "basq", path: "basketball/nba", board: "", photos: "nba", split: true, pro: true,
     logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nba.png",
-    has: {},
-    notices: ["soon", "start", "quarter", "close", "final", "news"],
+    has: { draft: true },
+    transfers: ["Transferências", "#/transferencias/nba/"],
+    notices: ["soon", "start", "quarter", "close", "final", "moves", "news"],
     games: () => state.nba?.games || [],
-    tabs: [["resumo", "Resumo", "#/nba/resumo"], ["jogos", "Jogos", "#/nba/jogos"], ["tabela", "Classificação", "#/nba"], ["stats", "Estatísticas", "#/estatisticas/nba"], ["mais", "Mais", "#/nba/mais"]],
+    tabs: [["resumo", "Resumo", "#/nba/resumo"], ["jogos", "Jogos", "#/nba/jogos"], ["tabela", "Classificação", "#/nba"], ["playoffs", "Playoffs", "#/nba/playoffs"],
+      ["stats", "Estatísticas", "#/estatisticas/nba"], ["transf", "Transferências", "#/transferencias/nba"], ["mais", "Mais", "#/nba/mais"]],
     more: [["versus", "Comparar", "#/comparar/nba/j"], ["person", "Técnicos", "#/tecnicos/nba"]],
-    pages: { "": () => renderNBA() },
+    pages: { "": () => renderNBA(), playoffs: () => renderNBAPlayoffs() },
   },
 };
 /* O que muda de um esporte para outro nas páginas que servem a todos. Um arquivo por esporte: football.js, basketball.js.
    boards, side, leaders, cols = quadros da aba Estatísticas, o menu dela, os líderes do resumo e as colunas do ranking dos times
    line(p), score(p), highlights(jogadores, time) = resumo, peso e destaques; worth(jogo) = "Vale ver"; lower = quanto menor, melhor; val(quadro, número) = como mostrar
    seeds = até que posição a classificação mostra o seed; schedTypes = tipos de temporada no calendário do time (2 regular, 3 playoffs, 5 play-in)
+   note(texto) = a fase do jogo em português, se a ESPN manda em inglês
    duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
 const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];

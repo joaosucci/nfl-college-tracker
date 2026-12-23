@@ -160,9 +160,9 @@ async function renderTeam(lg, id) {
       <div id="team-next"></div>
       <h2>Destaques do elenco</h2><div id="highlights"><p class="muted">Carregando jogadores…</p></div>`],
     ["jogos", "Jogos", '<div id="schedule"><p class="muted">Carregando jogos…</p></div>'],
-    ["elenco", "Elenco", fa ? `<div class="team-bar"><div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>
-        <a class="btn" href="${LEAGUES[lg].transfers[1]}${esc(id)}">${LEAGUES[lg].transfers[0]}</a>${LEAGUES[lg].has.draft ? `<a class="btn" href="#/draft/ultimo/${esc(id)}">Draft</a>` : ""}</div>
-      <div id="roster"><p class="muted">Carregando elenco…</p></div>` : '<div id="roster"><p class="muted">Carregando elenco…</p></div>'],
+    ["elenco", "Elenco", `<div class="team-bar">${fa ? `<div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>` : ""}
+        <a class="btn" href="${LEAGUES[lg].transfers[1]}${esc(id)}">${LEAGUES[lg].transfers[0]}</a>${LEAGUES[lg].has.draft ? `<a class="btn" href="${txHref("draft", lg)}/ultimo/${esc(id)}">Draft</a>` : ""}</div>
+      <div id="roster"><p class="muted">Carregando elenco…</p></div>`],
     ["comissao", fa ? "Comissão" : "", '<div id="coaches"><p class="muted">Carregando…</p></div>'],
     ...(LEAGUES[lg].has.salary ? [["cap", "Salary cap", '<div id="cap"><p class="muted">Carregando…</p></div>']] : []),
     ["retro", "", ""], // o nome e o conteúdo entram em addRetroTab(), se a temporada do time acabou
