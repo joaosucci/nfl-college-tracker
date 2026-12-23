@@ -67,7 +67,7 @@ async function renderCompare(lg, mode, a, b) {
   if (T[0] && T[1]) {
     const [A, B] = T;
     const sec = (side, title) => `<h3>${title}</h3><table class="cmp2"><tbody>${K.cols[side].map(([k, label, dir]) => line(label, ts[A.id]?.[side]?.[k], ts[B.id]?.[side]?.[k], dir, (v) => teamFmt(k, v), [rk(side, k, dir, A.id), rk(side, k, dir, B.id)])).join("")}</tbody></table>`;
-    const pc = (k) => line(k === "playoffs" ? "Chance de playoff" : "Chance de título", odds[A.id]?.[k], odds[B.id]?.[k], 1, pctTxt);
+    const pc = (k) => line(k === "playoffs" ? "Chance de playoff" : "Chance de título", odds[A.id]?.[k], odds[B.id]?.[k], 1, k === "playoffs" && lg !== "cfb" ? picPct : pctTxt);
     body = `<h3>Geral</h3><table class="cmp2"><tbody>
       <tr><td>${esc(A.record)}</td><td class="mid"><div class="cmp-lab">Campanha</div></td><td>${esc(B.record)}</td></tr>
       ${power.length ? line("Power ranking do site", pIdx[A.id], pIdx[B.id], -1, (v) => (v ? `${v}º` : "—")) : ""}

@@ -1532,6 +1532,7 @@ a.rw:hover { color: var(--text); background: var(--panel-2); }
 .bb-pi .seed, .bb-pi .team { vertical-align: middle; }
 .bb-pi small { font-size: 12px; line-height: 1.3; }
 .bb-st .seed { margin-right: 6px; }
+@media (max-width: 409px) { .bb-st .hide-xs { display: none; } }
 .bb-st .team { vertical-align: middle; }
 .bb-st tr.cut td { border-bottom: 2px solid var(--win); }
 .bb-st tr.cut.in td { border-bottom: 2px dashed var(--line-strong); }

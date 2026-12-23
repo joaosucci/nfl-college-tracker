@@ -140,10 +140,9 @@ function nflPictureHTML() {
   const d = state.nfl;
   const odds = d.odds?.teams || {};
   const pct = (id, k) => odds[id]?.[k];
-  const inPo = (t) => ["*", "z", "y", "x"].includes(t.clincher);
   const inDiv = (t) => ["*", "z"].includes(t.clincher);
   const chance = (v, k) => { const x = picPct(v); return x === "—" ? '<span class="muted">—</span>' : `${x} <span class="pic-k">${k}</span>`; };
-  const row = (t, seed, note) => `<tr><td>${seed}</td><td class="l">${teamLink("nfl", t, t.clincher === "*" ? PIC_SYM.bye : "")}${note ? `<span class="pic-div">${esc(note)}</span>` : ""}</td><td>${esc(t.record)}</td><td>${inPo(t) ? PIC_SYM.po : chance(pct(t.id, "playoffs"), "P")}</td><td>${inDiv(t) ? PIC_SYM.div : chance(pct(t.id, "div"), "D")}</td></tr>`;
+  const row = (t, seed, note) => `<tr><td>${seed}</td><td class="l">${teamLink("nfl", t, t.clincher === "*" ? PIC_SYM.bye : "")}${note ? `<span class="pic-div">${esc(note)}</span>` : ""}</td><td>${esc(t.record)}</td><td>${hasSpot(t) ? PIC_SYM.po : chance(pct(t.id, "playoffs"), "P")}</td><td>${inDiv(t) ? PIC_SYM.div : chance(pct(t.id, "div"), "D")}</td></tr>`;
   const conf = (c) => {
     const all = c.divisions.flatMap((dv) => dv.teams.map((t) => ({ ...t, dname: dv.name })));
     const byId = Object.fromEntries(all.map((t) => [t.id, t]));
@@ -168,7 +167,7 @@ function nflPictureHTML() {
     return { g, stake };
   }).filter((x) => x.stake > 0.05).sort((a, b) => b.stake - a.stake).slice(0, 6);
   const tm = teamMap("nfl");
-  const side = (t) => `<span>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.abbr || t.abbr)}</b> <span class="muted small">${inPo(tm[t.id] || t) ? "100%" : picPct(pct(t.id, "playoffs"))}</span></span>`;
+  const side = (t) => `<span>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.abbr || t.abbr)}</b> <span class="muted small">${hasSpot(tm[t.id] || t) ? "100%" : picPct(pct(t.id, "playoffs"))}</span></span>`;
   const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="card pic-games">${games.map(({ g }) => {
     const [away, home] = g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1));
     return `<a href="${gameHref("nfl", g.id)}">${side(away)}<i>@</i>${side(home)}<span class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</span></a>`;
@@ -181,7 +180,10 @@ function nflPictureHTML() {
 
 // ------------------------------------------------------------------ Chances de playoff (ESPN FPI, ou BPI no basquete)
 const pctTxt = (v) => (v == null ? "—" : v >= 99.95 ? "✓" : v <= 0 ? "—" : v < 0.1 ? "<0,1%" : `${v >= 10 ? Math.min(99, Math.round(v)) : v.toFixed(1).replace(".", ",")}%`);
-const pctCell = (v) => `<td class="odds" style="--p:${Math.max(0, Math.min(100, v || 0))}">${pctTxt(v)}</td>`;
+const pctCell = (v, txt = pctTxt(v)) => `<td class="odds" style="--p:${Math.max(0, Math.min(100, v || 0))}">${txt}</td>`;
+// a ESPN arredonda para 100% antes da hora: vaga garantida é só a do clincher
+const hasSpot = (t) => ["*", "z", "y", "x"].includes(t?.clincher);
+const spotTxt = (t, v) => (hasSpot(t) ? "✓" : picPct(v));
 // probabilidade de vitória pela diferença de FPI (pontos acima de um time médio, campo neutro)
 function winProb(fa, fb, sd = 15) {
   const x = (fa - fb) / (sd * Math.SQRT2);
@@ -202,7 +204,7 @@ function oddsHTML(lg, cols, confName = (c) => c.name) {
     const rows = c.divisions.flatMap((d) => d.teams).map((t) => ({ t, o: o[t.id] || {} }))
       .sort((a, b) => (b.o.playoffs || 0) - (a.o.playoffs || 0) || (b.o.title || 0) - (a.o.title || 0));
     return `<h3>${esc(confName(c))}</h3><div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Time</th><th>Proj.</th>${cols.map(([, name]) => `<th>${name}</th>`).join("")}</tr></thead><tbody>
-      ${rows.map(({ t, o: x }) => `<tr><td class="l">${teamLink(lg, t)}</td><td class="muted">${x.projW != null ? `${Math.round(x.projW)}-${Math.round(x.projW + x.projL) - Math.round(x.projW)}` : ""}</td>${cols.map(([k]) => pctCell(x[k])).join("")}</tr>`).join("")}
+      ${rows.map(({ t, o: x }) => `<tr><td class="l">${teamLink(lg, t)}</td><td class="muted">${x.projW != null ? `${Math.round(x.projW)}-${Math.round(x.projW + x.projL) - Math.round(x.projW)}` : ""}</td>${cols.map(([k]) => (k === "playoffs" ? pctCell(x[k], spotTxt(t, x[k])) : pctCell(x[k]))).join("")}</tr>`).join("")}
       </tbody></table></div>`;
   };
   return `<details class="sec" open><summary><h2>Chances de playoff</h2></summary>
@@ -232,7 +234,7 @@ function teamOddsLine(lg, id) {
   const x = state[lg]?.odds?.teams?.[id];
   if (!x) return "";
   const f = [];
-  if (x.playoffs != null && (lg === "nfl" || x.playoffs > 0)) f.push(`Playoffs <b>${x.playoffs >= 99.95 ? "garantido" : pctTxt(x.playoffs)}</b>`);
+  if (x.playoffs != null && (lg === "nfl" || x.playoffs > 0)) f.push(`Playoffs <b>${lg === "cfb" ? (x.playoffs >= 99.95 ? "garantido" : pctTxt(x.playoffs)) : hasSpot(allTeams(lg).find((t) => t.id === String(id))) ? "garantido" : picPct(x.playoffs)}</b>`);
   if (lg === "nfl" && x.div > 0 && x.div < 99.95) f.push(`Divisão <b>${pctTxt(x.div)}</b>`);
   if (x.final > 0) f.push(`${lg === "nfl" ? "Super Bowl" : "Final"} <b>${pctTxt(x.final)}</b>`);
   if (x.title > 0) f.push(`Título <b>${pctTxt(x.title)}</b>`);
