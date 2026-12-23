@@ -109,7 +109,8 @@ def key(a):
 
 
 def articles(rep):
-    return [a for r in rep.values() if r for part in ("recaps", "news") for a in r.get(part) or []]
+    # "native" = liga com notícias já em português
+    return [a for r in rep.values() if r and not r.get("native") for part in ("recaps", "news") for a in r.get(part) or []]
 
 
 def reuse(rep, old):

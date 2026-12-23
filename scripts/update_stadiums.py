@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Estádio de cada time: nome, cidade, grama/sintético e teto vêm da ESPN; capacidade vem das
-listas de estádios da Wikipedia (NFL e FBS). Grava site/data/stadiums.json.
+listas de estádios da Wikipedia (NFL e FBS). No futebol, tudo vem do artigo da temporada. Grava site/data/stadiums.json.
 
 Estádio quase nunca muda, então por padrão só roda se os dados tiverem mais de 7 dias.
 Uso: python scripts/update_stadiums.py [--force]
@@ -11,6 +11,8 @@ import re
 import sys
 import time
 import urllib.request
+
+import futebol
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "site", "data")
@@ -109,7 +111,7 @@ def main():
             old = json.load(open(OUT))
         except ValueError:
             old = {}
-    if not force and time.time() - old.get("updated", 0) < 7 * 86400:
+    if not force and all(lg in old for lg in futebol.LEAGUES) and time.time() - old.get("updated", 0) < 7 * 86400:
         print("stadiums.json tem menos de 7 dias, nada a fazer")
         return
     result = {"updated": int(time.time())}
@@ -154,6 +156,11 @@ def main():
             result[lg][t["id"]] = entry
         found = sum(1 for e in result[lg].values() if e["capacity"])
         print(f"{lg}: {len(result[lg])} times, {found} com capacidade")
+    for lg in futebol.LEAGUES:
+        d = json.load(open(os.path.join(DATA, f"{lg}.json")))
+        raws = [futebol.wiki(lg, d["season"] + n) for n in (1, 0)]
+        result[lg] = {**old.get(lg, {}), **futebol.stadiums(raws, teams_of(lg))}
+        print(f"{lg}: {len(result[lg])} estádios")
     with open(OUT, "w") as f:
         json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
 

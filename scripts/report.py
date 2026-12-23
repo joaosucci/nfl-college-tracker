@@ -1,7 +1,7 @@
 """Report automático da rodada: os 10 destaques (jogadores e times), calculados pelos números.
 
 NFL: a última semana com todos os jogos encerrados. College: os jogos encerrados nos últimos 7 dias
-(na pós-temporada são os bowls). NBA: os dois últimos dias de jogos. Cada report só é recalculado quando muda o conjunto de jogos,
+(na pós-temporada são os bowls). NBA: os dois últimos dias de jogos. Futebol: a última rodada. Cada report só é recalculado quando muda o conjunto de jogos,
 para não repetir as ~16 chamadas de box score a cada rodada da rotina.
 """
 from __future__ import annotations
@@ -11,10 +11,12 @@ import json
 import os
 import re
 
+import futebol
 import translate
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports"
-SLUG = {"nfl": "football/nfl", "cfb": "football/college-football", "nba": "basketball/nba"}
+SLUG = {"nfl": "football/nfl", "cfb": "football/college-football", "nba": "basketball/nba", **{lg: x["path"] for lg, x in futebol.LEAGUES.items()}}
+PT = "lang=pt&region=br"  # no futebol a ESPN manda as notícias e os lances em português
 
 
 def _num(v):
@@ -181,6 +183,52 @@ def _team_items(lg, away, home, game_txt, event_id, adjust_records):
     return out
 
 
+def _soccer_player_items(lg, summ, game_txt, event_id):
+    out = []
+    for side in summ.get("rosters", []):
+        for a in side.get("roster", []):
+            s = {x["name"]: _int(x.get("value")) for x in a.get("stats", [])}
+            g, ast, saves, against = (s.get(k, 0) for k in ("totalGoals", "goalAssists", "saves", "goalsConceded"))
+            name = a["athlete"].get("displayName")
+            if g >= 3:
+                cat, score, title = "goal", 14 + 4 * g, f"{name} fez {g} gols" if g > 3 else f"{name} fez um hat-trick"
+            elif g + ast >= 3:
+                cat, score, title = "goal", 11 + 3 * g + 2 * ast, f"{name} participou de {g + ast} gols"
+            elif g == 2:
+                cat, score, title = "goal", 14 + ast, f"{name} marcou duas vezes"
+            elif saves >= 6 and against <= 1:
+                cat, score, title = "gk", 6 + saves - 2 * against, f"{name} fechou o gol"
+            else:
+                continue
+            parts = [(g, "gol", "gols"), (ast, "assistência", "assistências"), (saves if cat == "gk" else 0, "defesa", "defesas")]
+            line = ", ".join(f"{n} {one if n == 1 else many}" for n, one, many in parts if n)
+            out.append({"kind": "player", "lg": lg, "id": str(a["athlete"]["id"]), "name": name, "team": str(side["team"]["id"]), "teamAbbr": side["team"].get("abbreviation"),
+                        "game": game_txt, "event": event_id, "cat": cat, "score": score, "title": title, "line": line})
+    return out
+
+
+def _soccer_team_items(lg, summ, home, away, game_txt, event_id, places):
+    """places = {time: posição na tabela}, vazio nas primeiras rodadas, quando a posição ainda não diz nada."""
+    base = {"kind": "team", "lg": lg, "game": game_txt, "event": event_id, "cat": "team"}
+    out, total = [], home["score"] + away["score"]
+    if home["score"] != away["score"]:
+        win, lose = (home, away) if home["score"] > away["score"] else (away, home)
+        base.update(id=win["id"], name=win["name"])
+        margin = win["score"] - lose["score"]
+        if margin >= 3:
+            out.append({**base, "score": 9 + 2 * margin, "title": f"Goleada: {win['name']} {win['score']} a {lose['score']}", "line": game_txt})
+        half = {str(c["team"]["id"]): _int((c.get("linescores") or [{}])[0].get("displayValue", 0)) for c in summ["header"]["competitions"][0]["competitors"]}
+        behind = half.get(lose["id"], 0) - half.get(win["id"], 0)
+        if behind > 0:
+            out.append({**base, "score": 11 + 2 * behind, "title": f"{win['name']} venceu de virada", "line": f"Perdia por {half[lose['id']]} a {half[win['id']]} no intervalo ({game_txt})"})
+        up = places.get(win["id"], 0) - places.get(lose["id"], 0)
+        if up >= 10:
+            out.append({**base, "score": 3 + up, "title": f"Zebra: {win['name']} derrubou quem está no alto", "line": f"{game_txt}. {places[win['id']]}º contra {places[lose['id']]}º na tabela"})
+    if total >= 6:
+        out.append({**base, "id": home["id"], "name": home["name"], "score": 6 + total, "title": f"{home['name']} e {away['name']} fizeram {total} gols", "line": game_txt})
+    return out
+
+
 def _short(txt, n=160):
     """Só o começo do resumo (o texto completo fica no link da ESPN)."""
     txt = (txt or "").strip().lstrip("—- ").strip()
@@ -189,7 +237,7 @@ def _short(txt, n=160):
 
 def news(get_json, lg, n=8):
     try:
-        d = get_json(f"{SITE}/{SLUG[lg]}/news?limit=60")
+        d = get_json(f"{SITE}/{SLUG[lg]}/news?limit=60{'&' + PT if lg in futebol.LEAGUES else ''}")
     except Exception:  # noqa: BLE001
         return []
     out = []
@@ -197,8 +245,10 @@ def news(get_json, lg, n=8):
         url = ((a.get("links") or {}).get("web") or {}).get("href", "")
         if not a.get("headline") or not url or "/betting/" in url or "/fantasy/" in url:
             continue
+        if lg in futebol.LEAGUES and a.get("type") == "Media":
+            continue  # vídeo
         out.append({"headline": a["headline"], "desc": _short(a.get("description")), "url": url.replace("http://", "https://"),
-                    "published": a.get("published"), "kind": _news_kind(a)})
+                    "published": a.get("published"), "kind": (_news_kind_pt if lg in futebol.LEAGUES else _news_kind)(a)})
     # até n de cada tipo
     res, cnt = [], {}
     for a in out:
@@ -225,6 +275,20 @@ def _news_kind(a):
     if HIGHLIGHT_WORDS.search(txt):
         return "highlight"
     return "other"
+
+
+MARKET_PT = re.compile(r"\b(contrat\w+|reforç\w+|renov\w+|renova\w*|empr[ée]st\w+|negoci\w+|transfer\w+|venda|vend\w+|compra\w*|proposta|rescis\w+|acerto|acert\w+|mercado|interess\w+|mira\w*|sondag\w+|anuncia|saída|despede|troca|chega\w*|retorno)\b", re.I)
+INJURY_PT = re.compile(r"\b(les[ãõ]\w+|lesion\w+|machuc\w+|cirurgia\w*|desfal\w+|departamento médico|fratur\w+|ruptura|ligamento\w*|contus\w+|estiramento)\b", re.I)
+HIGHLIGHT_PT = re.compile(r"\b(venc\w+|vit[óo]ria|gole\w+|empat\w+|derrot\w+|perde\w*|virada|gols?|hat-trick|classific\w+|elimin\w+|t[íi]tulo|campe\w+|lideran\w+|rebaix\w+|recorde)\b", re.I)
+
+
+def _news_kind_pt(a):
+    head = a.get("headline", "")
+    if INJURY_PT.search(head):
+        return "injury"
+    if MARKET_PT.search(head):
+        return "market"
+    return "highlight" if HIGHLIGHT_PT.search(head) else "other"
 
 
 MIN_SCORE = 11  # abaixo disso não é destaque de verdade
@@ -271,6 +335,16 @@ def build(lg, events, get_json, label, conferences, prev, clinch_prev=None):
     for ev in events:
         comp = ev["competitions"][0]
         away, home, txt = _brief(comp)
+        if lg in futebol.LEAGUES:
+            txt = f"{home['abbr']} {home['score']} x {away['score']} {away['abbr']}"  # mandante primeiro
+            try:
+                summ = get_json(f"{SITE}/{SLUG[lg]}/summary?event={ev['id']}&{PT}")
+                teams = [t for c in conferences for t in c["teams"]]
+                places = {t["id"]: int(t["seed"]) for t in teams} if all(int(t["gp"] or 0) >= 8 for t in teams) else {}
+                items += _soccer_player_items(lg, summ, txt, str(ev["id"])) + _soccer_team_items(lg, summ, home, away, txt, str(ev["id"]), places)
+            except Exception:  # noqa: BLE001
+                pass
+            continue
         items += _nba_team_items(lg, away, home, txt, str(ev["id"])) if lg == "nba" else _team_items(lg, away, home, txt, str(ev["id"]), adjust_records=True)
         try:
             summ = get_json(f"{SITE}/{SLUG[lg]}/summary?event={ev['id']}")
@@ -369,6 +443,24 @@ def nba_report(get_json, nba, prev):
     return build("nba", events, get_json, "Últimos 2 dias", nba["conferences"], prev)
 
 
+def soccer_report(get_json, lg, d, data_dir, prev):
+    """Futebol: a última rodada com pelo menos metade dos jogos encerrada, tirada do calendário salvo."""
+    with open(os.path.join(data_dir, f"schedule-{lg}.json"), encoding="utf-8") as f:
+        weeks = json.load(f)["weeks"]
+    played = [w for w in weeks if sum(1 for g in w["games"] if g.get("c")) * 2 >= len(w["games"])]
+    if not played:
+        return {**(prev or {"label": "", "events": [], "items": [], "clinched": [], "recaps": []}), "native": True}
+    week = max(played, key=lambda w: sorted(g["d"] for g in w["games"])[len(w["games"]) // 2])
+    done = {g["i"]: g["d"] for g in week["games"] if g.get("c")}
+    left = len(week["games"]) - len(done)
+    label = week["n"] + (f" (falta{'m' if left > 1 else ''} {left} jogo{'s' if left > 1 else ''})" if left else "")
+    if prev and prev.get("events") == sorted(done) and prev.get("label") == label:
+        return prev
+    days = {(dt.datetime.fromisoformat(x.replace("Z", "+00:00")) - dt.timedelta(hours=5)).strftime("%Y%m%d") for x in done.values()}
+    events = [e for day in sorted(days) for e in get_json(f"{SITE}/{SLUG[lg]}/scoreboard?dates={day}").get("events", []) if e["id"] in done]
+    return {**build(lg, events, get_json, label, d["conferences"], prev), "native": True}
+
+
 def run(get_json, boards, data, data_dir):
     """data = { liga: dados } só das ligas atualizadas agora; as outras ficam como estavam."""
     path = os.path.join(data_dir, "report.json")
@@ -379,7 +471,8 @@ def run(get_json, boards, data, data_dir):
         except ValueError:
             old = {}
     make = {"nfl": lambda: nfl_report(get_json, boards, data["nfl"], old.get("nfl")), "cfb": lambda: cfb_report(get_json, data["cfb"], old.get("cfb")),
-            "nba": lambda: nba_report(get_json, data["nba"], old.get("nba"))}
+            "nba": lambda: nba_report(get_json, data["nba"], old.get("nba")),
+            **{lg: lambda lg=lg: soccer_report(get_json, lg, data[lg], data_dir, old.get(lg)) for lg in futebol.LEAGUES}}
     out = {}
     for lg in make:
         out[lg] = old.get(lg)

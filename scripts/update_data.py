@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfbd  # noqa: E402  (complemento do college via CollegeFootballData)
+import futebol  # noqa: E402
 import nba  # noqa: E402
 import report  # noqa: E402  (report automático da rodada)
 import schedule  # noqa: E402  (calendário da temporada inteira)
@@ -119,9 +120,10 @@ def standing_row(entry: dict) -> dict:
 # ---------------------------------------------------------------- jogos recentes
 
 def scoreboards() -> dict:
-    """Placar atual de cada liga: a semana corrente na NFL e no college (FBS), o dia na NBA."""
+    """Placar atual de cada liga: a semana corrente na NFL e no college (FBS), o dia na NBA e no futebol."""
     out = {}
-    for key, url in (("nfl", f"{SITE}/nfl/scoreboard"), ("cfb", f"{SITE}/college-football/scoreboard?groups=80&limit=300"), ("nba", f"{nba.SITE}/scoreboard")):
+    for key, url in (("nfl", f"{SITE}/nfl/scoreboard"), ("cfb", f"{SITE}/college-football/scoreboard?groups=80&limit=300"), ("nba", f"{nba.SITE}/scoreboard"),
+                     *((lg, f"{futebol.site(lg)}/scoreboard") for lg in futebol.LEAGUES)):
         try:
             out[key] = get_json(url)
         except RuntimeError:
@@ -161,7 +163,7 @@ def should_update(boards: dict, hours: float) -> bool:
     return False
 
 
-GAME_HOURS = {"nfl": 3.5, "cfb": 3.5, "nba": 2.5}   # duração aproximada de um jogo
+GAME_HOURS = {"nfl": 3.5, "cfb": 3.5, "nba": 2.5, **{lg: 2 for lg in futebol.LEAGUES}}   # duração aproximada de um jogo
 SETTLE_HOURS = 8   # a ESPN ainda corrige estatísticas depois do jogo: atualiza mais uma vez
 
 
@@ -659,15 +661,19 @@ def update_cfb(board: dict, now: str) -> dict:
     return cfb
 
 
-def update_nba(board: dict, now: str) -> dict:
-    d = nba.standings(get_json, standing_row)
-    write("players-nba.json", nba.players(get_json, d["season"]))
-    # o placar da ESPN traz só um dia, e de manhã ainda é o da véspera: guarda ontem e hoje, na data de lá
+def two_days(board: dict, site: str) -> list:
+    """O placar da ESPN traz só um dia, e de manhã ainda é o da véspera: guarda ontem e hoje, na data de lá."""
     events = {e["id"]: e for e in board.get("events", [])}
     east = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)
     for day in (east - dt.timedelta(days=1), east):
-        events.update({e["id"]: e for e in get_json(f"{nba.SITE}/scoreboard?dates={day:%Y%m%d}").get("events", [])})
-    d["games"] = [game_brief(e) for e in events.values()]
+        events.update({e["id"]: e for e in get_json(f"{site}/scoreboard?dates={day:%Y%m%d}").get("events", [])})
+    return [game_brief(e) for e in events.values()]
+
+
+def update_nba(board: dict, now: str) -> dict:
+    d = nba.standings(get_json, standing_row)
+    write("players-nba.json", nba.players(get_json, d["season"]))
+    d["games"] = two_days(board, nba.SITE)
     d["updated"] = now
     d["odds"] = fetch_odds(nba.PATH, d["season"])
     d["teamStats"] = nba.team_stats(get_json)
@@ -675,8 +681,22 @@ def update_nba(board: dict, now: str) -> dict:
     return d
 
 
+COACHES = {}  # técnicos do futebol, que vêm junto com os outros dados da liga
+
+
+def update_soccer(lg: str):
+    def update(board: dict, now: str) -> dict:
+        d, players, COACHES[lg] = futebol.build(lg, get_json, dt.datetime.now(dt.timezone.utc), load_saved(f"{lg}.json"))
+        write(f"players-{lg}.json", players)
+        d["games"] = [g for g in two_days(board, futebol.site(lg)) if g["status"] != "Postponed"]
+        d["updated"] = now
+        print(f"{futebol.LEAGUES[lg]['name']}: {sum(len(c['teams']) for c in d['conferences'])} times")
+        return d
+    return update
+
+
 # Liga nova: a chave é a do LEAGUES do site (site/leagues.js) e a função devolve o que vai em data/<liga>.json.
-UPDATES = {"nfl": update_nfl, "cfb": update_cfb, "nba": update_nba}
+UPDATES = {"nfl": update_nfl, "cfb": update_cfb, "nba": update_nba, **{lg: update_soccer(lg) for lg in futebol.LEAGUES}}
 
 
 def update_all(lgs: list, boards: dict, saved: dict, now: str) -> tuple[dict, list]:
@@ -723,11 +743,13 @@ def main() -> int:
         coaches["cfb"] = {tid: {"head": h, "staff": []} for tid, h in HEAD_COACHES["cfb"].items()}
     if data.get("nba"):
         coaches["nba"] = nba.coaches(get_json, data["nba"], head_coach, coaches.get("nba", {}))
+    for lg, found in COACHES.items():
+        coaches[lg] = {**coaches.get(lg, {}), **found}
     write("coaches.json", coaches)
-    report.run(get_json, boards, {lg: d for lg, d in data.items() if d}, DATA_DIR)
     for lg in lgs:
         name = f"schedule-{lg}.json"
         write(name, schedule.run(lg, get_json, load_saved(name), dt.datetime.now(dt.timezone.utc)))
+    report.run(get_json, boards, {lg: d for lg, d in data.items() if d}, DATA_DIR)  # depois do calendário: o do futebol lê a rodada de lá
     # a liga que falhou fica com a hora antiga, e a próxima rodada tenta de novo
     write("meta.json", {"updated": now, "leagues": {**{lg: t for lg, t in seen.items() if t}, **{lg: now for lg in lgs if lg not in failed}}})
     return 0
