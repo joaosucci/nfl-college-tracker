@@ -68,6 +68,18 @@ function renderLeagueMore(lg) {
   app.innerHTML = `<h2 class="sr-only">Mais</h2><div class="tiles">${LEAGUE_MORE[lg].map(([ic, name, href]) => `<a href="${href}">${icon(ic)}<span>${name}</span></a>`).join("")}</div>`;
 }
 
+// líderes da temporada: um quadro só, com a troca entre as quatro estatísticas
+const LEADERS = [["pyd", "Passe"], ["ryd", "Corrida"], ["recyd", "Recepção"], ["sacks", "Sacks"]];
+let leaderTab = "pyd";
+const leadersHTML = (top3) => `<div class="seg fill lead-tabs">${LEADERS.map(([k, name]) => `<button type="button" data-lead="${k}" class="${k === leaderTab ? "on" : ""}">${name}</button>`).join("")}</div>${LEADERS.map(([k]) => `<div data-lead-of="${k}" ${k === leaderTab ? "" : "hidden"}>${top3(k)}</div>`).join("")}`;
+app.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-lead]");
+  if (!b) return;
+  leaderTab = b.dataset.lead;
+  app.querySelectorAll("[data-lead]").forEach((x) => x.classList.toggle("on", x === b));
+  app.querySelectorAll("[data-lead-of]").forEach((x) => { x.hidden = x.dataset.leadOf !== leaderTab; });
+});
+
 async function renderLeagueHome(lg) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
@@ -78,7 +90,7 @@ async function renderLeagueHome(lg) {
   const row = (n, pic, name, sub, value, href) => `<a class="top-row" href="${href}"><span class="top-n">${n}</span>${pic}<span class="top-name"><b>${esc(name)}</b>${sub ? `<span class="muted small">${esc(sub)}</span>` : ""}</span><strong>${value}</strong></a>`;
   const next = leagueGames(lg).filter((g) => g.state !== "post").map((g) => ({ g })).sort(liveFirst).slice(0, 3);
   const items = (rep[lg]?.items || []).filter((it, i, xs) => xs.findIndex((x) => x.event === it.event) === i).slice(0, 3);
-  const leaders = (k) => players.filter((p) => p[k]).sort((a, b) => b[k] - a[k]).slice(0, 3)
+  const top3 = (k) => players.filter((p) => p[k]).sort((a, b) => b[k] - a[k]).slice(0, 3)
     .map((p, i) => row(i + 1, img(tm[p.t]?.logo), p.n, `${p.p || ""} · ${tm[p.t]?.short || ""}`, num(p[k]), playerHref(lg, p.id))).join("");
   const title = Object.entries(state[lg].odds?.teams || {}).filter(([id, o]) => o.title && tm[id]).sort((a, b) => b[1].title - a[1].title).slice(0, 3)
     .map(([id, o], i) => row(i + 1, img(tm[id].logo), tm[id].short, tm[id].record, `${num(o.title)}%`, `#/time/${lg}/${id}`)).join("");
@@ -87,7 +99,7 @@ async function renderLeagueHome(lg) {
   paint(`<div class="gl-all home">
     ${card("Próximos jogos", `#/${lg}/jogos`, "Todos os jogos", next.length ? `<div class="gl-list">${next.map((x) => gameRow(lg, x.g, true)).join("")}</div>` : "")}
     ${card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : "")}
-    ${card("Jardas passadas", `#/estatisticas/${lg}`, "Todas as estatísticas", leaders("pyd"))}
+    ${card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.length ? leadersHTML(top3) : "")}
     ${rk ? card(rk === state[lg].rankings.cfp ? "Ranking CFP" : "Ranking AP", `#/${lg}/rankings`, "Rankings completos", ranking) : ""}
     ${card("Chance de título", `#/${lg}/playoffs`, "Playoffs", title)}
   </div>`);

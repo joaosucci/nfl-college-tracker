@@ -24,6 +24,14 @@ cd site && python3 -m http.server 8000
 # abra http://localhost:8000
 ```
 
+## Testes
+
+`tests/site.test.js` abre as páginas principais nos tamanhos de celular, tablet e computador, com os dados salvos e sem a ESPN. Roda em cada pull request e antes de cada publicação; se falhar, o site continua na versão anterior.
+
+```bash
+npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
+```
+
 ## Atualizar na hora
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
@@ -47,6 +55,11 @@ nas temporadas de 2021 a 2025). `site/simulator.js` tem as duas telas: o simulad
 
 `site/highlights.js` escolhe as 5 jogadas que mais mudaram a chance de vitória (dado da ESPN) de um jogo encerrado e passa em
 sequência no campo animado (`site/playfield.js`). Se faltar jogada decisiva, completa com as pontuações.
+
+## Faltas nas jogadas
+
+`site/fouls.js` transforma o nome da falta, no texto da jogada, em botão que abre a explicação da página Regras. O texto vem de
+`PENALTIES` e `CFB_DIFF` (`site/rules.js`); falta nova precisa entrar também em `FOULS`.
 
 ## Transferências
 
