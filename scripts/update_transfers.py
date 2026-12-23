@@ -97,7 +97,7 @@ def country(cell: str) -> str:
     return m[1].strip().lower()[:3] if m and len(m[1].strip()) == 3 else ""
 
 
-COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("c", r"(moving|transferred|loaned|signed)? ?(from|to)\b|^(from|to|club)"), ("d", r"^(date|start|start date)$"), ("v", r"fee|value"), ("k", r"^type|^notes?"))
+COLS = (("n", r"^(player|name)"), ("p", r"^pos"), ("c", r"(moving|transferred|loaned|signed)? ?(from|to)\b|^(from|to|club)"), ("d", r"^((entry|exit|transfer|start|effective) )?date$|^start$"), ("v", r"fee|value"), ("k", r"^type|^notes?"))
 
 
 def club_rows(raw: str) -> list:
@@ -135,7 +135,7 @@ def club_rows(raw: str) -> list:
             terms = f"{words(get('v'))} {words(get('k'))}"
             free_agent = re.search(r"unattached|free agent|retired|released|without club|^[-–—?]*$|^none$|tbd", club, re.I)
             out.append((m[2].lower().endswith("in"), {
-                "d": day_of(get("d")) or (min(cites) if cites else None), "n": name, "p": position(words(get("p"))),
+                "d": day_of(get("d")) if "d" in cols else min(cites, default=None), "n": name, "p": position(words(get("p"))),
                 "club": "" if free_agent else club, "c": country(get("c")), "k": kind(terms, "loan" in m[2].lower()), "v": money(terms)}))
     return out
 
