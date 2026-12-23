@@ -142,7 +142,11 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 .nt-group .nt-all { margin-bottom: 8px; }
 .nt-group .nt-team .sw-row { padding-left: 12px; }
 .pref[data-claim] input { flex: 1; min-width: 0; text-align: left; font-size: 16px; cursor: text; }
-.pref[hidden] { display: none; }
+.pref[hidden], .quiet[hidden] { display: none; }
+.pref [data-morning] { margin-left: 6px; font-weight: 400; }
+.quiet { display: flex; gap: 16px; padding: 0 0 12px; }
+.quiet label { display: flex; align-items: center; gap: 8px; }
+.quiet select { font-size: 16px; }
 .follow [data-star].on { background: var(--gold); border-color: var(--gold); color: #fff; }
 [data-bell].on, .bowls [data-bell].on { color: var(--gold); border-color: var(--gold); }
 .lg-head, .fav-lg { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
