@@ -434,6 +434,24 @@ def cup_weeks(games: list) -> list:
     return sorted(out, key=lambda w: w["games"][0]["d"])
 
 
+# Jogos antigos que a ESPN guarda errado, conferidos na Wikipedia. Valores na ordem visitante, mandante:
+# s = placar, pk = pênaltis, w = id de quem passou sem jogo, a = o que houve; None apaga.
+FIXES = {
+    "183791": {"pk": [5, 4]},  # 2005, Athletico-PR x Cerro Porteño
+    "197089": {"pk": [3, 5]},  # 2006, Libertad x Tigres
+    "197654": {"pk": [3, 4]},  # 2006, São Paulo x Estudiantes
+    "218874": {"s": ["0", "2"], "pk": [2, 4]},  # 2007, Grêmio x Defensor: os pênaltis vinham somados ao placar
+    "267369": {"s": None, "c": None, "e": None, "st": "pre", "w": "2684", "a": "San Luis desistiu"},  # 2009
+    "267368": {"e": None, "w": "2026", "a": "Guadalajara desistiu"},
+    "419840": {"s": ["0", "0"], "c": 1, "st": "post", "a": "Volta suspensa no intervalo"},  # 2015, Boca x River
+    # quartas de 2016
+    "448512": {"s": ["0", "1"]}, "448510": {"s": ["0", "1"]}, "448509": {"s": ["1", "2"]},
+    "448507": {"s": ["1", "1"]}, "448506": {"s": ["1", "3"]}, "448505": {"s": ["1", "2"]},
+    "511434": {"s": ["0", "3"], "a": "Santos punido com 3 a 0 na ida"},  # 2018
+}
+DROP = {"267426", "267427", "267418", "267419"}  # 2009: jogos dos mexicanos que não houve, repetidos na ESPN
+
+
 def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
     """Mata-mata das temporadas que já acabaram: {"teams": {id: [sigla, nome, escudo]}, "seasons": {ano: {"weeks", "top"}}}. Só baixa o que falta."""
     cup = LEAGUES[lg]["cup"]
@@ -451,7 +469,8 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
         for e in events:
             if e["season"]["year"] == espn and phase(e["season"].get("slug"))[0] in KNOCKOUT:
                 g = brief(e, out["teams"])
-                if g:
+                if g and g["i"] not in DROP:
+                    g = {k: v for k, v in {**g, **FIXES.get(g["i"], {})}.items() if v is not None}
                     games.append((e["season"]["slug"], {k: v for k, v in g.items() if k not in ("l", "x", "n", "b")}))
         weeks = cup_weeks(games)
         if not any(w["k"] == "fin" for w in weeks):
