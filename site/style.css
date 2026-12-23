@@ -1933,7 +1933,10 @@ table.f1-tbl { width: 100%; }
   .only-sm { display: revert; }
   .f1-tbl small.only-sm { display: block; }
   .f1-tbl .hide-sm { display: none; }
-  .f1-tbl th, .f1-tbl td { padding-left: 5px; padding-right: 5px; }
+  .f1-tbl th, .f1-tbl td { padding-left: 3px; padding-right: 3px; }
+  .f1-tbl th { font-size: 11px; letter-spacing: 0; }
+  .f1-tbl td.l { white-space: normal; }
+  .f1-tbl .n { width: 24px; }
   .f1-face, .team-top > img.f1-face, .team-top > .f1-face { width: 56px; height: 56px; }
   .f1-in { min-width: 56px; }
   .f1-map { width: 96px; }

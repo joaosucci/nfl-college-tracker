@@ -46,6 +46,8 @@ const f1Next = () => f1Weeks.find((w) => !w.off && !f1Over(w));
 const f1Last = () => [...f1Weeks].reverse().find((w) => !w.off && f1Over(w));
 
 const f1Sum = (e, k) => (e.sessions.find((s) => s.k === k)?.rows || []);
+// pole oficial; punição pode fazer outro largar em primeiro
+const f1Pole = (e) => e.pole || f1Sum(e, "race").find((r) => r.g === 1)?.a;
 // posição e pontos de quem está na linha, para as tabelas de etapa a etapa
 const f1Pos = (r) => (!r ? "" : r.o === "dnf" ? "Ab" : r.o === "dns" ? "NL" : r.o === "dsq" ? "DSQ" : r.p);
 const f1Gain = (r) => { const n = r.g && !r.o ? r.g - r.p : 0; return n ? `<span class="f1-gain ${n > 0 ? "pos" : "neg"}">${n > 0 ? "▲" : "▼"}${Math.abs(n)}</span>` : ""; };
@@ -241,8 +243,8 @@ function f1Stats(d) {
       if (r.p === 1) x.w += 1;
       if (r.p <= 3 && !r.o) x.pod += 1;
       if (r.p <= 10 && !r.o) x.top10 += 1;
-      if (r.g === 1) x.pole += 1;
-      if (r.b) x.fl += 1;
+      if (r.a === f1Pole(e)) x.pole += 1;
+      if (r.b != null) x.fl += 1;
       if (r.o === "dnf") x.dnf += 1;
       if (r.g && !r.o) { x.gain += r.g - r.p; x.sumP += r.p; x.fin += 1; }
     });
@@ -343,7 +345,7 @@ async function f1Past(lg, year) {
       app.innerHTML = `${head}${f1Races("f1", y, d.events.map((e) => { const r = f1Sum(e, "race"); return { ...e, k: e.id, y, team: r[0]?.t, games: e.sessions.map((s) => ({ i: s.i, k: s.k, d: s.d, e: s.d, st: "post", c: 1, top: s.rows?.slice(0, 3).map((x) => x.a) })) }; }).map((w) => (w.games.length ? w : { ...w, games: [{ i: w.k, k: "race", d: w.date, e: w.date, st: "post" }] })), d.drivers)}`;
     } else if (f1PastTab === "equipes") {
       const t = {};
-      d.events.forEach((e) => f1Sum(e, "race").forEach((r) => { const x = (t[r.t] = t[r.t] || { w: 0, pod: 0, pole: 0 }); x.w += r.p === 1; x.pod += r.p <= 3 && !r.o; x.pole += r.g === 1; }));
+      d.events.forEach((e) => f1Sum(e, "race").forEach((r) => { const x = (t[r.t] = t[r.t] || { w: 0, pod: 0, pole: 0 }); x.w += r.p === 1; x.pod += r.p <= 3 && !r.o; x.pole += r.a === f1Pole(e); }));
       app.innerHTML = `${head}${f1Table(d.stand.t.map(([name, pts], i) => [i + 1, f1TeamBy(name)?.id, name, name, pts, t[name]?.w, t[name]?.pod, t[name]?.pole]), true)}`;
     } else app.innerHTML = `${head}${f1Table(d.stand.d.map(([id, pts], i) => [i + 1, id, f1Name(id, d.drivers), by[id]?.team, pts, by[id]?.w, by[id]?.pod, by[id]?.pole]))}`;
     app.querySelector("[data-f1-past]").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) { f1PastTab = b.dataset.p; draw(); } });
@@ -357,7 +359,7 @@ function f1Result(s, people) {
   const who = (r) => `<td class="l"><a class="f1-who" href="#/time/f1/${esc(r.a)}">${f1Of(r.t)}<span><b>${esc(f1Name(r.a, people))}${f1Star(r.a)}</b><small>${esc(r.t || "")}</small></span></a></td>`;
   const pos = (r) => `<td class="n">${f1Pos(r)}</td>`;
   if (race) {
-    const best = rows.find((r) => r.b), pits = rows.some((r) => r.s);
+    const best = rows.find((r) => r.b != null), pits = rows.some((r) => r.s);
     const gap = (r) => (r.o ? `<span class="muted">${F1_OUT[r.o]}${r.o === "dnf" && r.l ? `<small>volta ${r.l + 1}</small>` : ""}</span>` : r.x ? f1T(r.x) : r.v ? `+${f1Times(r.v, "volta", "voltas")}` : f1T(r.d));
     return `<div class="card"><table class="f1-tbl res"><thead><tr><th class="n">#</th><th class="l">Piloto</th><th>Largada</th>${pits ? '<th class="hide-sm">Paradas</th>' : ""}<th>Tempo</th><th>Pts</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.o ? "out" : ""}">${pos(r)}${who(r)}<td>${r.g || ""} ${f1Gain(r)}</td>${pits ? `<td class="hide-sm">${r.s || ""}</td>` : ""}<td>${gap(r)}</td><td><b>${r.pt ? f1Pts(r.pt) : ""}</b></td></tr>`).join("")}</tbody></table>
       ${best ? `<p class="f1-note"><span>Volta mais rápida</span> <b>${esc(f1Short(best.a, people))}</b> ${f1T(best.b)}</p>` : ""}</div>`;
@@ -518,7 +520,7 @@ SPORT_KIT.auto = {
       add("Grid", "#/f1/grid", "grid lineup equipes escuderias times pilotos 2026 2027 contratados transferencias");
       add("Campeões", "#/f1/campeoes", "campeao campeoes titulos historia recordes champions senna piquet fittipaldi schumacher hamilton fangio");
       add("Temporadas passadas", "#/temporadas/f1/ultima", "historico arquivo anos anteriores past seasons");
-      f1Weeks.filter((w) => !w.off).forEach((w) => add(`${w.n} ${w.y}`, f1Href(w), "gp grande premio grand prix etapa corrida", { base: 0.1 }));
+      f1Weeks.filter((w) => !w.off).forEach((w) => add(`${w.n} ${w.y}`, f1Href(w), `gp grande premio grand prix etapa corrida ${w.v || ""}`, { base: 0.1 }));
     },
   },
 };
