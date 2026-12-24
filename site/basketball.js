@@ -202,7 +202,7 @@ function bbFlowHTML(d, lg, home, away) {
     else if (who) runs.push(run = { who, pts, q: x.q });
     a0 = x.a; h0 = x.h;
   });
-  const lim = Math.max(10, max, -min) * 1.12, W = 1000, HT = 220;
+  const lim = Math.max(10, max, -min) * 1.4, W = 1000, HT = 220; // a folga deixa livre o rótulo de cada quarto
   const X = (t) => (Math.max(0, Math.min(t, total)) / total) * W, Y = (v) => HT / 2 - (v / lim) * (HT / 2);
   let path = `M0,${HT / 2}`;
   xs.forEach((x) => { path += `H${X(x.t).toFixed(1)}V${Y(x.h - x.a).toFixed(1)}`; });
