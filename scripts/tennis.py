@@ -55,7 +55,7 @@ TOURS = {
     "401": ("Praga", "", "250", "dura"), "1002": ("Hamburgo", "", "250", "saibro"), "1067": ("Memphis", "", "250", "dura"), "341": ("Monterrey", "", "500", "dura"), "887": ("Guadalajara", "", "500", "dura"),
     "1005": ("SP Open", "", "250", "dura"), "811": ("Seul", "", "250", "dura"), "1009": ("Singapura", "", "500", "dura"), "381": ("Wuhan", "", "1000", "dura"), "345": ("Osaka", "", "250", "dura"), "963": ("Ningbo", "", "500", "dura"),
     "232": ("Guangzhou", "", "250", "dura"), "264": ("Tóquio", "", "500", "dura"), "380": ("Hong Kong", "", "250", "dura"), "889": ("Chennai", "", "250", "dura"),
-    "425": ("Olimpíada do Rio", "OLI", "OLI", "dura"), "771": ("Olimpíada", "OLI", "OLI", ""),
+    "425": ("Olimpíada", "OLI", "OLI", "dura"), "771": ("Olimpíada", "OLI", "OLI", ""),
 }
 FINALS = {"339", "382", "276", "865", "395"}  # têm fase de grupos
 SLAMS = {"154": "ao", "172": "rg", "188": "wi", "189": "us"}
@@ -65,7 +65,36 @@ OLD_TOUR = {"701", "702", "704", "709", "737", "740", "742", "745", "746", "766"
 # a ESPN trocou o id de vários torneios ao longo dos anos: id de hoje -> os antigos
 OLD_IDS = {"970": "336 340 406 610 931", "925": "30 316 215 923", "611": "766 902", "25": "208 934 317 282", "256": "279 359", "711": "6 216 410 935", "375": "985 409 376", "411": "45 251 788 936", "713": "327 328 412", "413": "41 343 952", "414": "303 319 938", "421": "46 290 953 898", "718": "47 266 417", "888": "39 362 416", "959": "21 223 418 698", "415": "117 250 939", "444": "305 234 397 940", "400": "26 196 372", "338": "113", "942": "40 350", "1002": "782 841", "306": "135 247", "304": "81", "866": "394 390 988", "811": "399 233", "401": "278 704", "524": "224 378", "382": "276"}
 SAME = {old: new for new, olds in OLD_IDS.items() for old in olds.split()}
-MOVED = {"110": ("Marselha", 2026), "440": ("Antuérpia", 2025)}  # torneio que mudou de cidade: nome antigo e o ano da mudança
+MOVED = {"110": [("Marselha", 2026)], "440": [("Antuérpia", 2025)], "708": [("Nur-Sultan", 2022), ("Astana", 2024)]}  # torneio que mudou de cidade: nome antigo e o ano da mudança
+# Correções do que a ESPN tem errado ou não tem, conferidas com os artigos de cada temporada na Wikipedia
+# torneio do circuito que cairia fora por ter id de WTA 125 ou por vir só no placar da ATP: (nome, categorias)
+EXTRA_TOUR = {
+    "208-2010": ("Dubai", {"m": "500", "w": ""}), "216-2011": ("Acapulco", {"m": "500", "w": ""}), "216-2012": ("Acapulco", {"m": "500", "w": ""}), "394-2016": ("Nottingham", {"w": ""}),
+    "781-2021": ("Parma", {"w": ""}), "774-2021": ("Gdynia", {"w": ""}), "783-2021": ("Cluj-Napoca", {"w": ""}), "786-2021": ("Portoroz", {"w": ""}), "790-2021": ("Courmayeur", {"w": ""}),
+    "774-2022": ("Varsóvia", {"w": ""}), "786-2022": ("Portoroz", {"w": ""}), "896-2022": ("Parma", {"w": ""}), "774-2023": ("Varsóvia", {"w": ""}), "1032-2024": ("Bogotá", {"w": "250"}),
+    "366-2012": ("Olimpíada", {"m": "OLI", "w": "OLI"}),
+}
+NOT_TOUR = {"483-2019", "704-2020", "710-2020", "811-2021", "874-2022", "874-2023", "900-2022", "900-2023", "1002-2024", "227-2025", "525-2025"}  # WTA 125 e challengers
+# finais que a ESPN não tem: ano -> linhas de past-ten.json (sem id, o torneio não tem página)
+EXTRA_FINALS = {
+    2007: [["", "Bad Gastein", "2007-07-29", {"w": ""}, {"2": ["378", "Francesca Schiavone", "ita", "Yvonne Meusburger", "6-1 6-4"]}]],
+    2008: [["", "Olimpíada", "2008-08-17", {"m": "OLI", "w": "OLI"}, {"1": ["261", "Rafael Nadal", "esp", "Fernando Gonzalez", "6-3 7-6(7-2) 6-3"], "2": ["377", "Elena Dementieva", "rus", "Dinara Safina", "3-6 7-5 6-3"]}]],
+    2013: [["", "Düsseldorf", "2013-05-25", {"m": "250"}, {"1": ["352", "Juan Monaco", "arg", "Jarkko Nieminen", "6-4 6-3"]}]],
+    2022: [["", "Pune", "2022-02-06", {"m": "250"}, {"1": ["2109", "João Sousa", "por", "Emil Ruusuvuori", "7-6(11-9) 4-6 6-1"]}]],
+}
+# placar da final do ponto de vista do primeiro lado, e quem venceu, quando a ESPN parou no meio ou errou: (torneio, tipo) -> (campeão, placar dele)
+FINAL_FIX = {
+    ("6-2007", "1"): ("356", "6-3 7-6(7-2)"), ("231-2008", "2"): ("342", "7-6(7-2) 7-6(7-5)"), ("336-2012", "1"): ("235", "6-1 6-3"), ("361-2012", "2"): ("947", "6-3 6-1"),
+    ("283-2013", "1"): ("1317", "6-3 6-7(2-7) 6-3"), ("47-2013", "1"): ("261", "7-6(10-8) 7-6(7-3)"), ("369-2014", "2"): ("1638", "6-2 4-6 6-3"), ("22-2014", "1"): ("", "6-3 6-4"),
+    ("12-2015", "1"): ("235", "7-6(7-4) 5-7 7-6(7-4)"), ("396-2016", "1"): ("264", "6-4 7-6(13-11)"), ("208-2016", "2"): ("636", "6-0 6-2"), ("232-2016", "2"): ("1726", "6-4 3-6 6-4"),
+    ("385-2016", "2"): ("213", "7-6(7-3) 6-2"), ("375-2017", "1"): ("1852", "7-5 6-4"), ("25-2017", "1"): ("235", "6-3 6-2"), ("215-2017", "2"): ("1929", "6-3 6-1"),
+    ("237-2018", "2"): ("824", "6-7(5-7) 7-6(7-3) 7-6(8-6)"), ("110-2024", "1"): ("", "6-4 6-3"),
+}
+# A ESPN deu a tenistas novos o id de quem já tinha parado: id -> (último ano do antigo, nome, país). O antigo passa a ser 9000000 + id
+OLD_OWNER = {"440": (2015, "Victor Hanescu", "rom"), "3548": (2018, "Mirjana Lucic-Baroni", "cro"), "5029": (2019, "", ""), "543": (2007, "", ""), "766": (2007, "", ""), "3308": (2007, "", ""),
+             "1119": (2008, "", ""), "1955": (2013, "", ""), "2673": (2016, "", ""), "2904": (2014, "", ""), "3659": (2018, "", "")}
+NICK = {"2028": "Bia", "296": "Nole Djoko", "3782": "Carlitos"}  # para a busca
+SPELL = {"Shenzen": "Shenzhen", "Challener": "Challenger", "Rio de janeiro": "Rio de Janeiro", "Sao Paulo": "São Paulo", "Budapset": "Budapest", "Solvenia": "Slovenia"}
 SPONSOR = re.compile(r" (?:presented|powered|sponsored|présenté|presentado) (?:by|por|par) .*| \[Postponed\]", re.I)
 
 
@@ -142,7 +171,8 @@ def compact(c: dict, rnd: int, people: dict) -> list:
 
 def round_of(ev: dict, c: dict) -> int:
     """Rodada; em anos antigos a fase de grupos dos torneios de fim de ano vem sem ela."""
-    return int((c.get("round") or {}).get("id") or (15 if tid_of(ev) in FINALS else 0))
+    r = int((c.get("round") or {}).get("id") or (15 if tid_of(ev) in FINALS else 0))
+    return 7 if r == 9 else r  # na Olimpíada, 9 é a disputa do ouro (e 8 a do bronze, que fica de fora)
 
 
 def tid_of(ev: dict) -> str:
@@ -162,21 +192,22 @@ def cats(tid: str, tour: str, year: int, now_year: int) -> dict | None:
 def year_of(get_json, year: int, now_year: int) -> list:
     """Torneios do ano nos dois circuitos, cada um uma vez, já sem os WTA 125: [(evento, categorias)]."""
     seen, out = {}, []
-    for tour in ("atp", "wta"):
-        for ev in get_json(f"{SITE}/{tour}/scoreboard?dates={year}&limit=1000").get("events", []):
-            if not ev["id"].endswith(f"-{year}") or re.search(r"Davis Cup|ATP Cup|Team Cup|Fed Cup", ev["name"]):
+    # Doha de 2012 e 2013 começou em dezembro, e a ESPN só o tem no ano anterior
+    for tour, y in [(t, y) for y in ((year, year - 1) if year in (2012, 2013) else (year,)) for t in ("atp", "wta")]:
+        for ev in get_json(f"{SITE}/{tour}/scoreboard?dates={y}&limit=1000").get("events", []):
+            if not ev["id"].endswith(f"-{year}") or ev["id"] in NOT_TOUR or re.search(r"Davis Cup|ATP Cup|Team (Cup|Championships)|Fed Cup", ev["name"]):
                 continue
-            c = cats(tid_of(ev), tour, year, now_year)
+            c = dict(EXTRA_TOUR[ev["id"]][1]) if ev["id"] in EXTRA_TOUR else cats(tid_of(ev), tour, year, now_year)
             if c is None:
                 continue
             if ev["id"] in seen:
-                seen[ev["id"]].update({} if tid_of(ev) in TOURS else c)
+                seen[ev["id"]].update({} if tid_of(ev) in TOURS or ev["id"] in EXTRA_TOUR else c)
                 continue
             seen[ev["id"]] = c
             out.append((ev, c))
     # às vezes a ESPN repete um torneio, vazio, com outro id
     known = {ev["name"] for ev, _ in out if tid_of(ev) in TOURS}
-    return sorted((x for x in out if tid_of(x[0]) in TOURS or x[0]["name"] not in known), key=lambda x: x[0]["date"])
+    return sorted((x for x in out if tid_of(x[0]) in TOURS or x[0]["name"] not in known or any(g["competitions"] for g in x[0].get("groupings", []))), key=lambda x: x[0]["date"])
 
 
 def main_draw(ev: dict, cat: dict, people: dict) -> list:
@@ -190,12 +221,39 @@ def main_draw(ev: dict, cat: dict, people: dict) -> list:
                 continue
             m = compact(c, round_of(ev, c), people)
             t = TOUR[m[1]]
+            if ev["id"] == "366-2012" and not "2012-07" < m[3] < "2012-09":
+                continue  # a ESPN juntou a Olimpíada com o torneio de Shenzhen
             key = (m[1], m[2], frozenset(m[5:7])) if m[5] and m[6] and m[2] != 15 else m[0]
             if key in seen or (t != "x" and t not in cat):
                 continue
             seen.add(key)
             out.append(m)
-    return out
+    return repair(ev, out)
+
+
+def repair(ev: dict, ms: list) -> list:
+    """Conserta a chave: uma final por categoria, a partida que ninguém fechou e o que está em FINAL_FIX."""
+    for k in TOUR:
+        finals = sorted((m for m in ms if m[1] == k and m[2] == 7), key=lambda m: (m[8] == 2 and m[9] >= 0, m[3]))
+        for m in finals[:-1]:
+            m[2] = 6  # às vezes as semifinais vêm marcadas como final
+        if finals and finals[-1][9] >= 0:
+            ms = [m for m in ms if m not in finals[:-1] or m[8] == 2]  # final repetida que ficou sem resultado
+        for m in finals[-1:]:
+            who_, score = FINAL_FIX.get((ev["id"], k), ("", ""))
+            if score:
+                m[9] = m[5:7].index(who_) if who_ else m[9]
+                m[7] = score if m[9] == 0 else flip(score)
+    for m in ms:
+        if m[8] == 0 and m[5] and m[6]:
+            on = [n for n in (0, 1) if any(x[1] == m[1] and m[2] < x[2] < 15 and m[5 + n] in x[5:7] and x[8] == 2 for x in ms)]
+            if len(on) == 1:
+                m[8:10] = [2, on[0]]  # seguiu na chave sem a ESPN ter o resultado
+    return ms
+
+
+def flip(score: str) -> str:
+    return " ".join(re.sub(r"(\d+)-(\d+)(?:\((\d+)-(\d+)\))?", lambda x: f"{x[2]}-{x[1]}" + (f"({x[4]}-{x[3]})" if x[3] else ""), s) for s in score.split())
 
 
 def final_of(ms: list, kind: str):
@@ -206,15 +264,17 @@ def champion(m: list, people: dict) -> list:
     """[id, nome, país, vice, placar do ponto de vista do campeão]"""
     w, l = (m[5], m[6]) if m[9] == 0 else (m[6], m[5])
     name = lambda p: " / ".join(people[i][0] if "-" not in p else people[i][0].split()[-1] for i in p.split("-"))  # noqa: E731
-    score = m[7] if m[9] == 0 else " ".join(re.sub(r"(\d+)-(\d+)(?:\((\d+)-(\d+)\))?", lambda x: f"{x[2]}-{x[1]}" + (f"({x[4]}-{x[3]})" if x[3] else ""), s) for s in m[7].split())
+    score = m[7] if m[9] == 0 else flip(m[7])
     return [w, name(w), people[w.split("-")[0]][1], name(l), score + {"ret": " des.", "wo": "W.O."}.get(m[10], "")]
 
 
 def tour_name(ev: dict) -> str:
     tid = SAME.get(tid_of(ev), tid_of(ev))
-    if int(ev["id"].split("-")[1]) < MOVED.get(tid, ("", 0))[1]:
-        return MOVED[tid][0]
-    return TOURS[tid][0] if tid in TOURS else re.sub(r"^(ATP|WTA)( & WTA| Tour)? ", "", SPONSOR.sub("", ev["name"]))
+    if ev["id"] in EXTRA_TOUR:
+        return EXTRA_TOUR[ev["id"]][0]
+    if old := next((n for n, y in MOVED.get(tid, []) if int(ev["id"].split("-")[1]) < y), None):
+        return old
+    return TOURS[tid][0] if tid in TOURS else re.sub("|".join(SPELL), lambda m: SPELL[m[0]], re.sub(r"^(ATP|WTA)( & WTA| Tour)? ", "", SPONSOR.sub("", ev["name"]))).strip()
 
 
 def brief(ev: dict, cat: dict, ms: list, people: dict) -> dict:
@@ -276,6 +336,8 @@ def athletes(rank: dict, tours: list, people: dict) -> list:
         w, l = wl.get(i, (0, 0))
         last = re.sub(r" (Jr|Sr|I{2,3})\.?$", "", name).split()
         t = {"id": i, "name": name, "short": f"{name[0]}. {' '.join(last[1:])}" if len(last) > 1 else name, "abbr": last[-1][:12], "cc": cc, "record": f"{w}-{l}", "logo": f"https://a.espncdn.com/i/headshots/tennis/players/full/{i}.png"}
+        if i in NICK:
+            t["nick"] = NICK[i]
         if r:
             t.update({"seed": r["rk"], "rk": r["rk"], "pts": r["pts"], "prev": r["prev"], "age": r["age"]})
         teams[k].append(t)
@@ -294,13 +356,18 @@ def past(get_json, saved: dict, h2h: dict, season: int) -> tuple[dict, dict]:
         for ev, cat in year_of(get_json, y, season):
             people: dict = {}
             ms = main_draw(ev, cat, people)
+            for i, (until, name, cc) in OLD_OWNER.items():
+                if y <= until and i in people:
+                    people[new := str(9000000 + int(i))] = [name, cc]
+                    for m in ms:
+                        m[5:7] = [new if p == i else p for p in m[5:7]]
             won = {k: champion(f, people) for k in ("1", "2") if (f := final_of(ms, k))}
             when_ = max((m[3] for m in ms if m[2] == 7), default=ev["endDate"])[:10]
             # em alguns anos a ESPN repete o torneio com outro id: mesma final, mesma semana
-            fresh = {k: c for k, c in won.items() if (k, c[0], c[3], c[4]) not in seen}
+            fresh = {k: c for k, c in won.items() if (k, c[0], c[3], c[4], when_[:7]) not in seen}
             if won and not fresh:
                 continue
-            seen |= {(k, c[0], c[3], c[4]) for k, c in fresh.items()}
+            seen |= {(k, c[0], c[3], c[4], when_[:7]) for k, c in fresh.items()}
             if fresh:
                 rows.append([ev["id"], tour_name(ev), when_, cat, fresh])
             for m in ms:
@@ -311,7 +378,7 @@ def past(get_json, saved: dict, h2h: dict, season: int) -> tuple[dict, dict]:
                 w = [m[5], m[6]][m[9]]
                 x[0 if w == a else 1] += 1
                 x[2] = (x[2] + [[y, tour_name(ev), m[2], champion(m, people)[4], int(w)]])[-4:]
-        saved = {**saved, str(y): sorted(rows, key=lambda r: r[2])}
+        saved = {**saved, str(y): sorted(rows + EXTRA_FINALS.get(y, []), key=lambda r: r[2])}
         h2h = {"until": y, "pairs": pairs}
     return saved, h2h
 
@@ -363,7 +430,7 @@ def games(board: dict) -> list:
     for e in board.get("events", []):
         cat = cats(e["id"].split("-")[0], "wta" if "~l:900~" in e.get("uid", "") else "atp", 9999, 9999)
         kind = str((e.get("competitionType") or {}).get("id"))
-        if cat is None or TOUR.get(kind) not in {*cat, "x"} or e.get("round") not in ROUNDS:
+        if cat is None or TOUR.get(kind) not in {*cat, "x"} or e.get("round") not in {*ROUNDS, 9}:
             continue
         by.setdefault((e["id"], br_day(e["date"])), []).append(e)
     return day_games([(i, d, min(e["date"] for e in es), max(e["date"] for e in es), sum(e["status"] != "post" for e in es)) for (i, d), es in by.items()])

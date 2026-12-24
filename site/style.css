@@ -1300,7 +1300,7 @@ h1 + .seg.fill { margin-top: 10px; }
 .gr-top .br-tv { flex: none; margin-left: auto; }
 .gl-empty { padding: 34px 16px; color: var(--muted); text-align: center; }
 .gl-more { display: grid; place-items: center; min-height: 42px; border-top: 1px solid var(--line); color: var(--accent); font-weight: 600; font-size: 15px; }
-.gl-pad { padding: 4px 12px; }
+.gl-pad, ul.news.gl-pad { padding: 4px 12px; }
 .home .rep-top { grid-template-columns: 1fr; }
 .home .rep-card:last-child { border-bottom: 0; }
 .top-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; }
