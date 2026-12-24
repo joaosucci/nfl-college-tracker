@@ -77,6 +77,26 @@ async function checkSize(browser, base, name, [width, height]) {
       if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");
     }
   }));
+  // o placar que chega depois aparece no resumo da liga, e a aba escolhida em Líderes continua aberta
+  const home = await ctx.newPage();
+  for (const lg of ["nfl", "cfb", "nba", "bra", "eng"]) {
+    await home.goto("about:blank");
+    await home.goto(`${base}/#/${lg}/resumo`);
+    await home.waitForSelector(".gl.card", { timeout: 15000 }).catch(() => problems.push(`${name} resumo ${lg}: não carregou`));
+    const r = await home.evaluate(async (lg) => {
+      const g = leagueGames(lg).find((x) => x.state === "pre" && !(state[lg].postGames || []).some((y) => y.id === x.id) && x.teams.every((t) => t.id));
+      if (!g) return "";
+      const tabs = document.querySelectorAll("[data-lead]");
+      tabs[1]?.click();
+      const now = { ...g, state: "in", teams: g.teams.map((t, i) => ({ ...t, score: String(871 + i) })) };
+      state[lg].games = [now, ...(state[lg].games || []).filter((x) => x.id !== g.id)];
+      route(true);
+      await new Promise((ok) => setTimeout(ok, 300));
+      if (!document.getElementById("app").innerText.includes("871")) return "o placar novo não apareceu";
+      return tabs[1] && !tabs[1].classList.contains("on") ? "a aba de Líderes voltou para a primeira" : "";
+    }, lg);
+    if (r) problems.push(`${name} resumo ${lg}: ${r}`);
+  }
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
   await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", ...id])), [`ufc:${ufcId}`, `f1:${f1Id}`, `f1:${f1Team}`, `ten:${tenM}`]);
