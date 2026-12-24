@@ -48,14 +48,33 @@ function tnFrom(c, kind, round, st, court) {
   return [String(c.competitionId || c.id), String(kind), +round, date, court || "", side(a), side(b), score, { pre: 0, in: 1, post: 2 }[st.state] || 0, a.winner ? 0 : b.winner ? 1 : -1, off, seed(a), seed(b)];
 }
 const TN_ROUNDS = new Set([1, 2, 3, 4, 5, 6, 7, 15]);
+const tnPhase = (r) => (+r === 9 ? 7 : +r || 0); // na Olimpíada, 9 é a disputa do ouro (e 8 a do bronze, que fica de fora)
+// a ESPN deu a tenistas novos o id de quem já tinha parado: id -> último ano do antigo, nome e país. Igual a OLD_OWNER em scripts/tennis.py
+const TN_OLD_OWNER = { 440: [2015, "Victor Hanescu", "rom"], 3548: [2018, "Mirjana Lucic-Baroni", "cro"], 5029: [2019], 543: [2007], 766: [2007], 3308: [2007], 1119: [2008], 1955: [2013], 2673: [2016], 2904: [2014], 3659: [2018] };
+// conserta a chave de um torneio: igual a repair() em scripts/tennis.py. "won" traz os campeões já conferidos
+function tnRepair(ms, year, won = {}) {
+  ms.forEach((m) => [5, 6].forEach((i) => { m[i] = tnIds(m[i]).map((id) => { const o = TN_OLD_OWNER[id]; if (!o || year > o[0]) return id; tn.people[9e6 + +id] = [o[1] || "Não identificado", o[2] || ""]; return String(9e6 + +id); }).join("-"); }));
+  const done = (m) => m[8] === 2 && m[9] >= 0, drop = new Set();
+  Object.keys(TN_KIND).forEach((k) => {
+    const finals = ms.filter((m) => m[1] === k && m[2] === 7).sort((a, b) => done(a) - done(b) || (a[3] < b[3] ? -1 : 1)), last = finals.pop();
+    finals.forEach((m) => { if (m[8] !== 2 && done(last)) drop.add(m); m[2] = 6; });
+    const n = last && won[k] ? [last[5], last[6]].indexOf(won[k][0]) : -1;
+    if (n < 0) return;
+    last[9] = n;
+    if (/^[\d() -]+$/.test(won[k][4])) last[7] = n ? tnTurn(won[k][4]) : won[k][4];
+  });
+  // seguiu na chave sem a ESPN ter o resultado
+  ms.forEach((m) => { const on = m[8] === 0 && m[5] && m[6] ? [0, 1].filter((n) => ms.some((x) => x[1] === m[1] && x[2] > m[2] && x[2] < 15 && x[8] === 2 && [x[5], x[6]].includes(m[5 + n]))) : []; if (on.length === 1) { m[8] = 2; m[9] = on[0]; } });
+  return ms.filter((m) => !drop.has(m));
+}
 // placar do dia: junta as partidas e devolve os dias de torneio mexidos, como eventos da aba Jogos
 function tnBoard(json) {
   tnReady();
   const touched = new Set();
   (json.sports || []).flatMap((s) => s.leagues || []).flatMap((l) => l.events || []).forEach((e) => {
     const kind = String(e.competitionType?.id), g = tnTour(e.id), st = e.fullStatus?.type;
-    if (!TN_SIDE[kind] || !TN_ROUNDS.has(e.round) || e.competitors?.length !== 2 || !st || !g || (TN_SIDE[kind] !== "x" && !(TN_SIDE[kind] in g.t))) return;
-    const m = tnFrom(e, kind, e.round, st, /^[^-]+ - (.+)$/.exec(e.notes?.[0]?.type || "")?.[1]), old = tn.tours[e.id]?.[m[0]];
+    if (!TN_SIDE[kind] || !TN_ROUNDS.has(tnPhase(e.round)) || e.competitors?.length !== 2 || !st || !g || (TN_SIDE[kind] !== "x" && !(TN_SIDE[kind] in g.t))) return;
+    const m = tnFrom(e, kind, tnPhase(e.round), st, /^[^-]+ - (.+)$/.exec(e.notes?.[0]?.type || "")?.[1]), old = tn.tours[e.id]?.[m[0]];
     // o placar do dia não traz o país de quem joga dupla nem o seed de todos
     if (old) [11, 12].forEach((i) => { m[i] ||= old[i]; });
     (tn.tours[e.id] ||= {})[m[0]] = m;
@@ -162,7 +181,8 @@ function tnH2H(d, a, b) {
   return { a: n[a], b: n[b], list: list.slice(-4).reverse() };
 }
 // placar do ponto de vista de quem venceu
-const tnFlip = (m) => (m[9] ? m[7].replace(/(\d+)-(\d+)(?:\((\d+)-(\d+)\))?/g, (_, p, q, r, s) => `${q}-${p}${r ? `(${s}-${r})` : ""}`) : m[7]) + (m[10] === "ret" ? " des." : "");
+const tnTurn = (score) => score.replace(/(\d+)-(\d+)(?:\((\d+)-(\d+)\))?/g, (_, p, q, r, s) => `${q}-${p}${r ? `(${s}-${r})` : ""}`);
+const tnFlip = (m) => (m[9] ? tnTurn(m[7]) : m[7]) + (m[10] === "ret" ? " des." : "");
 const tnScore = (s) => esc(s.replace(/\b1-0\((\d+-\d+)\)/, "$1").replace(/\((\d+)-(\d+)\)/g, (_, p, q) => `(${Math.min(p, q)})`));
 function tnCompare(a, b, h, now) {
   const [x, y] = [a, b].map((id) => tnAth(id) || {}), rows = [["Ranking", x.rk ? `${x.rk}º` : "", y.rk ? `${y.rk}º` : ""], ["Temporada", x.record, y.record]].filter(([, p, q]) => now && (p || q));
@@ -264,18 +284,20 @@ async function renderTnTour(lg, arg) {
   // qualquer torneio desde 2007 abre pelo endereço da ESPN
   const fetchAll = async () => {
     const d = await espn(`${espnSite(lg)}/scoreboard/${encodeURIComponent(tid)}`), past = g ? null : ((await tnFile("past-ten"))[year] || []).find((r) => r[0] === tid);
-    g ||= { i: tid, n: past?.[1] || d.name, d: d.date, e: d.endDate, t: past?.[3] || { m: "", w: "" }, s: "", c: (d.venue?.displayName || "").split(", ").slice(-2), old: true };
-    const seen = new Set(), fresh = {};
+    g ||= { i: tid, n: past?.[1] || d.name, d: d.date, e: d.endDate, t: past?.[3] || { m: "", w: "" }, s: "", c: tid === "366-2012" ? ["Londres", "Great Britain"] : (d.venue?.displayName || "").split(", ").slice(-2), old: true };
+    const seen = new Set(), found = [], fresh = {};
     (d.groupings || []).filter((x) => /^(mens|womens)-(singles|doubles)$|^mixed-doubles$/.test(x.grouping.slug)).forEach((x) => x.competitions.forEach((c) => {
-      const kind = String(c.type?.id), r = +c.round?.id || (/^(339|382|276|865|395)-/.test(tid) ? 15 : 0);
+      const kind = String(c.type?.id), r = tnPhase(c.round?.id) || (/^(339|382|276|865|395)-/.test(tid) ? 15 : 0);
       if (!TN_SIDE[kind] || !TN_ROUNDS.has(r) || c.competitors?.length !== 2 || (TN_SIDE[kind] !== "x" && !(TN_SIDE[kind] in g.t))) return;
+      if (tid === "366-2012" && !(c.date > "2012-07" && c.date < "2012-09")) return; // a ESPN juntou a Olimpíada com o torneio de Shenzhen
       const m = tnFrom(c, kind, r, c.status.type, c.venue?.court), key = m[5] && m[6] && r !== 15 ? `${kind}|${r}|${[m[5], m[6]].sort().join("|")}` : m[0];
       if (seen.has(key)) return;
       seen.add(key);
       const old = tn.tours[tid]?.[m[0]];
       if (old) [11, 12].forEach((i) => { m[i] ||= old[i]; });
-      fresh[m[0]] = m;
+      found.push(m);
     }));
+    tnRepair(found, year, past?.[4]).forEach((m) => { fresh[m[0]] = m; });
     if (Object.keys(fresh).length) tn.tours[tid] = fresh;
     if (g.old) Object.values(fresh).filter((m) => m[5] && m[6]).map(tnDayOf).sort().forEach((d) => { (g.y ||= {})[d] = [1]; });
     if (g.old && !g.o) { g.o = {}; const all = Object.values(fresh); Object.keys(TN_SIDE).forEach((k) => { const n = [1, 2, 3, 4].map((r) => all.filter((m) => m[1] === k && m[2] === r).length), r = n.findLastIndex(Boolean) + 1; if (r && n[r - 1] <= 8 && all.some((m) => m[1] === k && m[2] === 5)) g.o[k] = r; }); }
@@ -333,11 +355,13 @@ async function renderTnTour(lg, arg) {
   }, 20e3);
 }
 // campeões do torneio ano a ano, pelo nome: alguns trocaram de id na ESPN
+const tnYear = (r) => r[0].split("-")[1] || r[2].slice(0, 4);
+const tnTo = (id) => (id ? ` href="${tnPageHref(id)}"` : ""); // final que a ESPN não tem: sem página
 async function tnHistory(g) {
   const d = await tnFile("past-ten"), box = document.getElementById("tn-hist");
   if (!box) return;
-  const rows = [...Object.values(tn.briefs).filter((x) => x.w).map((x) => [x.i, x.n, "", x.t, x.w]), ...Object.values(d).flat()].filter((r) => r[1] === g.n), years = [...new Set(rows.map((r) => r[0].split("-")[1]))].sort().reverse();
-  const cell = (y, k) => { const r = rows.find((x) => x[0].endsWith(`-${y}`) && x[4][k]); return r ? `<a href="${tnPageHref(r[0])}">${mmaFlag(r[4][k][2])}${esc(tnBrief(r[4][k][1]))}</a>` : ""; };
+  const rows = [...Object.values(tn.briefs).filter((x) => x.w).map((x) => [x.i, x.n, "", x.t, x.w]), ...Object.values(d).flat()].filter((r) => r[1] === g.n), years = [...new Set(rows.map(tnYear))].sort().reverse();
+  const cell = (y, k) => { const r = rows.find((x) => tnYear(x) === y && x[4][k]); return r ? `<a${tnTo(r[0])}>${mmaFlag(r[4][k][2])}${esc(tnBrief(r[4][k][1]))}</a>` : ""; };
   const ks = ["1", "2"].filter((k) => rows.some((r) => r[4][k]));
   box.innerHTML = years.length ? `<table class="tn-grp tn-hist"><thead><tr><th class="l">Ano</th>${ks.map((k) => `<th class="l">${TN_KIND[k][0]}</th>`).join("")}</tr></thead><tbody>${years.map((y) => `<tr><td class="l">${y}</td>${ks.map((k) => `<td class="l">${cell(y, k)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : '<p class="gl-empty">Primeira edição desde 2007.</p>';
 }
@@ -464,12 +488,12 @@ async function renderTnPlayer(lg, id) {
   const t = teamMap(lg)[id], name = t?.name || a.displayName || tnName(id) || Object.values(past).flat().flatMap((r) => Object.values(r[4])).find((w) => w[0] === id)?.[1];
   if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este tenista agora.</p>'; return; }
   const wonNow = Object.values(tn.briefs).filter((g) => +g.i.split("-")[1] >= state.ten.season).flatMap((g) => ["1", "2"].filter((k) => g.w?.[k]?.[0] === id).map(() => [g.i, g.n, g.e.slice(0, 10), g.t])), side = state.ten.conferences.find((c) => c.teams.some((x) => x.id === id))?.k;
-  const titles = [...wonNow, ...Object.values(past).flat().filter((r) => Object.values(r[4]).some((w) => w[0] === id)).reverse()], women = side === "w" || (!side && Object.values(past).flat().some((r) => r[4][2]?.[0] === id));
+  const titles = [...wonNow, ...Object.values(past).flat().filter((r) => Object.values(r[4]).some((w) => w[0] === id)).reverse()].filter((r) => !/^865-/.test(r[0])), women = side === "w" || (!side && Object.values(past).flat().some((r) => r[4][2]?.[0] === id));
   const slams = [...(champs.total?.m || []), ...(champs.total?.w || [])].find((x) => x[2] === id)?.[3] || titles.filter((r) => Object.values(r[3]).includes("GS")).length;
   const s = Object.fromEntries((st?.splits?.categories || []).flatMap((c) => c.stats || []).map((x) => [x.name, x])), v = (k) => s[k]?.displayValue, cc = t?.cc || /500\/([a-z]+)\.png/.exec(a.flag?.href || "")?.[1] || tnCC(id);
   const year = tnOf(id), dbl = tnOf(id, true).filter((x) => x.m[1] > 2), next = [...tnOf(id, true)].reverse().find((x) => x.m[8] < 2 && tnNoon(x.m[3]) > new Date(Date.now() - 36 * 36e5).toISOString());
   const facts = [["Ranking", t?.rk ? `${t.rk}º` : ""], ["Pontos", t?.pts ? num(t.pts) : ""], ["Temporada", t?.record && t.record !== "0-0" ? t.record : ""], ["Carreira", +v("singlesWon") ? `${v("singlesWon")}-${v("singlesLost")}` : ""], ["Títulos", v("singlesTitles") || (titles.length ? String(titles.length) : "")], ["Grand Slams", slams ? String(slams) : ""]].filter(([, x]) => x);
-  const dob = a.dateOfBirth ? new Date(a.dateOfBirth).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "", place = a.birthPlace?.summary || [a.birthPlace?.city, a.birthPlace?.country].filter(Boolean).join(", ");
+  const dob = a.dateOfBirth ? new Date(a.dateOfBirth).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "", place = (a.birthPlace?.summary || [a.birthPlace?.city, a.birthPlace?.country].filter(Boolean).join(", ")).trim().replace("Rio de janeiro", "Rio de Janeiro").replace("Sao Paulo", "São Paulo");
   const bio = [["Idade", a.age ? `${a.age} anos${dob ? ` (${dob})` : ""}` : ""], ["Altura", fmtHeight(a.displayHeight)], ["Peso", fmtWeight(a.displayWeight)], ["Mão", { Right: women ? "Destra" : "Destro", Left: women ? "Canhota" : "Canhoto" }[(a.hand?.displayValue || "").split("-")[0].trim()] || ""],
     ["Nasceu em", place.replace(/, ([^,]+)$/, (_, c) => `, ${natPT(c)}`)], ["Profissional desde", a.debutYear || ""], ["Títulos em duplas", +v("doublesTitles") ? v("doublesTitles") : ""], ["Prêmios", s.prize?.value ? `US$ ${num(Math.round(s.prize.value))}` : ""]].filter(([, x]) => x);
   // resultados por torneio, do mais novo para o mais antigo
@@ -483,14 +507,14 @@ async function renderTnPlayer(lg, id) {
   year.filter(({ tid, m }) => +tid.split("-")[1] > (h2h.until || 0) && m[8] === 2 && m[9] >= 0 && m[10] !== "wo").forEach(({ m }) => { const { won, rival } = tnVersus(id, m); (met[rival] ||= [0, 0])[won ? 0 : 1]++; });
   const rivals = Object.entries(met).filter(([q, x]) => x[0] + x[1] > 2 && tnName(q)).sort((x, y) => y[1][0] + y[1][1] - x[1][0] - x[1][1]).slice(0, 12), rival = ([q, x]) => tnPerson("", { id: q, name: tnName(q), cc: tnCC(q) }, tnRank(q) ? `${tnRank(q)}º` : "", `<span class="${x[0] > x[1] ? "pos" : x[0] < x[1] ? "neg" : ""}">${x[0]}-${x[1]}</span>`);
   const byYear = {};
-  titles.forEach((r) => (byYear[r[0].split("-")[1]] ||= []).push(r));
+  titles.forEach((r) => (byYear[tnYear(r)] ||= []).push(r));
   app.innerHTML = `<div class="team-head mma-head">${tnPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1><div class="muted">${mmaFlag(cc)}${esc(tnCountry(cc) || natPT(a.citizenship || ""))}</div></div>${t ? followHTML(`${lg}:${id}`) : ""}</div>${t ? panelHTML(`${lg}:${id}`) : ""}
     ${facts.length ? `<div class="f1-facts facts tn-facts">${facts.map(([k, x]) => `<div class="fact"><b>${esc(x)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
     ${next ? `<h2>${next.m[8] === 1 ? "Jogando agora" : "Próximo jogo"}</h2><div class="card gl"><a class="gl-head" href="${tnPageHref(next.tid, tnDayOf(next.m))}"><b>${esc(next.g.n)}</b><span>${tnRound(next.g, next.m[1], next.m[2])}</span></a>${tnMatch(next.tid, next.m, true)}</div>` : ""}
     ${list(year, `Temporada ${state.ten.season}`)}${list(dbl, "Duplas")}
     <div class="mma-two">${rivals.length ? `<section><h2>Adversários mais frequentes</h2><div class="card gl">${rivals.slice(0, 5).map(rival).join("")}${rivals.length > 5 ? `<details class="mma-more"><summary>Mais adversários</summary>${rivals.slice(5).map(rival).join("")}</details>` : ""}</div></section>` : ""}
     ${bio.length ? `<section><h2>Perfil</h2><div class="card"><dl class="bio">${bio.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join("")}</dl></div></section>` : ""}</div>
-    ${titles.length ? `<h2>Títulos${Object.keys(byYear).at(0) <= 2008 ? " desde 2007" : ""}</h2><div class="card tn-titles">${Object.entries(byYear).reverse().map(([y, xs]) => `<div><b>${y}</b><span>${xs.map((r) => `<a href="${tnPageHref(r[0])}"${Object.values(r[3]).includes("GS") ? ' class="gs"' : ""}>${esc(r[1])}</a>`).join("")}</span></div>`).join("")}</div>` : ""}`;
+    ${titles.length ? `<h2>Títulos${Object.keys(byYear).at(0) <= 2008 ? " desde 2007" : ""}</h2><div class="card tn-titles">${Object.entries(byYear).reverse().map(([y, xs]) => `<div><b>${y}</b><span>${xs.map((r) => `<a${tnTo(r[0])}${Object.values(r[3]).includes("GS") ? ' class="gs"' : ""}>${esc(r[1])}</a>`).join("")}</span></div>`).join("")}</div>` : ""}`;
   paintNotices();
 }
 
@@ -501,7 +525,7 @@ async function renderTnPast(lg, year) {
   const d = await tnFile("past-ten"), y = pastYear(lg, year), months = {};
   if (location.hash !== here) return;
   (d[y] || []).forEach((r) => (months[MMA_MONTHS[r[2].slice(5, 7) - 1]] ||= []).push(r));
-  const row = ([i, n, day, t, w]) => `<a class="tn-tour past" href="${tnPageHref(i)}">${Object.values(t).some(Boolean) ? tnBadge({ t }) : `<span class="tn-cat">${t.m != null ? "ATP" : "WTA"}</span>`}<span class="tn-tn"><b>${esc(n)}</b><small>${shortDay(day)}</small></span><span class="tn-won">${["1", "2"].filter((k) => w[k]).map((k) => `<span>${mmaFlag(w[k][2])}${esc(tnBrief(w[k][1]))}</span>`).join("")}</span></a>`;
+  const row = ([i, n, day, t, w]) => `<a class="tn-tour past"${tnTo(i)}>${Object.values(t).some(Boolean) ? tnBadge({ t }) : `<span class="tn-cat">${t.m != null ? "ATP" : "WTA"}</span>`}<span class="tn-tn"><b>${esc(n)}</b><small>${shortDay(day)}</small></span><span class="tn-won">${["1", "2"].filter((k) => w[k]).map((k) => `<span>${mmaFlag(w[k][2])}${esc(tnBrief(w[k][1]))}</span>`).join("")}</span></a>`;
   app.innerHTML = `<h2 class="sr-only">Torneios de ${y}</h2><div class="gl-all">${Object.entries(months).map(([m, xs]) => `<section class="card gl"><div class="gl-head"><b>${m}</b><span>${tnTimes(xs.length, "torneio", "torneios")}</span></div>${xs.map(row).join("")}</section>`).join("") || '<p class="muted">Sem torneios neste ano.</p>'}</div>`;
 }
 function tnFavCard(lg, t) {

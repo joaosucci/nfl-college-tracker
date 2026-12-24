@@ -82,6 +82,7 @@ No tênis (`scripts/tennis.py`, `site/tennis.js`), ATP e WTA são uma liga só, 
 O placar do dia vem de outro endereço da ESPN (`board` no módulo Python, `scores` na ficha, `urls` e `events` nos avisos), porque o comum traz a chave
 inteira. Categoria e piso não vêm da ESPN: ficam em `TOURS`, no começo do `tennis.py`. Torneio novo entra lá e em `avisos/src/tennis.js` (o teste
 dos avisos confere se as duas listas batem).
+O que a ESPN tem errado ou não tem fica em tabelas ao lado de `TOURS` (`EXTRA_TOUR`, `NOT_TOUR`, `EXTRA_FINALS`, `FINAL_FIX`, `OLD_OWNER`). Depois de mexer nelas, apague `past-ten.json` e `h2h-ten.json` e rode `python3 scripts/update_data.py --only ten --force`.
 
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 

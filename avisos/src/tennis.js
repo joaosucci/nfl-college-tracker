@@ -14,7 +14,7 @@ export const TOURS = {
   "110": "Lyon", "10": "Viena", "23": "Basileia", "148": "Estocolmo", "245": "Hobart", "793": "Cluj-Napoca", "930": "Abu Dhabi", "1053": "Ostrava", "256": "Doha", "908": "Austin", "911": "Mérida", "228": "Charleston",
   "524": "Bogotá", "199": "Linz", "254": "Stuttgart", "900": "Rouen", "231": "Rabat", "237": "Estrasburgo", "997": "Queen's", "635": "Berlim", "866": "Nottingham", "636": "Bad Homburg", "1069": "Atenas", "874": "Iași",
   "401": "Praga", "1002": "Hamburgo", "1067": "Memphis", "341": "Monterrey", "887": "Guadalajara", "1005": "SP Open", "811": "Seul", "1009": "Singapura", "381": "Wuhan", "345": "Osaka", "963": "Ningbo", "232": "Guangzhou",
-  "264": "Tóquio", "380": "Hong Kong", "889": "Chennai", "425": "Olimpíada do Rio", "771": "Olimpíada",
+  "264": "Tóquio", "380": "Hong Kong", "889": "Chennai", "425": "Olimpíada", "771": "Olimpíada",
 };
 // Grand Slam, 1000, Finals e Olimpíada: em qual circuito (m = ATP, w = WTA)
 export const BIG = { "154": "mw", "172": "mw", "188": "mw", "189": "mw", "411": "mw", "713": "mw", "42": "m", "413": "mw", "414": "mw", "421": "mw", "718": "mw", "315": "m", "13": "m", "339": "m", "382": "w", "25": "w", "959": "w", "256": "w", "381": "w", "425": "mw", "771": "mw" };
@@ -37,7 +37,7 @@ function players(c) {
 const dayOf = (iso) => new Date(Date.parse(iso) - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
 
 export function readTennis(e, now = Date.now()) {
-  const [tid] = String(e.id).split("-"), kind = String(e.competitionType?.id), side = SIDE[kind], round = e.round;
+  const [tid] = String(e.id).split("-"), kind = String(e.competitionType?.id), side = SIDE[kind], round = e.round === 9 ? 7 : e.round; // na Olimpíada, 9 é a disputa do ouro
   if (!side || !((round >= 1 && round <= 7) || round === 15) || e.competitors?.length !== 2 || (!TOURS[tid] && /~l:900~/.test(e.uid))) return [];
   const [a, b] = [...e.competitors].sort((x, y) => x.order - y.order), sides = [players(a), players(b)];
   if (!sides[0] || !sides[1]) return []; // ainda não se sabe quem joga
