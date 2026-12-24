@@ -508,7 +508,7 @@ async function renderTnPlayer(lg, id) {
   const rivals = Object.entries(met).filter(([q, x]) => x[0] + x[1] > 2 && tnName(q)).sort((x, y) => y[1][0] + y[1][1] - x[1][0] - x[1][1]).slice(0, 12), rival = ([q, x]) => tnPerson("", { id: q, name: tnName(q), cc: tnCC(q) }, tnRank(q) ? `${tnRank(q)}º` : "", `<span class="${x[0] > x[1] ? "pos" : x[0] < x[1] ? "neg" : ""}">${x[0]}-${x[1]}</span>`);
   const byYear = {};
   titles.forEach((r) => (byYear[tnYear(r)] ||= []).push(r));
-  app.innerHTML = `<div class="team-head mma-head">${tnPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1><div class="muted">${mmaFlag(cc)}${esc(tnCountry(cc) || natPT(a.citizenship || ""))}</div></div>${t ? followHTML(`${lg}:${id}`) : ""}</div>${t ? panelHTML(`${lg}:${id}`) : ""}
+  app.innerHTML = `<div class="team-head mma-head tn-pro">${tnPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1><div class="muted">${mmaFlag(cc)}${esc(tnCountry(cc) || natPT(a.citizenship || ""))}</div></div>${t ? followHTML(`${lg}:${id}`) : ""}</div>${t ? panelHTML(`${lg}:${id}`) : ""}
     ${facts.length ? `<div class="f1-facts facts tn-facts">${facts.map(([k, x]) => `<div class="fact"><b>${esc(x)}</b><span>${k}</span></div>`).join("")}</div>` : ""}
     ${next ? `<h2>${next.m[8] === 1 ? "Jogando agora" : "Próximo jogo"}</h2><div class="card gl"><a class="gl-head" href="${tnPageHref(next.tid, tnDayOf(next.m))}"><b>${esc(next.g.n)}</b><span>${tnRound(next.g, next.m[1], next.m[2])}</span></a>${tnMatch(next.tid, next.m, true)}</div>` : ""}
     ${list(year, `Temporada ${state.ten.season}`)}${list(dbl, "Duplas")}
