@@ -97,6 +97,27 @@ async function checkSize(browser, base, name, [width, height]) {
     }, lg);
     if (r) problems.push(`${name} resumo ${lg}: ${r}`);
   }
+  // tocar de novo na bolinha escolhida abre as ligas do esporte, dentro da tela, e cada uma leva à página dela
+  const balls = await ctx.newPage();
+  await balls.goto(`${base}/#/jogos`);
+  await balls.waitForSelector(".balls", { timeout: 15000 });
+  for (const sport of await balls.$$eval("[data-sport]", (xs) => xs.map((x) => x.dataset.sport))) {
+    const tap = () => balls.click(`[data-sport="${sport}"]`), fail = (t) => problems.push(`${name} bolinha ${sport}: ${t}`);
+    if (sport !== "all") { await tap(); if (await balls.$("#lg-pop")) fail("abriu as ligas no primeiro toque"); }
+    await tap();
+    const r = await balls.evaluate((id) => {
+      const p = document.getElementById("lg-pop"), b = p?.getBoundingClientRect();
+      return p && { missing: sportLeagues(id).filter((lg) => !p.querySelector(`a[href="#/${lg}/resumo"]`)), out: b.left < 0 || b.right > innerWidth || b.bottom > innerHeight };
+    }, sport);
+    if (!r) { fail("as ligas não abriram"); continue; }
+    if (r.missing.length) fail(`falta ${r.missing}`);
+    if (r.out) fail("a janelinha sai da tela");
+    await tap();
+    if (await balls.$("#lg-pop")) fail("não fechou no toque seguinte");
+  }
+  await balls.click('[data-sport][aria-pressed="true"]');
+  await balls.click("#lg-pop a");
+  await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
   await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", ...id])), [`ufc:${ufcId}`, `f1:${f1Id}`, `f1:${f1Team}`, `ten:${tenM}`]);

@@ -11,7 +11,7 @@ const ICON = {
   octagon: '<path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M10 7.5h4l2.5 2.5v4L14 16.5h-4L7.5 14v-4z"/>',
   tennis: '<circle cx="12" cy="12" r="9"/><path d="M6 5.300c3.200 3.700 3.200 9.700 0 13.400M18 5.300c-3.200 3.700-3.200 9.700 0 13.400"/>',
   flag: '<path d="M5 21V4M5 4h14v10H5M9.700 4v10M14.300 4v10M5 9h14"/>',
-  left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', down: '<path d="M5 9l7 7 7-7"/>',
   filter: '<path d="M4 7h16M7 12h10M10 17h4"/>',
   all: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   bars: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', versus: '<path d="M8 4L4 8l4 4M4 8h16M16 12l4 4-4 4M20 16H4"/>',
@@ -96,9 +96,10 @@ const liveFirst = (a, b) => LIVE_FIRST[a.g.state] - LIVE_FIRST[b.g.state] || (a.
 const nGames = (xs) => { const n = xs.length, own = n && xs.every((x) => x.lg === xs[0].lg) && solo(xs[0].lg); return own ? own.count(n) : `${n} jogo${n === 1 ? "" : "s"}`; };
 
 // ------------------------------------------------------------------ aba Jogos
-// Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro.
-const gamesView = { sport: "all", day: null }; // day null = hoje ou o próximo dia com jogo
-const viewLeagues = () => SPORTS.filter((x) => gamesView.sport === "all" || x.id === gamesView.sport).flatMap((x) => leaguesOf(x.id)).filter((lg) => lgOn(state.gamesFilter, lg));
+// Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro. Tocar de novo na escolhida abre as ligas dela.
+const gamesView = { sport: "all", day: null, ballsX: 0 }; // day null = hoje ou o próximo dia com jogo; ballsX = até onde a linha de bolinhas foi arrastada
+const sportLeagues = (sport) => SPORTS.filter((x) => sport === "all" || x.id === sport).flatMap((x) => leaguesOf(x.id));
+const viewLeagues = () => sportLeagues(gamesView.sport).filter((lg) => lgOn(state.gamesFilter, lg));
 function gamesByDay(lgs) {
   const days = new Map();
   lgs.forEach((lg) => leagueGames(lg).forEach((g) => { if (!days.has(g.day)) days.set(g.day, []); days.get(g.day).push({ lg, g }); }));
@@ -124,9 +125,13 @@ function renderGames() {
   const blocks = on.map((lg) => [lg, rest.filter((x) => x.lg === lg)]).filter(([, xs]) => xs.length);
   const nextDay = [...days.keys()].sort().find((d) => d > day);
   const live = (xs) => { const n = xs.filter((x) => isLiveNow(x.g)).length; return n ? `<span class="live">${n} ao vivo</span>` : nGames(xs); };
-  const ball = (id, name, ic) => `<button type="button" data-sport="${id}" aria-pressed="${gamesView.sport === id}"><span class="lg-ball">${icon(ic)}</span><span>${name}</span></button>`;
+  const ball = (id, name, ic) => {
+    const cur = gamesView.sport === id;
+    return `<button type="button" data-sport="${id}" aria-pressed="${cur}" ${cur ? `aria-haspopup="true" aria-expanded="${!!document.getElementById("lg-pop")}"` : ""}><span class="lg-ball">${icon(ic)}${cur ? `<i class="ball-more">${icon("down")}</i>` : ""}</span><span>${name}</span></button>`;
+  };
   const empty = !on.length ? '<p>Nenhuma liga ligada.</p><button type="button" class="btn primary" data-games-filter>Escolher ligas</button>'
     : `<p>Nenhum jogo neste dia.</p>${nextDay ? `<button type="button" class="btn primary" data-day="${nextDay}">Ir para ${longDay(nextDay)}</button>` : ""}`;
+  keepBalls();
   const fresh = paint(`<h1 class="sr-only">Jogos</h1>
     <div class="balls" role="group" aria-label="Esportes">${ball("all", "Todos", "all")}${SPORTS.map((x) => ball(x.id, x.name, x.icon)).join("")}</div>
     <div class="when"><button type="button" class="when-day" data-games-cal aria-label="Escolher o dia: ${longDay(day)}">${icon("cal")}<span>${longDay(day)}</span></button>
@@ -138,6 +143,7 @@ function renderGames() {
     <div class="gl-all">${mine.length ? block(`<a class="gl-head mine" href="#/favoritos">${icon("star")}<b>${mine.some((x) => solo(x.lg)) ? "Meus favoritos" : "Meus times"}</b><span>${live(mine)}</span>${icon("right")}</a>`, mine) : ""}${blocks.map(([lg, xs]) =>
       block(`<a class="gl-head" href="#/${lg}/resumo"><img src="${esc(LEAGUES[lg].logo)}" alt=""><b>${esc(LG_NAME[lg])}</b><span>${live(xs)}</span>${icon("right")}</a>`, xs)).join("")}</div>
     ${list.length ? "" : `<div class="gl-empty">${empty}</div>`}`);
+  if (fresh) app.querySelector(".balls").scrollLeft = gamesView.ballsX;
   // chegou o calendário de outra liga, com dias antes do primeiro: a data escolhida volta para o meio
   if (fresh || keys[0] !== gamesView.from) centerDay();
   gamesView.from = keys[0];
@@ -149,10 +155,41 @@ function redrawGames(keepStrip = false) {
   renderGames();
   if (keepStrip && x != null) app.querySelector(".days").scrollLeft = x;
 }
+function keepBalls() { gamesView.ballsX = app.querySelector(".balls")?.scrollLeft ?? gamesView.ballsX; }
 function centerDay() {
   const box = app.querySelector(".days"), b = box?.querySelector('[aria-pressed="true"]');
   if (b) box.scrollLeft = b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2;
 }
+
+// ------------------------------------------------------------------ janelinha com as ligas do esporte, embaixo da bolinha
+function closeLeaguePop() {
+  const pop = document.getElementById("lg-pop");
+  if (!pop) return;
+  pop.remove();
+  app.querySelector(".balls [aria-expanded]")?.setAttribute("aria-expanded", "false");
+}
+function openLeaguePop(ball) {
+  const pop = Object.assign(document.createElement("nav"), { id: "lg-pop", className: "lg-pop" });
+  pop.setAttribute("aria-label", "Ligas");
+  pop.innerHTML = sportLeagues(gamesView.sport).map((lg) => `<a href="#/${lg}/resumo"><img src="${esc(LEAGUES[lg].logo)}" alt=""><span>${esc(LG_NAME[lg])}</span>${icon("right")}</a>`).join("");
+  document.body.append(pop);
+  // centrada na bolinha, sem sair da tela nem passar por baixo da barra do celular
+  const at = ball.getBoundingClientRect(), x = at.left + at.width / 2, width = document.documentElement.clientWidth;
+  const left = Math.max(12, Math.min(x - pop.offsetWidth / 2, width - pop.offsetWidth - 12));
+  const bar = document.querySelector(".bottom-bar")?.offsetHeight || 0;
+  pop.style.cssText = `left:${left + window.scrollX}px;top:${at.bottom + 6 + window.scrollY}px;max-height:${Math.max(160, window.innerHeight - at.bottom - bar - 18)}px;transform-origin:${x - left}px 0`;
+  ball.setAttribute("aria-expanded", "true");
+  pop.querySelector("a").focus({ preventScroll: true });
+}
+// pointerdown: no iPhone, o toque numa parte da página que não é botão não gera click
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.('#lg-pop, .balls [aria-pressed="true"]')) closeLeaguePop(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.getElementById("lg-pop")) return;
+  closeLeaguePop();
+  app.querySelector('.balls [aria-pressed="true"]')?.focus();
+});
+window.addEventListener("hashchange", closeLeaguePop);
+window.addEventListener("resize", closeLeaguePop);
 
 // ------------------------------------------------------------------ janelas: calendário e filtro de ligas
 function openSheet(title, body, foot) {
@@ -192,7 +229,12 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-sport], [data-day], [data-slide], [data-month], [data-games-cal], [data-games-filter], [data-lg-on], [data-week]");
   if (!b || b.disabled) return;
   const { sport, day, slide, month, lgOn: lg, week } = b.dataset;
-  if (sport) { gamesView.sport = sport; redrawGames(); }
+  if (sport) {
+    const open = !!document.getElementById("lg-pop");
+    closeLeaguePop();
+    if (sport !== gamesView.sport) { gamesView.sport = sport; redrawGames(); }
+    else if (!open) { keepBalls(); openLeaguePop(b); }
+  }
   else if (day) {
     const seen = !!b.closest(".days");
     gamesView.day = day;
