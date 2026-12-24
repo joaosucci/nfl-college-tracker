@@ -378,7 +378,7 @@ def official(raw: str) -> dict:
         c = [x for x in re.split(r"\n[|!]|\|\|", row) if x.strip()]
         n = len(c) >= 6 and re.search(r"(\d+)\s*$", c[0])
         if n:
-            out[int(n[1])] = {"pole": name(c[2]), "fast": name(c[3]), "rows": {}}
+            out[int(n[1])] = {"pole": name(c[2]), "fast": name(c[3]), "rows": {}, "art": (re.findall(r"\[\[([^\]|]+)\|\s*Report", row) or [None])[0]}
     at = re.search(r"===\s*World Drivers' Championship standings\s*===", raw)
     table = raw[at.end():].split("Constructors' Championship standings")[0] if at else ""
     for row in re.split(r"\n\|-[^\n]*", table)[1:]:
@@ -395,11 +395,10 @@ def official(raw: str) -> dict:
     return out
 
 
-def correct(d: dict, right: dict) -> None:
-    """Passa o resultado oficial para a temporada: a ESPN erra poles, voltas mais rápidas, algumas posições e quem não largou.
-    Quem completou 90% da prova é classificado mesmo sem cruzar a linha."""
+def finder(drivers: dict):
+    """Acha o id do piloto pelo nome escrito na Wikipedia."""
     words = lambda s: set(plain(s.replace("-", " ")).split())  # noqa: E731
-    known = {i: words(v[0]) for i, v in d["drivers"].items()}
+    known = {i: words(v[0]) for i, v in drivers.items()}
 
     def who(name):
         w = words(name or "")
@@ -407,6 +406,13 @@ def correct(d: dict, right: dict) -> None:
         near = [i for i, k in known.items() if k == w] or [i for i, k in known.items() if full and full[-1] in k and any(x[:3] == full[0][:3] for x in k)]
         same = near or [i for i, k in known.items() if full and full[-1] in k]
         return same[0] if near or len(same) == 1 else None
+    return who
+
+
+def correct(d: dict, right: dict) -> None:
+    """Passa o resultado oficial para a temporada: a ESPN erra poles, voltas mais rápidas, algumas posições e quem não largou.
+    Quem completou 90% da prova é classificado mesmo sem cruzar a linha."""
+    who = finder(d["drivers"])
     for e in d["events"]:
         race = next((s for s in e["sessions"] if s["k"] == "race" and s.get("rows")), None)
         r = right.get(e.get("r")) or right.get(str(e.get("r")))
@@ -449,6 +455,72 @@ def correct(d: dict, right: dict) -> None:
                 x.pop("b", None)
             else:
                 x.setdefault("b", "")  # sem o tempo
+
+
+def grids(raw: str) -> dict:
+    """Largada no artigo de uma etapa: {"race": {nome: posição, "PL" (dos boxes) ou ""}, "sprint": {...}}."""
+    raw = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->", "", raw, flags=re.S)
+    raw = re.sub(r"\{\{sortname\|([^|}]+)\|([^|}]+)[^}]*\}\}", r"[[\1 \2]]", raw, flags=re.I)
+    out: dict = {}
+    for at in re.finditer(r"\n\s*\{\|(.*?)\n\s*\|\}", raw, re.S):
+        parts = re.split(r"\n\s*\|-[^\n]*", at[1])
+        for k, h in enumerate(parts[:3]):
+            head = re.split(r"\n\s*!|!!", h)[1:]
+            col = next((i for i, x in enumerate(head) if re.search(r"\b(Grid|Start)\b", x)), None)
+            who = next((i for i, x in enumerate(head) if "Driver" in x), None)
+            if col is None or who is None or not any("Laps" in x for x in head):  # a da classificação não tem voltas
+                continue
+            title = (re.findall(r"\n===?\s*([^=\n]+?)\s*===?", raw[:at.start()]) or [""])[-1]
+            rows = {}
+            for row in parts[k + 1:]:
+                c = re.split(r"\n\s*[|!]|\|\|", row)[1:]
+                m = len(c) > col and re.findall(r"\[\[([^\]|]*)\|?([^\]]*)\]\]", re.split(r"\{\{efn", c[who], flags=re.I)[0])
+                if m:
+                    v = re.sub(r"\{\{(ref|efn|sup)\b.*|<sup.*?</sup>|<[^>]*>|'", "", c[col], flags=re.I | re.S)
+                    v = "PL" if re.search(r"\bPL\b|pit", v, re.I) else v.split("|")[-1].strip()
+                    rows[re.sub(r"\s*\(.*?\)", "", m[-1][1] or m[-1][0])] = int(v) if v.isdigit() else v if v == "PL" else ""
+            out["sprint" if "sprint" in title.lower() else "race"] = rows
+    return out
+
+
+def start(e: dict, right: dict, who) -> bool:
+    """Passa a largada oficial para a etapa. Quem saiu dos boxes conta como largando atrás de todos."""
+    done = False
+    for s in e["sessions"]:
+        rows = {r["a"]: r for r in s.get("rows") or []}
+        want = {who(n): g for n, g in (right.get(s["k"]) or {}).items() if who(n) in rows}
+        nums = [g for g in want.values() if isinstance(g, int)]
+        if len(nums) < .7 * len(rows) or len(want) < .9 * len(rows) or len(set(nums)) != len(nums):
+            continue
+        last = max(nums)
+        for a in sorted((a for a, g in want.items() if g == "PL"), key=lambda a: rows[a].get("g") or 99):
+            last += 1
+            want[a] = last
+        for a, g in want.items():
+            rows[a].pop("g", None)
+            if g:
+                rows[a]["g"] = g
+            elif rows[a].get("o") == "dnf" and not rows[a].get("l"):  # nem alinhou
+                rows[a]["o"] = "dns"
+        done = done or s["k"] == "race"
+    return done
+
+
+def line_up(d: dict, right: dict, saved: dict, now: dt.datetime) -> None:
+    """A largada da ESPN erra em metade das corridas: vem do artigo da etapa, lido até dar certo nas duas semanas seguintes. "go" marca as conferidas."""
+    who, had = finder(d["drivers"]), {e["id"] for e in saved.get("events", []) if e.get("go")}
+    for e in d["events"]:
+        race = next((s for s in e["sessions"] if s["k"] == "race" and s.get("rows")), None)
+        ago = race and now - utc(race["d"])
+        if e["id"] in had:
+            e["go"] = 1
+        elif race and dt.timedelta(hours=SETTLED + 3) < ago < dt.timedelta(days=14):
+            try:
+                art = (right.get(e["r"]) or right.get(str(e["r"])) or {}).get("art")
+                if art and start(e, grids(wiki_text(art)), who):
+                    e["go"] = 1
+            except Exception as x:  # noqa: BLE001
+                print(f"F1, largada, {e['n']}: {type(x).__name__}: {x}")
 
 
 def pole(e: dict) -> str | None:
@@ -588,6 +660,7 @@ def update(get_json, board: dict, now: dt.datetime, load_saved, write) -> dict:
         print(f"F1, Wikipedia: {type(e).__name__}: {e}")
         wiki = load_saved("f1/wiki.json")
     correct(results, wiki.get("official") or {})
+    line_up(results, wiki.get("official") or {}, load_saved(f"f1/{year}.json"), now)
     write(f"f1/{year}.json", results)
     count, last = tally(results)
     seasons = wiki.get("seasons") or {}
@@ -761,7 +834,11 @@ def past(first: int, last: int) -> None:
         if f"{{{{F1R{y}|" in raw:  # 2020: os resultados ficam numa predefinição
             cells = dict(re.findall(r"^ \| ([A-Z]{3}) = \{\{safesubst(.*?)(?=^ \| [A-Z]{3} = \{\{safesubst|\Z)", wiki_text(f"Template:F1R{y}"), re.S | re.M))
             raw = re.sub(rf"\{{\{{F1R{y}\|(\w+)\|(\w+)\}}\}}", lambda m: (re.search(rf"^ \| {m[2]} = \{{\{{Coltit[^}}]*\}}\}}(.*)", cells.get(m[1], ""), re.M) or ["", ""])[1], raw)
-        correct(d, official(raw))
+        right = official(raw)
+        correct(d, right)
+        for e in d["events"]:
+            if (right.get(e.get("r")) or {}).get("art") and start(e, grids(wiki_text(right[e["r"]]["art"])), finder(d["drivers"])):
+                e["go"] = 1
         ran = {r["a"] for e in d["events"] for s in e["sessions"] if s["k"] in ("race", "sprint") for r in s.get("rows") or []}
         d["stand"]["d"] = [x for x in d["stand"]["d"] if x[1] or x[0] in ran]  # reservas que não correram
         u.write(f"f1/{y}.json", d)
