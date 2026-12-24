@@ -623,6 +623,45 @@ def articles(lg: str, year: int, teams: list) -> dict:
     return out
 
 
+# país como a Wikipedia escreve nas bandeiras; siglas que variam ficam iguais
+COUNTRY = {"argentina": "arg", "bolivia": "bol", "brazil": "bra", "chile": "chi", "colombia": "col", "ecuador": "ecu", "paraguay": "par", "peru": "per", "uruguay": "uru", "venezuela": "ven",
+           "chl": "chi", "ury": "uru", "pry": "par", "deu": "ger", "nld": "ned", "prt": "por", "che": "sui", "hrv": "cro", "grc": "gre", "dnk": "den", "wal": "eng", "mon": "fra"}
+
+
+def countries(lg: str, year: int, teams: list) -> dict:
+    """{id do time: país}, pelas bandeiras e pelas vagas do artigo da copa ("Universidad Católica (Chile 2)"). Numa liga nacional é o país dela."""
+    if not is_cup(lg):
+        return {t["id"]: lg for t in teams}
+    raw, found = wiki(lg, year), {}
+    for code, target, label in re.findall(r"\{\{\s*(?:flag ?icon|fbaicon|fbicon|flagdeco)\s*\|\s*(\w+)[^{}]*\}\}\s*'*\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", raw):
+        found.setdefault((target, label or target), code.lower())
+    for target, label, name in re.findall(r"\[\[([^|\]#\n]+)(?:\|([^\]\n]+))?\]\]\s*(?:\{\{\w+\|)*\(([A-Z][a-z]+) \d+\)", raw):
+        if name.lower() in COUNTRY:
+            found[target, label or target] = COUNTRY[name.lower()]
+    out = {}
+    for (target, label), code in found.items():
+        tid = team_finder(teams, {})(re.sub(r"^C\.?D\.? ", "", target) if "(" in target else label) or team_finder(teams, {})(label)
+        if tid:
+            out.setdefault(tid, COUNTRY.get(code, code))
+    return out
+
+
+def team_finder(teams: list, homes: dict):
+    """Função (nome, país) -> id do time. homes = {id: país}: com os dois países conhecidos, o xará de outro país não serve."""
+    exact, loose = {}, {}
+    for t in teams:
+        for n in (t["name"], t["short"]):
+            exact.setdefault(norm(n), []).append(t["id"])
+            loose.setdefault(norm(re.sub(r"\s*\(.*?\)", "", n)), []).append(t["id"])  # "Universidad Católica (Quito)"
+
+    def find(name: str, country: str = "") -> str | None:
+        key, country = WIKI_TEAM.get(norm(name), norm(name)), COUNTRY.get(country, country)
+        if not country:
+            return exact.get(key, [None])[0]
+        return next((i for i in exact.get(key, []) if homes.get(i, "" if len(set(loose.get(key, []))) > 1 else country) == country), None) or next((i for i in loose.get(key, []) if homes.get(i) == country), None)
+    return find
+
+
 def club(raw: str) -> dict:
     """{"coach", "capacity"} da ficha do artigo do clube."""
     get = lambda k: _plain((re.search(rf"^\s*\|\s*(?:{k})\s*=([^\n]*)", raw, re.M | re.I) or ["", ""])[1])  # noqa: E731

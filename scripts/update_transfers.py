@@ -322,11 +322,9 @@ def similar(name: str, p: dict, pos: str) -> bool:
     return len(a) > 1 and len(b) > 1 and a[-1] == b[-1] and a[0] != b[0] and min(len(a[0]), len(b[0])) >= 3 and (a[0].startswith(b[0]) or b[0].startswith(a[0]))
 
 
-def finish(groups: list, teams: list, players: list) -> list:
-    """Linhas do site: acha os ids dos times e dos jogadores."""
+def finish(groups: list, teams: list, players: list, find) -> list:
+    """Linhas do site: acha os ids dos times e dos jogadores. find = futebol.team_finder."""
     names = {t["id"]: t["short"] for t in teams}
-    ids = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}
-    find = lambda club: ids.get(futebol.WIKI_TEAM.get(norm(club), norm(club)))  # noqa: E731
     people = {}
     for p in players:
         people.setdefault(norm(p["n"]), []).append(p)
@@ -339,7 +337,7 @@ def finish(groups: list, teams: list, players: list) -> list:
                 called.setdefault(r["cw"], []).append(r["club"])
     for tid, year, rows in groups:
         for came, r in rows or []:
-            other = find(r["club"])
+            other = find(r["club"], r["c"])
             short = min(known := called.get(r["cw"], [r["club"]]), key=lambda n: (-known.count(n), len(n), n))  # o mais usado
             if r["club"] and (norm(short) in norm(r["club"]) or norm(r["club"]) in norm(short)):
                 r["club"] = short
@@ -371,21 +369,33 @@ def finish(groups: list, teams: list, players: list) -> list:
     return out
 
 
-def same_names(rows: list, teams: list) -> None:
+def same_names(rows: list, teams: list, find) -> None:
     """Um nome só para cada clube: o artigo de um diz "Milan" e o de outro, "AC Milan"; o de uma liga daqui fica como o site escreve."""
-    mine = {norm(n): t for t in teams for n in (t["name"], t["short"])}
-    known = {norm(n): t["short"] for x in futebol.LEAGUES for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] for n in (t["name"], t["short"])}
+    mine = {t["id"]: t["short"] for t in teams}
+    known, owners = {}, {}
+    for x in futebol.LEAGUES:
+        league = load_saved(f"{x}.json")
+        main = [t for c in league.get("conferences", []) for t in c["teams"]]
+        known.update({norm(n): t["short"] for t in main for n in (t["name"], t["short"])})
+        for t in main + league.get("others", []):
+            for n in (t["name"], t["short"], re.sub(r"\s*\(.*?\)", "", t["name"])):
+                owners.setdefault(norm(n), set()).add(t["id"])
+    known = {n: short for n, short in known.items() if len(owners[n]) == 1}  # nome de dois clubes fica como está no artigo
     bare = lambda n: norm(re.sub(r"\b(FC|AC|SC|CF|AFC|FK|SK|Calcio)\b", "", n)) or norm(n)  # noqa: E731
     used = {}
     for n in (r[k] for r in rows for k in "ft" if r[k] and f"{k}i" not in r):
         used.setdefault(bare(n), []).append(n)
+    for key in list(used):
+        for other in (key + x for x in ("city", "town", "rovers", "wanderers", "athletic", "argyle")):
+            if other in used:  # "Swansea" e "Swansea City"
+                used[key] = used[other] = used[key] + used[other]
     for r in rows:
         for k in "ft":
             if not r[k] or f"{k}i" in r:
                 continue
-            key = futebol.WIKI_TEAM.get(norm(r[k]), norm(r[k]))
-            if key in mine:
-                r[k], r[f"{k}i"] = mine[key]["short"], mine[key]["id"]
+            key, tid = futebol.WIKI_TEAM.get(norm(r[k]), norm(r[k])), find(r[k], r.get(f"{k}c", ""))
+            if tid:
+                r[k], r[f"{k}i"] = mine[tid], tid
                 r.pop(f"{k}c", None)
             else:
                 same = used[bare(r[k])]
@@ -407,9 +417,9 @@ def merge(rows: list) -> list:
                     twin[k] = v
         elif not r.get("base"):
             out.append(dict(r))
-    # o clube novo diz só que ele estava livre: de onde saiu está na linha da dispensa
+    # o clube novo diz só que ele estava livre: de onde saiu está na linha da dispensa (menos quando ele voltou para o mesmo clube)
     for x in out:
-        gone = next((r for r in out if not x["f"] and x["t"] and r["f"] and not r["t"] and left_for(r, {**x, "f": r["f"]})), None)
+        gone = next((r for r in out if not x["f"] and x["t"] and r["f"] and not r["t"] and norm(r["f"]) != norm(x["t"]) and left_for(r, {**x, "f": r["f"]})), None)
         if gone:
             x.update({k: gone[k] for k in ("f", "fi", "fc") if k in gone})
     # "ficou sem clube" e, semanas depois, o clube novo: é a mesma saída
@@ -457,7 +467,8 @@ def update(lg: str, now: dt.datetime) -> None:
         year = now.year if now.month >= 6 else now.year - 1
         years, since = [year], f"{year}-05-01"
     groups = [g for y in years for g in from_wikipedia(lg, y, alone, seen)]
-    rows = finish(groups, teams, players)
+    find = futebol.team_finder(teams, futebol.countries(lg, league["season"], teams))
+    rows = finish(groups, teams, players, find)
     # artigo que não respondeu: valem as linhas da última vez
     lost = {(tid, y) for tid, y, got in groups if got is None}
     rows += [r for r in old.get("rows", []) if (r.get("o"), r.get("y")) in lost or r.get("s") == "espn"]
@@ -467,12 +478,16 @@ def update(lg: str, now: dt.datetime) -> None:
             if shared.get(r.get("fi")) or shared.get(r.get("ti")):
                 # o id só vale para clube que está na copa: é ele que tem página lá
                 rows.append({**{k: v for k, v in r.items() if k not in ("fi", "ti") or v in ids}, "o": x})
-    same_names(rows, teams)
+    same_names(rows, teams, find)
     if futebol.LEAGUES[lg].get("split"):  # o contrato acabou no meio do ano, mas ele renovou: já jogou pelo clube nesta temporada
         played = {(p["id"], p["t"]) for p in players if p.get("gp")}
         rows = [r for r in rows if r["t"] or r["k"] != "fim" or (r["d"] or "9") >= f"{year}-08" or (r.get("id"), r.get("fi")) not in played]
     rows = [r for r in merge(rows) if not r["d"] or r["d"] >= since]
     rows = [{k: v for k, v in r.items() if k not in ("w", "base")} for r in rows]
+    if lost:  # sem o artigo do clube de onde ele saiu, vale a origem que já se sabia
+        for r in (r for r in rows if not r["f"]):
+            before = next((x for x in old.get("rows", []) if x["f"] and (x["n"], x["d"], x["t"]) == (r["n"], r["d"], r["t"])), {})
+            r.update({k: before[k] for k in ("f", "fi", "fc") if k in before})
     rows.sort(key=lambda r: r["d"] or "", reverse=True)
     if old.get("rows") and len(rows) < len(old["rows"]) / 2 and old.get("year") == year:
         print(f"transferências {lg}: poucas linhas ({len(rows)}), mantém o arquivo anterior")
