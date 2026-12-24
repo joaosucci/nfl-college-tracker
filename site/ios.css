@@ -52,7 +52,9 @@
   .lgbar-in { padding: 6px 14px 4px; }
   .lgbar-name h1 { font-size: 18px; letter-spacing: -.01em; }
   .lgbar-name select { font-weight: 500; opacity: 1; color: var(--muted); }
-  .lgbar .follow [data-star] { display: block; line-height: 35px; text-align: center; }
+  .lgbar .follow [data-star]::first-letter { font-size: 0; }
+  .lgbar .follow [data-star]::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--star) center / contain no-repeat; mask: var(--star) center / contain no-repeat; --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z'/%3E%3C/svg%3E"); }
+  .lgbar .follow [data-star].on::before { --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z'/%3E%3C/svg%3E"); }
   .lgbar-name { line-height: 1.15; }
   .lgbar .follow [data-star].on, .follow [data-star].on, [data-bell].on { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
   [data-theme="light"] .lgbar-logo { box-shadow: 0 0 0 1px var(--line); }
@@ -108,6 +110,8 @@
   .gl-more { min-height: 42px; border-top: 0; font-size: 15px; }
   .live { letter-spacing: 0; }
   .tiles a { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+  .rep-card b, .top-name b { text-wrap: pretty; }
+  .ir-btn { border-radius: 10px; }
   .rep-kick, .fav-card dt { letter-spacing: 0; }
 
   /* bolinhas dos esportes */
@@ -122,6 +126,11 @@
   .lg-filter button { min-width: 0; }
   .lg-filter .lg-ball { border: 0; background: var(--fill); }
   .lg-filter button[aria-pressed="true"] .lg-ball { background: #fff; }
+
+  .balls [aria-pressed="true"] .ball-more { background: var(--text); }
+  .balls [aria-pressed="true"] .ball-more .ic { color: var(--bg); }
+  .lg-pop { border: 0; border-radius: 24px; padding: 6px 4px; --glass: color-mix(in srgb, var(--panel) 84%, transparent); }
+  .lg-pop a:active { background: var(--press); border-radius: 18px; }
 
   /* dia */
   .when-day { font-size: 21px; letter-spacing: -.015em; }
@@ -139,10 +148,12 @@
   .seg, .gtabs, .lgbar-tabs, .days { isolation: isolate; }
   .seg > .on, .gtabs > button, .lgbar-tabs > a, .days > button { position: relative; }
   .seg > .on::before, .gtabs > [aria-selected="true"]::before, .lgbar-tabs > [aria-current]::before, .days > [aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--thumb); }
-  .seg { padding: 2px; border: 0; border-radius: 11px; background: var(--fill); overflow: visible; }
-  .seg > *, .seg button { border: 0; border-radius: 9px; background: none; color: var(--text); font-weight: 500; }
-  .seg button.on, .seg a.on, .seg > .on { background: none; color: var(--text); font-weight: 600; }
+  .seg { padding: 2px; border: 0; border-radius: 11px; background: var(--fill); overflow: auto hidden; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg > *, .seg a, .seg a.segl, .seg button { border: 0; border-radius: 9px; background: none; color: var(--text); font-weight: 500; }
+  .seg button.on, .seg a.on, .seg a.segl.on, .seg > .on { background: none; color: var(--text); font-weight: 600; }
   .seg > .on::before { box-shadow: 0 1px 4px rgba(0,0,0,.13); }
+  .gl .lead-tabs { margin: 4px 14px 6px; }
   .seg > *:active { opacity: .55; }
   .gtabs, .lgbar-tabs { gap: 2px; border: 0; }
   .gtabs { padding-top: 5px; padding-bottom: 5px; }
@@ -165,7 +176,7 @@
   /* barra de baixo: vidro solto da borda, com a busca ao lado */
   body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .bottom-bar { display: flex; justify-content: space-between; gap: 10px; left: 20px; right: 20px; bottom: max(14px, calc(env(safe-area-inset-bottom) - 10px)); padding: 0; border: 0; background: none; color: var(--text); pointer-events: none; }
-  .bar-pill, .bottom-bar > [data-search], .sheet, .search-in { background: var(--glass); -webkit-backdrop-filter: blur(9px) saturate(185%); backdrop-filter: blur(9px) saturate(185%); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-line), var(--glass-shadow); }
+  .bar-pill, .bottom-bar > [data-search], .sheet, .search-in, .lg-pop { background: var(--glass); -webkit-backdrop-filter: blur(9px) saturate(185%); backdrop-filter: blur(9px) saturate(185%); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 .5px var(--glass-edge), 0 0 0 .5px var(--glass-line), var(--glass-shadow); }
   .bar-pill { position: relative; flex: 0 1 270px; display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: 30px; pointer-events: auto; transition: flex-basis .45s cubic-bezier(.3,1.25,.4,1); }
   .bottom-bar a, .bottom-bar button { position: relative; min-height: 50px; gap: 2px; opacity: 1; font-size: 10.5px; font-weight: 600; }
   .bottom-bar svg { width: 23px; height: 23px; }
@@ -214,7 +225,7 @@
   .sw[aria-checked="true"]:active::after { transform: translateX(15px); }
 
   /* busca */
-  .search-box { background: none; box-shadow: 0 0 0 100vmax rgba(0,0,0,.28); }
+  .search-box { border-radius: 0; background: rgba(0,0,0,.28); box-shadow: 0 0 0 100vmax rgba(0,0,0,.28); }
   .search-in { padding: 0 4px 0 14px; border-radius: 26px; --glass: color-mix(in srgb, var(--panel) 86%, transparent); }
   #search::placeholder { color: var(--muted); }
   .search-results { border-radius: 22px; }
@@ -228,5 +239,5 @@
   .bar-pill, .bar-pill::before, .bottom-bar a, .bottom-bar button, .btn, .lgbar-btn, .balls .lg-ball { transition: none; }
 }
 @media (max-width: 720px) and (prefers-reduced-transparency: reduce) {
-  .bar-pill, .bottom-bar > [data-search], .sheet, .search-in { --glass: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .bar-pill, .bottom-bar > [data-search], .sheet, .search-in, .lg-pop { --glass: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
