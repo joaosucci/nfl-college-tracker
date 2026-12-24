@@ -2053,7 +2053,7 @@ table.tn-grp { width: 100%; }
 /* sobrenome comprido: o nome ocupa a linha toda e os botões descem para a linha do país */
 @media (max-width: 700px) {
   .tn-pro { grid-template-columns: 52px minmax(0, 1fr) auto; }
-  .tn-pro h1 { grid-column: 2 / -1; overflow-wrap: anywhere; }
+  .tn-pro h1 { grid-column: 2 / -1; font-size: 20px; overflow-wrap: anywhere; }
   .tn-pro h1 + .muted { grid-column: 2; align-self: center; }
   .tn-pro .follow { grid-column: 3; grid-row: 2; align-self: center; }
 }
