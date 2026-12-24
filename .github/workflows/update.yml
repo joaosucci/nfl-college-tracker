@@ -94,6 +94,8 @@ jobs:
     needs: update
     if: needs.update.outputs.changed == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/testes.yml
+    with:
+      so_dados: ${{ github.event_name != 'push' }}
 
   deploy:
     needs: [update, test]
