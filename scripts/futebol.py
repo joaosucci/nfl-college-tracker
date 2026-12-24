@@ -658,7 +658,7 @@ def team_finder(teams: list, homes: dict):
         key, country = WIKI_TEAM.get(norm(name), norm(name)), COUNTRY.get(country, country)
         if not country:
             return exact.get(key, [None])[0]
-        return next((i for i in exact.get(key, []) if homes.get(i, "" if len(loose.get(key, [])) > 1 else country) == country), None) or next((i for i in loose.get(key, []) if homes.get(i) == country), None)
+        return next((i for i in exact.get(key, []) if homes.get(i, "" if len(set(loose.get(key, []))) > 1 else country) == country), None) or next((i for i in loose.get(key, []) if homes.get(i) == country), None)
     return find
 
 
