@@ -79,6 +79,7 @@ das delas (a lista está em `site/leagues.js`), e os dados saem de um módulo pr
 No UFC (`scripts/ufc.py`, `site/mma.js`), o evento é o "jogo" e os lutadores entram no lugar dos times, por categoria. A página do evento
 usa o `fightcenter` da ESPN: `card()` em Python e `mmaCard()` no site montam o mesmo formato. O ranking da ESPN parou em 2021, por isso
 `scripts/update_ufc.py` lê o ranking e a lista de campeões da Wikipedia em inglês uma vez por dia (nome diferente na ESPN: `ALIASES`).
+O link do Tapology em cada lutador vem do Wikidata, uma vez por semana (`scripts/update_tapology.py`); sem página confirmada, o link abre a busca de lá.
 
 Na Fórmula 1 (`scripts/f1.py`, `site/f1.js`), cada sessão (treino, quali, sprint, corrida) é um "jogo" e a página do jogo é a etapa inteira;
 pilotos e equipes entram no lugar dos times. Os resultados ficam em `site/data/f1/<ano>.json`, e `python scripts/f1.py 2010 2025` baixa anos

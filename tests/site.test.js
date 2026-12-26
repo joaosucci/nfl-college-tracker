@@ -196,6 +196,22 @@ async function checkActions(ctx, base, name) {
   await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
 }
 
+// ficha do lutador do UFC: abre, deixa tirar uma informação e guarda a escolha
+async function checkFicha(ctx, base) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`ficha do UFC: ${t}`);
+  await page.goto(`${base}/#/jogador/ufc/${ufcId}`);
+  await page.click("[data-ficha-open]", { timeout: 15000 });
+  const rows = () => page.$$eval(".mma-ficha dt", (xs) => xs.length), all = await rows();
+  if (!all) fail("vazia");
+  if (!(await page.getAttribute(".sheet-foot a", "href"))?.startsWith("https://www.tapology.com/")) fail("sem o link do Tapology");
+  await page.click("[data-ficha-pick]");
+  await page.click("[data-ficha]");
+  await page.click("[data-ficha-open].primary");
+  if ((await rows()) !== all - 1) fail("a informação tirada continua no quadro");
+  if (!(await page.evaluate(() => JSON.parse(localStorage.getItem("ufcFicha")).length))) fail("a escolha não ficou guardada");
+  await page.close();
+}
+
 // topo do celular: a busca abre, a foto da conta aparece e puxar a página para baixo atualiza
 async function checkTop(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`celular topo: ${t}`), pic = "https://lh3.googleusercontent.com/a/teste";
@@ -266,6 +282,7 @@ async function checkSize(browser, base, name, [width, height]) {
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
   if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
+  if (!process.env.SO_DADOS && name === "celular") await checkFicha(ctx, base);
   await ctx.close();
 }
 
