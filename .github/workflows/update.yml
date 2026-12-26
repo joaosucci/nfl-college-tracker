@@ -76,7 +76,13 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "Atualiza dados ($(date -u +%Y-%m-%d))"
-            git push
+            # se alguém publicou enquanto os dados eram baixados, põe os dados novos por cima e tenta de novo
+            for i in 1 2 3 4 5; do
+              git push && break
+              [ "$i" = 5 ] && exit 1
+              sleep 3
+              git pull --rebase -X theirs origin main
+            done
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
