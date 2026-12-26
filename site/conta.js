@@ -187,7 +187,7 @@ async function renderLogin(code) {
     return;
   }
   // volta para a página em que a pessoa tocou em entrar; o código não fica no histórico
-  history.replaceState(null, "", own?.from?.startsWith("#/nfl/palpites") ? own.from : "#/preferencias");
+  history.replaceState(null, "", /^#\/nfl\/(palpites|fantasy)/.test(own?.from) ? own.from : "#/preferencias");
   if (failed) { conta.write("contaLogin", null); conta.msg = failed; }
   else if (own) {
     app.innerHTML = '<p class="muted">Entrando…</p>';

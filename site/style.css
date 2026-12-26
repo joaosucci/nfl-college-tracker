@@ -1523,6 +1523,42 @@ table.bolao input { min-width: 0; flex: 1; font-size: 16px; font-weight: 400; }
 .bolao-who, .bolao-edit { border: 0; background: none; color: inherit; font: inherit; padding: 4px 0; cursor: pointer; text-align: left; }
 .bolao-who { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .bolao-edit { padding: 4px 10px; color: var(--muted); }
+.fan-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.fan-row:last-child { border-bottom: 0; }
+.fan-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 5px 0 5px 12px; border: 0; background: none; color: inherit; text-align: left; min-height: 46px; }
+button.fan-main { cursor: pointer; }
+button.fan-main:disabled { opacity: .4; cursor: default; }
+.fan-slot { flex: none; width: 34px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fan-pic { flex: none; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+.fan-pic[src*="teamlogos"] { object-fit: contain; border-radius: 0; background: none; }
+.fan-plus { display: grid; place-items: center; font-size: 20px; color: var(--accent); }
+.fan-who { flex: 1; min-width: 0; }
+.fan-who b, .fan-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fan-who b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.fan-who small, .fan-val small { font-size: 12px; color: var(--muted); }
+.fan-inj { font-style: normal; font-weight: 600; color: var(--loss); }
+.fan-val { flex: none; padding-right: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.fan-val b, .fan-val small { display: block; line-height: 1.25; }
+.fan-cap { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 10px; padding: 0; border: 1.5px solid var(--line-strong); border-radius: 50%; background: none; color: var(--muted); font-size: 13px; font-weight: 700; }
+button.fan-cap { cursor: pointer; }
+.fan-cap[hidden] { visibility: hidden; }
+.fan-cap:disabled { cursor: default; opacity: .45; }
+.fan-cap[aria-pressed="true"], .fan-cap[data-on] { border-color: var(--gold); background: var(--gold); color: #fff; opacity: 1; }
+.fan .gl-head strong { color: var(--text); }
+.sheet-body:has(> .fan-list) { display: flex; flex-direction: column; overflow: hidden; }
+.fan-tools { flex: none; display: grid; gap: 8px; padding-bottom: 8px; }
+.fan-tools .seg.fill { margin: 0; }
+.fan-tools input { width: 100%; font-size: 16px; font-weight: 400; }
+.fan-list { height: 60vh; margin: 0 -14px; overflow-y: auto; overscroll-behavior: contain; }
+.fan-list .fan-main { width: 100%; border-bottom: 1px solid var(--line); }
+#fan-team { margin-top: 6px; }
+#fan-rank { margin-top: 14px; }
+@media (min-width: 1000px) {
+  .fan-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .fan-cols > #fan-team:empty { display: none; }
+  #fan-rank { margin-top: 6px; }
+  #fan-rank h2:first-child { margin-top: 0; }
+}
 .root-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
 .root-top h2 { margin: 0; border: 0; padding: 0; }
 .root-top select { min-width: 0; max-width: 60%; }

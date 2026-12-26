@@ -14,13 +14,14 @@ function idToken(claims, key = google.privateKey) {
   return `${body}.${crypto.sign("sha256", Buffer.from(body), key).toString("base64url")}`;
 }
 
-async function start(t, vars = { GOOGLE_CLIENT_ID: CLIENT }, espn) {
+async function start(t, vars = { GOOGLE_CLIENT_ID: CLIENT }, espn, fantasy) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../src/worker.js", import.meta.url))], bundle: true, format: "esm", external: ["cloudflare:workers"], write: false });
   const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { SITE, ...vars },
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true }, CONTAS: { className: "Contas", useSQLite: true } },
     outboundService(req) {
       if (espn && req.url.includes("espn.com")) return espn(req.url);
+      if (fantasy && req.url.startsWith(`${SITE}data/fantasy-nfl.json`)) return Response.json(fantasy);
       assert.equal(req.url, "https://www.googleapis.com/oauth2/v3/certs");
       return Response.json({ keys: [{ ...google.publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256" }] });
     },
@@ -152,4 +153,26 @@ test("palpites: fecham no primeiro jogo e aí todos veem todos", async (t) => {
   await new Promise((ok) => setTimeout(ok, lock - Date.now() + 100));
   const [, r] = await post("/bolao", { token: bia.token, picks: FULL });
   assert.deepEqual([r.open, r.closed, r.refused, r.players], [false, true, true, [{ id: 1, name: "ana", n: 13, picks: FULL }]]);
+});
+
+test("fantasy: grava por conta, esconde dos outros e some com a conta", async (t) => {
+  const slots = ["QB", "FLEX"], players = { 10: ["Quarterback", "1", "QB", ""], 20: ["Corredor", "2", "RB", ""] };
+  const data = { season: 2026, players, rules: { budget: 100, minBudget: 100, slots, price: { min: {} } }, rounds: [{ k: "2-17", ed: "teste", price: { 10: 60, 20: 41 }, games: {} }] };
+  const later = Date.now() + 9e7;
+  const { post, enter } = await start(t, undefined, () => Response.json({ events: [[["1", "3"], Date.now() - 1000, "in"], [["2", "4"], later, "pre"]].map(([ids, date, state]) => ({ date: new Date(date).toISOString(), status: { type: { state } }, competitions: [{ competitors: ids.map((id) => ({ team: { id } })) }] })) }), data);
+  const ana = await enter("ana silva"), bia = await enter("bia");
+  const send = async (who, body) => (await post("/fantasy", { token: who.token, ...body }))[1];
+  assert.equal((await post("/fantasy", { token: "x" }))[0], 401);
+  let r = await send(ana);
+  assert.deepEqual([r.k, r.open, r.refused, r.locks[2], r.eds], ["2-17", true, "", later, [{ ed: "teste", players: [] }]]);
+  assert.equal((await send(ana, { team: ["10", null], cap: null })).refused, "trava");
+  assert.equal((await send(ana, { team: [null, "10"], cap: null })).refused, "time");
+  r = await send(ana, { team: [null, "20"], cap: "20" });
+  const mine = { team: [null, "20"], cap: "20", wallet: 100 };
+  assert.deepEqual([r.refused, r.eds[0].players], ["", [{ id: 1, name: "ana", wallet: 100, rounds: { "2-17": mine }, me: true }]]);
+  r = await send(bia, { name: "ignorado sem time" });
+  assert.deepEqual(r.eds[0].players, [{ id: 1, name: "ana", wallet: 100, rounds: { "2-17": { team: [null, "?"], cap: "?", wallet: 100 } } }]);
+  assert.ok(!JSON.stringify(r).includes("@"));
+  await post("/apagar", { token: ana.token });
+  assert.deepEqual((await send(bia)).eds[0].players, []);
 });

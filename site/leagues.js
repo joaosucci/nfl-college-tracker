@@ -50,10 +50,10 @@ const LEAGUES = {
     has: { depth: true, draft: true, salary: true, coordinators: true },
     transfers: ["Transferências", "#/transferencias/"],
     games: () => [...(state.nfl?.playoffGames || []), ...(state.nfl?.games || [])],
-    tabs: [["resumo", "Resumo", "#/nfl/resumo"], ["jogos", "Jogos", "#/nfl/jogos"], ["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"],
+    tabs: [["resumo", "Resumo", "#/nfl/resumo"], ["jogos", "Jogos", "#/nfl/jogos"], ["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["fantasy", "Fantasy", "#/nfl/fantasy"],
       ["stats", "Estatísticas", "#/estatisticas/nfl"], ["transf", "Transferências", "#/transferencias"], ["mais", "Mais", "#/nfl/mais"]],
     more: [["bars", "Power ranking", "#/estatisticas/nfl/power"], ["versus", "Comparar", "#/comparar/nfl/j"], ["person", "Técnicos", "#/tecnicos/nfl"], ["cup", "Recordes", "#/recordes/nfl"], ["map", "Mapa", "#/mapa/nfl"], ["book", "Regras", "#/regras"]],
-    pages: { "": () => renderNFL(), playoffs: () => renderNFLPlayoffs(), simulador: () => renderSimulator(), palpites: () => renderBolao(), torcer: (id) => renderRooting(id) },
+    pages: { "": () => renderNFL(), playoffs: () => renderNFLPlayoffs(), simulador: () => renderSimulator(), palpites: () => renderBolao(), fantasy: () => renderFantasy(), torcer: (id) => renderRooting(id) },
   },
   cfb: {
     name: "College", sport: "fa", path: "football/college-football", board: "?groups=80&limit=300", photos: "college-football", start: true, first: 2004,

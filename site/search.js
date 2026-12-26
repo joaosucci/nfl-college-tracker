@@ -329,6 +329,7 @@ function searchPages() {
   add("Playoffs NBA", "#/nba/playoffs", `${PO} ${LEAGUE_WORDS.nba} play-in playin finals finais serie series final de conferencia ${now("nba")}`);
   add("Simulador de playoffs", "#/nfl/simulador", `${PO} simular simulacao simulator simulation machine cenarios scenarios e se what if escolher vencedores pick winners ${LEAGUE_WORDS.nfl}`);
   add("Palpites dos playoffs", "#/nfl/palpites", `${PO} palpite palpitar bolao aposta apostas picks pick em pickem predictions previsao prediction challenge acertos ${LEAGUE_WORDS.nfl}`);
+  add("Fantasy da NFL", "#/nfl/fantasy", `fantasy football fantasi cartola escalar escalacao time dos sonhos lineup salary cap moedas cartoletas mercado liga league ranking pontos ${LEAGUE_WORDS.nfl}`);
   add("Para quem torcer", "#/nfl/torcer", `torcida torcendo rooting guide root for secar resultados que ajudam vaga ${PO} ${LEAGUE_WORDS.nfl}`);
   add("College · Rankings", "#/cfb/rankings", `${LEAGUE_WORDS.cfb} football ranking rankings top 25 ap coaches poll cfp ${now("cfb")}`, { tags: "ap" });
   add("College · Classificação", "#/cfb", `${LEAGUE_WORDS.cfb} football classificacao tabela standings table conferencias conferencia conferences conference ${now("cfb")}`);

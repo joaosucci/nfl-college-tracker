@@ -104,9 +104,14 @@ async function refreshLiveStats(lg) {
     await loadPlayers(lg, true).catch(() => {}); // a rotina pode já ter salvo o total novo
     missing = missing.filter((g) => !inSeasonTotal(state.basePlayers[lg], g));
   }
+  await loadBoxes(lg, missing);
+  state.players[lg] = withLiveStats(lg, state.basePlayers[lg]);
+}
+// põe em boxCache o box score de cada jogo; o que já acabou é baixado uma vez só
+async function loadBoxes(lg, games) {
   // num sábado de college são dezenas de jogos: quanto mais jogos, mais espaçado
-  const wait = Math.max(50e3, missing.length * 8e3);
-  const due = missing.filter((g) => {
+  const wait = Math.max(50e3, games.length * 8e3);
+  const due = games.filter((g) => {
     const c = boxCache[g.id];
     return !c || (c.state !== "post" && Date.now() - c.at > wait);
   });
@@ -114,11 +119,10 @@ async function refreshLiveStats(lg) {
     await Promise.all(due.slice(i, i + 6).map(async (g) => {
       try {
         const d = await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(g.id)}`);
-        boxCache[g.id] = { at: Date.now(), state: d.header?.competitions?.[0]?.status?.type?.state, d: { boxscore: { players: d.boxscore?.players }, scoringPlays: d.scoringPlays } };
+        boxCache[g.id] = { at: Date.now(), state: d.header?.competitions?.[0]?.status?.type?.state, d: { boxscore: { players: d.boxscore?.players }, scoringPlays: d.scoringPlays, scores: d.header?.competitions?.[0]?.competitors?.map((c) => [String(c.id), +c.score || 0]) } };
       } catch (e) { /* tenta de novo na próxima */ }
     }));
   }
-  state.players[lg] = withLiveStats(lg, state.basePlayers[lg]);
 }
 // atualiza os totais e, se a tela de estatísticas estiver aberta, só os números que mudaram
 async function updateLiveStats() {
