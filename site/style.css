@@ -656,8 +656,13 @@ table.odds-tbl.bets { margin: 0; }
 table.odds-tbl.bets td:not(.l) { font-weight: 500; }
 table.odds-tbl.bets td.best { font-weight: 700; color: #2e7d32; }
 [data-theme="dark"] table.odds-tbl.bets td.best { color: #7bc77f; }
-.bets + .muted { margin: 6px 8px; }
-.mf-body .bets, .tn-b .bets { margin-top: 10px; border-top: 1px solid var(--line); }
+table.odds-tbl.bets th { white-space: normal; }
+.bets small { margin-right: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.bets-box .seg.fill { margin: 8px; overflow-x: auto; scrollbar-width: none; }
+.bets-box .seg.fill > * { flex: 1 0 auto; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.bets-none { margin: 12px 8px; }
+.bets-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px; }
+.mf-body .bets-box, .tn-b .bets-box { margin-top: 10px; border-top: 1px solid var(--line); }
 table.odds-tbl.bets tr:last-child td { border-bottom: 0; }
 .pref-odds > summary { font-weight: 600; }
 .pref-odds .pref { padding-left: 12px; }
