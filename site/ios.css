@@ -6,7 +6,7 @@
     --line: rgba(60,60,67,.16); --line-strong: rgba(60,60,67,.3);
     --text: #111113; --muted: #68686e; --accent: #c4271d; --accent-soft: #fbe6e4;
     --win: #1f7a3d; --loss: #b8281e; --gold: #a86f00;
-    --fill: rgba(118,118,128,.13); --thumb: #fff; --press: rgba(60,60,67,.1);
+    --fill: rgba(118,118,128,.13); --head: #dddde3; --head-muted: #55555b; --thumb: #fff; --press: rgba(60,60,67,.1);
     --glass: rgba(255,255,255,.72); --glass-edge: rgba(255,255,255,.85); --glass-line: rgba(0,0,0,.07); --glass-shadow: 0 8px 28px rgba(0,0,0,.16);
   }
   [data-theme="dark"] {
@@ -14,7 +14,7 @@
     --line: rgba(84,84,88,.55); --line-strong: rgba(120,120,128,.5);
     --text: #f5f5f7; --muted: #a0a0a7; --accent: #ff5d52; --accent-soft: #3d1c19;
     --win: #55c77c; --loss: #ff7a70; --gold: #f0b13c;
-    --fill: rgba(118,118,128,.26); --thumb: #636366; --press: rgba(235,235,245,.1);
+    --fill: rgba(118,118,128,.26); --head: #38383c; --head-muted: #b4b4bb; --thumb: #636366; --press: rgba(235,235,245,.1);
     --glass: rgba(40,40,43,.7); --glass-edge: rgba(255,255,255,.18); --glass-line: rgba(255,255,255,.07); --glass-shadow: 0 8px 28px rgba(0,0,0,.5);
   }
   :root, [data-theme] {
@@ -25,6 +25,7 @@
     --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
   }
   html { -webkit-text-size-adjust: 100%; }
+  #app { overflow-x: clip; } /* a lista entra de lado ao trocar o dia: não pode alargar a página */
   html, body { font-size: 16px; line-height: 1.4; }
   a, button, summary, label, select, .clickable, th { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   button, .btn, .seg, .gtabs, .lgbar-tabs, .bottom-bar, .balls, .days { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -96,13 +97,19 @@
   .form-pick select, .cmp-pick input, .cmp-pick select { border: 0; border-radius: 11px; }
   .gl { overflow: clip; }
   .gl:has(.xmas-hat) { overflow: visible; }
-  .gl-head { min-height: 40px; padding: 6px 14px 2px; background: none; border: 0; border-radius: 20px 20px 0 0; }
+  .gl-head { min-height: 40px; padding: 4px 14px; background: var(--head); border: 0; border-radius: 20px 20px 0 0; }
+  .gl-head > span:not(:has(.live)), .gl-head > .ic:last-child { color: var(--head-muted); }
   .gl-head b { font-size: 16px; letter-spacing: -.01em; }
   .gr { position: relative; padding: 7px 14px; border: 0; }
   .gr + .gr::after, .top-row + .top-row::after { content: ""; position: absolute; top: 0; right: 0; left: 68px; height: 1px; background: var(--line); transform: scaleY(.5); }
   .gr.xmas::after { display: none; }
   .gr-score { font-size: 15.5px; }
   .gr.is-live { box-shadow: none; }
+  /* placar mudando (ios.js): o número antigo fica logo acima do novo, e o brilho passa por trás da linha do time */
+  [data-was], [data-glow] { position: relative; }
+  [data-was]::after { content: attr(data-was); position: absolute; right: 0; bottom: 100%; }
+  .gr:has([data-glow]), .bowl-head:has([data-glow]) { isolation: isolate; }
+  [data-glow]::before { content: ""; position: absolute; z-index: -1; inset: -1px auto -1px -4px; width: var(--glow); border-radius: 8px; background: var(--gold); opacity: 0; pointer-events: none; }
   .top-row { position: relative; border: 0 !important; padding: 5px 14px; }
   .top-row + .top-row::after { left: 42px; }
   .top-row strong { font-size: 15.5px; }
@@ -137,10 +144,10 @@
   .when-day > span::first-letter { text-transform: uppercase; }
   .when-day .ic { display: none; }
   .daybar { background: none; border-radius: 0; margin-left: -16px; margin-right: -16px; }
-  .daybar:has(.days) > button { display: none; }
   .daybar:has(select) { margin-left: 0; margin-right: 0; border-radius: 14px; background: var(--panel); }
-  .daybar > button { border: 0 !important; background: none; }
-  .days { gap: 2px; padding: 0 14px; }
+  .daybar > button { border: 0 !important; background: none; color: var(--muted); }
+  .daybar > button:active { transform: scale(.85); }
+  .days { gap: 2px; }
   .days button { flex-basis: 48px; min-height: 48px; border: 0; border-radius: 14px; font-size: 11.5px; }
   .days b { font-size: 14px; font-weight: 600; }
 
@@ -186,7 +193,7 @@
   .bottom-bar a:active .tab-ic, .bottom-bar button:active { transform: scale(.9); }
   .bottom-bar [aria-current] { color: var(--accent); }
   .bottom-bar [aria-current] svg { stroke: currentColor; }
-  .bar-pill::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 26px; background: var(--fill); opacity: 0; transition: transform .5s var(--spring), opacity .2s; }
+  .bar-pill::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 26px; background: var(--fill); opacity: 0; transition: transform .25s cubic-bezier(.3,1.2,.4,1), opacity .2s; }
   .bar-pill:has([aria-current])::before { opacity: 1; }
   .bar-pill:has([data-tab="favoritos"][aria-current])::before { transform: translateX(100%); }
   .bar-pill:has([data-tab="report"][aria-current])::before { transform: translateX(200%); }

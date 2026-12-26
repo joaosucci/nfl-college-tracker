@@ -69,7 +69,7 @@ const rowNote = (lg, g) => (kit(lg).note || String)(gameNote(g));
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const sides = (lg, away, home) => (kit(lg).homeFirst ? [home, away] : [away, home]); // quem aparece primeiro
 const teamIdsOf = {};
-const teamIds = (lg) => (teamIdsOf[lg]?.of === state[lg] ? teamIdsOf[lg].ids : (teamIdsOf[lg] = { of: state[lg], ids: new Set(allTeams(lg).map((t) => String(t.id))) }).ids);
+const teamIds = (lg) => (teamIdsOf[lg] && teamIdsOf[lg].of === state[lg] ? teamIdsOf[lg].ids : (teamIdsOf[lg] = { of: state[lg], ids: new Set(allTeams(lg).map((t) => String(t.id))) }).ids);
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
 const ROW_STATUS = { Encerrado: "Fim", "Encerrado (prorrogação)": "Fim (prorr.)", "Encerrado (pênaltis)": "Fim (pên.)" }; // a coluna do horário é estreita
