@@ -66,6 +66,7 @@ async function checkOrder(ctx, base, name) {
   };
   try {
     await page.goto(`${base}/#/preferencias`);
+    await page.waitForSelector(".prefs"); // a página só é montada depois dos dados
     if (await page.locator("[data-bar-edit]").isVisible() !== (name === "celular")) fail("a barra de baixo só se edita no celular");
     if (name === "celular") {
       await page.click("[data-bar-edit]");
