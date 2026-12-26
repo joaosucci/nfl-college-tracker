@@ -3,13 +3,16 @@
 
 // ------------------------------------------------------------------ classificação
 // A ESPN usa as mesmas letras com sentidos diferentes: na NFL, * é o 1º da conferência, z o campeão de divisão e y o wild card;
-// na NBA, * é a melhor campanha da liga e z o 1º da conferência. No site cada letra tem um sentido só, o de CLINCH_TXT.
-const CLINCH = { nfl: { "*": "z", z: "y", y: "x" }, nba: { "*": "z", xp: "x" } };
-const CLINCH_TXT = { z: "garantiu o 1º lugar da conferência", y: "garantiu a divisão", x: "garantiu vaga nos playoffs", pb: "garantiu o play-in", e: "eliminado" };
-const clinchMark = (lg, t) => (t.clincher ? CLINCH[lg]?.[t.clincher] || t.clincher : "");
+// na NBA, * é a melhor campanha da liga e z o 1º da conferência. O site troca por letras em português, as de CLINCH_TXT.
+const CLINCH = {
+  nfl: { "*": "C", z: "D", y: "P", x: "P", e: "E" },
+  nba: { "*": "C", z: "C", y: "D", x: "P", xp: "P", pb: "PI", e: "E" },
+};
+const CLINCH_TXT = { C: "garantiu o 1º lugar da conferência", D: "garantiu a divisão", P: "garantiu vaga nos playoffs", PI: "garantiu o play-in", E: "eliminado" };
+const clinchMark = (lg, t) => CLINCH[lg]?.[t.clincher] || "";
 function clinchBadge(lg, t) {
   const m = clinchMark(lg, t);
-  return m ? `<span class="badge ${esc(m)}" title="${esc(CLINCH_TXT[m] || "")}">${esc(m)}</span>` : "";
+  return m ? `<span class="badge ${m}" title="${CLINCH_TXT[m]}">${m}</span>` : "";
 }
 // só as letras que aparecem na tabela
 function clinchLegend(lg) {
