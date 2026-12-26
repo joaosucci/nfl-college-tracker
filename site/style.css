@@ -728,13 +728,6 @@ table.box tr.tot td { font-weight: 700; }
 table.duel td { text-align: center; padding: 5px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 table.duel { width: 100%; border-collapse: collapse; }
 table.duel .rk, .duel .rk { font-size: 11px; color: var(--muted); }
-table.lead { width: 100%; border-collapse: collapse; }
-table.lead td, table.lead th { text-align: center; padding: 6px; border-bottom: 1px solid var(--line); }
-@media (max-width: 720px) {
-  table.lead { table-layout: fixed; }
-  table.lead th:nth-child(2) { width: 62px; }
-  table.lead td { padding: 6px 2px; white-space: normal; overflow-wrap: break-word; }
-}
 .form { display: flex; flex-direction: column; gap: 4px; }
 .fg { font-size: 14px; padding: 3px 8px; border-left: 3px solid var(--line-strong); background: var(--panel); }
 .fg.w { border-left-color: #2e7d32; } .fg.l { border-left-color: var(--accent); }
@@ -1629,10 +1622,15 @@ a.rw:hover { color: var(--text); background: var(--panel-2); }
 .bb-flow { list-style: none; margin: -4px 0 14px; padding: 0; font-size: 14px; }
 .bb-flow li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 2px; border-bottom: 1px solid var(--line); }
 .bb-flow b { text-align: right; }
-.bb-top .card { padding: 0; }
-table.lead td.small { white-space: nowrap; }
-.bb-top .top-row img.shot { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--panel-2); }
-.bb-top strong small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.stars .card { padding: 0; }
+.star-game { font-size: 13.5px; }
+.star-marks { color: var(--muted); font-size: 13px; }
+.fav-card .star-marks { display: block; }
+.mark { white-space: nowrap; }
+.mark .rk { font-size: .92em; }
+.mark .rk.best { color: #2e7d32; font-weight: 700; }
+[data-theme="dark"] .mark .rk.best { color: #7cc781; }
+.stars .top-row .shot { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--panel-2); }
 .bb-team { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px; }
 .bb-team img { width: 22px; height: 22px; object-fit: contain; }
 .bb-box td:first-child, .bb-box th:first-child { position: sticky; left: 0; background: var(--panel); }
@@ -1645,8 +1643,8 @@ table.lead td.small { white-space: nowrap; }
   .bb-st .seed { min-width: 15px; margin-right: 3px; }
   .bb-st .team { gap: 5px; }
   .bb-flow { margin-top: 0; font-size: 12.5px; }
-  .bb-top { gap: 8px; }
-  .bb-top .top-row img.shot { width: 32px; height: 32px; }
+  .stars { gap: 8px; }
+  .star-game, .star-marks { font-size: 12.5px; }
 }
 
 /* ------------------------------------------------------------------ futebol */

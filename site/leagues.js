@@ -186,7 +186,7 @@ const LEAGUES = {
      home(liga), games(liga) = resumo e aba Jogos da liga (games é opcional); page(liga, id) = "#/jogo/..."; who(liga, id) = "#/time/..." e "#/jogador/..."
      card(liga, atleta) = cartão em Favoritos; search(add) = páginas na busca; tags, notices = nomes dos destaques e dos avisos do esporte
      Atletas (e equipes) ficam em state[liga].conferences, como os times: { name, teams: [{ id, name, short, abbr, logo }] }. Assim a estrela, a escolha de favoritos, os avisos e a busca servem para eles.
-   duel, gameLeaders = prévia do jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
+   duel = prévia do jogo; marks(p) = números do jogador nos destaques: { main: o principal, list: [chave, texto] }; performers(jogo, time) = os melhores do time naquele jogo; flow, box = página do jogo; place(time), facts(time) = topo e quadro da página do time */
 const SPORT_KIT = {};
 const kit = (lg) => SPORT_KIT[LEAGUES[lg].sport];
 const solo = (lg) => kit(lg)?.solo;

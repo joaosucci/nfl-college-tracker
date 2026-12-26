@@ -68,6 +68,19 @@ SPORT_KIT.fut = {
     const gk = players.filter((p) => p.t === id && p.gp && p.p === "GOL").sort((a, b) => (b.gp || 0) - (a.gp || 0))[0];
     return [["Destaque", [...best, gk].filter(Boolean).map((p) => [p, SC_POS[p.p] || ""])]];
   },
+  marks(p) {
+    const one = (k, name, many) => [k, `${num(p[k])} ${p[k] === 1 ? name : many}`], games = one("gp", "jogo", "jogos");
+    if (p.p === "GOL") return { main: "sv", list: [games, one("sv", "defesa", "defesas"), ["svp", `${dec(p.svp)}% dos chutes defendidos`]] };
+    return { main: p.g ? "g" : p.a ? "a" : "gp", list: [...(p.g && p.a ? [] : [games]), one("g", "gol", "gols"), one("a", "assistência", "assistências"), one("sot", "chute no gol", "chutes no gol"), one("sh", "finalização", "finalizações"), one("fs", "falta sofrida", "faltas sofridas")] };
+  },
+  performers(d, id) {
+    const team = (d.rosters || []).find((t) => String(t.team?.id) === id);
+    const KEYS = [["g", "totalGoals", "gol", "gols"], ["a", "goalAssists", "assistência", "assistências"], ["sv", "saves", "defesa", "defesas"], ["sh", "totalShots", "finalização", "finalizações"], ["sot", "shotsOnTarget"]];
+    return (team ? scRoster(team) : []).filter((x) => (x.starter || x.subbedIn) && x.stats?.length).map((x) => {
+      const v = Object.fromEntries(KEYS.map(([k, name]) => { const s = x.stats.find((y) => y.name === name); return [k, +(s?.value ?? s?.displayValue ?? 0)]; }));
+      return { id: String(x.athlete.id), n: x.athlete.displayName, w: v.g * 4 + v.a * 3 + v.sot * 0.6 + v.sh * 0.3 + v.sv * 0.6, line: KEYS.filter(([k, , one]) => one && v[k]).map(([k, , one, many]) => `${v[k]} ${v[k] === 1 ? one : many}`).join(", ") };
+    }).filter((x) => x.w).sort((a, b) => b.w - a.w).slice(0, 3);
+  },
   worth: (g) => {
     if (!g.completed || g.teams.length !== 2) return false;
     const [a, b] = g.teams.map((t) => +t.score);

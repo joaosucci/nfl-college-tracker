@@ -228,6 +228,23 @@ async function checkOdds(ctx, base, name) {
   await page.close();
 }
 
+// destaques: a posição entre parênteses é a da aba Estatísticas, e o quadro do jogo troca entre o jogo e a temporada
+async function checkStars(ctx, base, name) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`${name} destaques: ${t}`);
+  await page.goto(`${base}/#/estatisticas/nfl`);
+  await page.waitForSelector("#boards .board", { timeout: 15000 });
+  const r = await page.evaluate(() => {
+    const p = [...state.players.nfl].sort((a, b) => (b.pyd || 0) - (a.pyd || 0)), t = (id) => ({ ...teamMap("nfl")[id], shortDisplayName: teamMap("nfl")[id].short });
+    const stat = (id, v) => ({ team: { id }, statistics: [{ name: "passing", keys: ["completions/passingAttempts", "passingYards"], athletes: [{ athlete: { id: v.id, displayName: v.n }, stats: ["20/30", "250"] }] }] });
+    app.innerHTML = starsHTML({ boxscore: { players: [stat(p[0].t, p[0]), stat(p[1].t, p[1])] } }, "nfl", [t(p[0].t), t(p[1].t)], false);
+    return `${leagueRank("nfl", p[0], "pyd")} ${leagueRank("nfl", p[4], "pyd")} ${app.querySelectorAll('[data-stars-view="jogo"] .top-row').length} ${app.querySelector(".star-game")?.textContent}`;
+  });
+  if (r !== "1 5 2 20/30, 250 jds") fail(r);
+  await page.click('[data-stars="temporada"]');
+  if (!(await page.locator('[data-stars-view="temporada"] .rk').first().isVisible()) || await page.locator(".star-game").first().isVisible()) fail("não trocou para a temporada");
+  await page.close();
+}
+
 // ficha do lutador do UFC: abre, deixa tirar uma informação e guarda a escolha
 async function checkFicha(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`ficha do UFC: ${t}`);
@@ -350,7 +367,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) { await checkActions(ctx, base, name); await checkWinProb(ctx, base, name); }
-  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
+  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkStars(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }
 
