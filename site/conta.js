@@ -6,7 +6,7 @@
 "use strict";
 
 // "avisosCodigo" fica de fora: identifica o aparelho
-const SYNC_KEYS = /^(favs|favLigas|avisos|avisosHora|home|theme|units|cur-[a-z0-9]{2,8})$/;
+const SYNC_KEYS = /^(favs|favLigas|avisos|avisosHora|home|theme|units|ufcFicha|cur-[a-z0-9]{2,8})$/;
 const LOGIN_TTL = 10 * 60e3; // igual a avisos/src/contas.js
 
 const conta = {
