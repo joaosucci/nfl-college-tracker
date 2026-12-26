@@ -212,14 +212,14 @@ async function renderMmaHome(lg) {
   const champs = Object.entries(ranks.ranks || {}).filter(([k]) => !/p4p/.test(k)).map(([k, xs]) => [k, xs.find((x) => x.r === "C")]).filter(([, x]) => x);
   const boards = mmaBoards(cards.events || {});
   const items = (rep[lg]?.items || []).slice(0, 3), news = (rep[lg]?.news || []).slice(0, 4);
-  paint(`<div class="gl-all home mma-home">
-    ${nextCard(lg, "Próximos eventos", next, { row: (g) => mmaRow(lg, g, true), first: next.slice(0, 3), all: `Ver todos os ${next.length} eventos`, tab: "Todos os eventos" })}
-    ${block(esc(mmaShort(show?.name)), show, 5)}
-    ${mmaBox("Campeões", `#/${lg}`, "Rankings completos", champs.length ? `<div class="mma-champs">${champs.map(([k, x]) => `<a ${x.id ? `href="${mmaHref(x.id)}"` : ""}>${mmaPic(x.id, x.n)}<b>${esc(x.n)}</b><small>${mmaDiv(k).replace(" feminino", " fem.")}</small></a>`).join("")}</div>` : "")}
-    ${block(`${esc(mmaShort(last?.name))}: resultados`, last, 5)}
-    ${mmaBox("Destaques", `#/report/${lg}`, "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : "")}
-    ${mmaBox("Líderes", `#/${lg}/numeros`, "Todas as estatísticas", boards.length ? leadersHTML(boards.slice(0, 4).map((b) => [b.k, b.name]), (k) => boards.find((b) => b.k === k).rows.slice(0, 3).map((r, i) => mmaPerson(i + 1, r.id, r.n, "", r.v)).join("")) : "")}
-  </div>`);
+  homePage(lg, {
+    next: nextCard(lg, "Próximos eventos", next, { row: (g) => mmaRow(lg, g, true), first: next.slice(0, 3), all: `Ver todos os ${next.length} eventos`, tab: "Todos os eventos" }),
+    event: block(esc(mmaShort(show?.name)), show, 5),
+    champs: mmaBox("Campeões", `#/${lg}`, "Rankings completos", champs.length ? `<div class="mma-champs">${champs.map(([k, x]) => `<a ${x.id ? `href="${mmaHref(x.id)}"` : ""}>${mmaPic(x.id, x.n)}<b>${esc(x.n)}</b><small>${mmaDiv(k).replace(" feminino", " fem.")}</small></a>`).join("")}</div>` : ""),
+    last: block(`${esc(mmaShort(last?.name))}: resultados`, last, 5),
+    news: mmaBox("Destaques", `#/report/${lg}`, "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : ""),
+    leaders: mmaBox("Líderes", `#/${lg}/numeros`, "Todas as estatísticas", boards.length ? leadersHTML(boards.slice(0, 4).map((b) => [b.k, b.name]), (k) => boards.find((b) => b.k === k).rows.slice(0, 3).map((r, i) => mmaPerson(i + 1, r.id, r.n, "", r.v)).join("")) : ""),
+  }, "mma-home");
 }
 
 // ------------------------------------------------------------------ rankings e campeões
@@ -383,7 +383,8 @@ SPORT_KIT.mma = {
   past: renderMmaPast,
   solo: {
     row: mmaRow, count: (n) => `${n} evento${n === 1 ? "" : "s"}`, unit: "Mês", mine: (lg, g) => (g.ids || []).some((id) => favs.has(lg, id)),
-    fromFile: (s) => s.weeks.flatMap((w) => w.games.map(mmaEvent)), fromBoard: mmaBoard, page: renderMmaEvent, who: renderMmaFighter, home: renderMmaHome, card: mmaFavCard,
+    fromFile: (s) => s.weeks.flatMap((w) => w.games.map(mmaEvent)), fromBoard: mmaBoard, page: renderMmaEvent, who: renderMmaFighter, home: renderMmaHome,
+    parts: [["next", "Próximos eventos"], ["event", "Lutas do próximo evento"], ["champs", "Campeões"], ["last", "Últimos resultados"], ["news", "Destaques"], ["leaders", "Líderes"]], card: mmaFavCard,
     tags: { ko: "Nocaute", sub: "Finalização", dec: "Decisão" }, notices: { soon: "Pouco antes", start: "Início do evento ou da luta", final: "Resultado" },
     // para a busca: eventos de todos os anos e quem já lutou a principal ou foi campeão e não está mais no elenco
     async archive(lg) {

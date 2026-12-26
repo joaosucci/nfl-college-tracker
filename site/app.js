@@ -41,9 +41,21 @@ function restoreScroll() {
   requestAnimationFrame(step);
 }
 
+// no menu de cima e na barra de baixo: a página aberta e quantos jogos estão acontecendo
+function markTabs() {
+  const [a = "jogos"] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const tab = ["jogos", "favoritos", "report"].includes(a) ? a : barTab();
+  document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+  const pill = document.querySelector(".bar-pill"), at = [...pill.children].findIndex((x) => x.hasAttribute("aria-current"));
+  if (at >= 0) pill.style.setProperty("--i", at);
+  const nLive = Object.values(LEAGUES).flatMap((l) => l.games()).filter((g, i, xs) => isLiveNow(g) && xs.findIndex((x) => x.id === g.id) === i).length;
+  document.querySelectorAll(".tab-live").forEach((x) => { x.hidden = !nLive; x.textContent = nLive; });
+}
+
 function route(keepScroll = false, force = false) {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const [a = "jogos", b, c] = parts;
+  markTabs();
   // endereço de uma liga que ainda não foi baixada: baixa e abre de novo
   const need = [a, b].find((x) => LEAGUES[x] && !state[x]);
   if (need) {
@@ -55,11 +67,6 @@ function route(keepScroll = false, force = false) {
   // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
   if (LEAGUES[b] && LEAGUES[b].sport !== "fa" && (["recordes", "mapa", "simular"].includes(a) || (a === "temporadas" && !kit(b).past) || (a === "estatisticas" && c === "power"))) { location.replace(`#/${b}/resumo`); return; }
   if (LEAGUES[b] && solo(b) && !["jogo", "time", "jogador", "temporadas", "report"].includes(a)) { location.replace(`#/${b}/resumo`); return; }
-  const tab = { jogos: "jogos", favoritos: "favoritos", report: "report" }[a] || "";
-  document.querySelectorAll(".tabs a, .bottom-bar a").forEach((x) => { if (x.dataset.tab === tab) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
-  // aviso no item Jogos quando tem jogo acontecendo
-  const nLive = Object.values(LEAGUES).flatMap((l) => l.games()).filter((g, i, xs) => isLiveNow(g) && xs.findIndex((x) => x.id === g.id) === i).length;
-  document.querySelectorAll(".tab-live").forEach((x) => { x.hidden = !nLive; x.textContent = nLive; });
   if (!keepScroll) paintLeagueBar();
   if (!keepScroll && !nav.back && b === "resumo") nextOpen = "";
   if (!keepScroll) { window.scrollTo(0, 0); delete app.dataset.view; }

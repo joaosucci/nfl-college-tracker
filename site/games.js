@@ -102,7 +102,7 @@ const nGames = (xs) => { const n = xs.length, own = n && xs.every((x) => x.lg ==
 // ------------------------------------------------------------------ aba Jogos
 // Bolinhas: "Todos" e um esporte por vez; dentro de cada um, só as ligas ligadas no filtro. Tocar de novo na escolhida abre as ligas dela.
 const gamesView = { sport: "all", day: null, ballsX: 0 }; // day null = hoje ou o próximo dia com jogo; ballsX = até onde a linha de bolinhas foi arrastada
-const sportLeagues = (sport) => SPORTS.filter((x) => sport === "all" || x.id === sport).flatMap((x) => leaguesOf(x.id));
+const sportLeagues = (sport) => sportsInOrder().filter((x) => sport === "all" || x.id === sport).flatMap((x) => leaguesOf(x.id));
 const viewLeagues = () => sportLeagues(gamesView.sport).filter((lg) => lgOn(state.gamesFilter, lg));
 function gamesByDay(lgs) {
   const days = new Map();
@@ -137,7 +137,7 @@ function renderGames() {
     : `<p>Nenhum jogo neste dia.</p>${nextDay ? `<button type="button" class="btn primary" data-day="${nextDay}">Ir para ${longDay(nextDay)}</button>` : ""}`;
   keepBalls();
   const fresh = paint(`<h1 class="sr-only">Jogos</h1>
-    <div class="balls" role="group" aria-label="Esportes">${ball("all", "Todos", "all")}${SPORTS.map((x) => ball(x.id, x.name, x.icon)).join("")}</div>
+    <div class="balls" role="group" aria-label="Esportes">${ball("all", "Todos", "all")}${sportsInOrder().map((x) => ball(x.id, x.name, x.icon)).join("")}</div>
     <div class="when"><button type="button" class="when-day" data-games-cal aria-label="Escolher o dia: ${longDay(day)}">${icon("cal")}<span>${longDay(day)}</span></button>
       <button type="button" class="btn" data-day="${today}" ${day === today ? "hidden" : ""}>Hoje</button><button type="button" class="btn" data-games-filter>${icon("filter")}Ligas</button></div>
     <div class="daybar"><button type="button" data-slide="-1" aria-label="Dias anteriores">${icon("left")}</button>
@@ -226,7 +226,7 @@ function openCalendar(month) {
     <div class="month">${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>`, `<button type="button" class="btn primary" data-day="${today}">Ir para hoje</button>`);
 }
 function openGamesFilter() {
-  openSheet("Ligas na aba Jogos", SPORTS.map((x) => `<h3>${x.name}</h3>${leaguesOf(x.id).map((lg) => [lg, LEAGUES[lg]]).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join("")}`).join(""), '<button type="button" class="btn primary" data-sheet-close>Pronto</button>');
+  openSheet("Ligas na aba Jogos", sportsInOrder().map((x) => `<h3>${x.name}</h3>${leaguesOf(x.id).map((lg) => [lg, LEAGUES[lg]]).map(([lg, l]) => `<label class="sw-row"><span class="sheet-lg"><img src="${esc(l.logo)}" alt="">${esc(l.name)}</span><button type="button" class="sw" role="switch" data-lg-on="${lg}" aria-label="${esc(l.name)}" aria-checked="${lgOn(state.gamesFilter, lg)}"></button></label>`).join("")}`).join(""), '<button type="button" class="btn" data-sports-edit>Ordem dos esportes</button><button type="button" class="btn primary" data-sheet-close>Pronto</button>');
 }
 
 document.addEventListener("click", (e) => {

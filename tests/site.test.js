@@ -50,6 +50,85 @@ function checkFiles() {
   }
 }
 
+// barra de baixo e ordem dos esportes: trocar, arrastar, guardar ao recarregar e voltar ao padrão
+async function checkOrder(ctx, base, name) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`${name} personalizar: ${t}`);
+  page.setDefaultTimeout(8000);
+  const bar = () => page.$$eval(".bar-pill a", (xs) => xs.map((x) => x.getAttribute("href")).join(" "));
+  const balls = () => page.$$eval(".balls [data-sport]", (xs) => xs.map((x) => x.dataset.sport).join(" "));
+  const drag = async (from, to) => {
+    await page.waitForTimeout(600); // a janela ainda subindo
+    const [a, b] = await Promise.all([from, to].map((k) => page.locator(`.ord [data-k="${k}"] .grip`).boundingBox()));
+    await page.mouse.move(a.x + 20, a.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 20, b.y + 20, { steps: 6 });
+    await page.mouse.up();
+  };
+  try {
+    await page.goto(`${base}/#/preferencias`);
+    if (await page.locator("[data-bar-edit]").isVisible() !== (name === "celular")) fail("a barra de baixo só se edita no celular");
+    if (name === "celular") {
+      await page.click("[data-bar-edit]");
+      await page.click('[data-bar-del="#/favoritos"]');
+      await page.click('details[data-of="nfl"] summary');
+      await page.click('[data-bar-add="#/nfl/playoffs"]');
+      await page.click('[data-bar-add="#/nfl/resumo"]');
+      if (await page.locator("[data-bar-add]:not([disabled])").count()) fail("deixou passar de 4 itens");
+      await drag("#/nfl/playoffs", "#/jogos");
+      const want = "#/nfl/playoffs #/jogos #/report #/nfl/resumo";
+      if (await bar() !== want) fail(`barra ficou ${await bar()}`);
+      await page.reload();
+      await page.waitForSelector(".prefs");
+      if (await bar() !== want) fail("a barra não foi guardada");
+      const on = () => page.$$eval(".bar-pill [aria-current]", (xs) => xs.map((x) => x.getAttribute("href")).join(" "));
+      for (const [to, item] of [["#/nfl/playoffs", "#/nfl/playoffs"], ["#/nfl", "#/nfl/resumo"], ["#/jogos", "#/jogos"], ["#/bra/resumo", ""]]) {
+        await page.goto(`${base}/${to}`);
+        await page.waitForTimeout(500);
+        if (await on() !== item) fail(`em ${to}, a barra marcou "${await on()}"`);
+      }
+      await page.goto(`${base}/#/preferencias`);
+      await page.click("[data-bar-edit]");
+      await page.click("[data-bar-search]");
+      if (await page.locator(".bottom-bar > [data-search]").isVisible()) fail("a busca não saiu da barra");
+      await page.click("[data-bar-reset]");
+      if (await bar() !== "#/jogos #/favoritos #/report" || await page.evaluate(() => localStorage.getItem("bar"))) fail("não voltou ao padrão");
+    }
+    await page.goto(`${base}/#/jogos`);
+    await page.click("[data-games-filter]");
+    await page.click("[data-sports-edit]");
+    await drag("fut", "fa");
+    if (await balls() !== "all fut fa basq mma auto ten") fail(`esportes ficaram ${await balls()}`);
+    await page.focus('.ord [data-k="ten"] .grip');
+    await page.keyboard.press("ArrowUp");
+    await page.reload();
+    await page.waitForSelector(".balls");
+    if (await balls() !== "all fut fa basq mma ten auto") fail(`depois de recarregar, os esportes ficaram ${await balls()}`);
+    // resumo: desligar, ligar e arrastar quadros, e guardar ao recarregar
+    const titles = () => page.$$eval(".home > .card > .gl-head b", (xs) => xs.map((x) => x.textContent));
+    for (const [lg, off, offName, on, onName, a, b] of [["nfl", "news", "Destaques", "results", "Últimos resultados", "leaders", "next"], ["f1", "news", "Destaques", "", "", "table", "next"], ["ufc", "champs", "Campeões", "", "", "event", "next"], ["ten", "bra", "Brasileiros", "", "", "table", "next"], ["lib", "headlines", "", "headlines", "Mais notícias", "leaders", "news"]]) {
+      await page.goto(`${base}/#/${lg}/resumo`);
+      await page.waitForSelector(".home .nx");
+      await page.click("[data-home-edit]");
+      await page.click(`[data-home-on="${off}"]`);
+      if (on && on !== off) await page.click(`[data-home-on="${on}"]`);
+      await drag(a, b);
+      const order = await page.$$eval(".ord li", (xs) => xs.map((x) => x.dataset.k));
+      if (order.indexOf(a) > order.indexOf(b)) fail(`resumo ${lg}: arrastar não mudou a ordem`);
+      await page.reload();
+      await page.waitForSelector(".home-edit");
+      const now = await titles();
+      if (offName && now.includes(offName)) fail(`resumo ${lg}: ${offName} continuou`);
+      if (onName && !now.includes(onName)) fail(`resumo ${lg}: ${onName} não apareceu`);
+      if (lg === "nfl" && now[0] !== "Líderes") fail(`resumo nfl começa com ${now[0]}`);
+      await page.click("[data-home-edit]");
+      await page.click("[data-home-reset]");
+      if (await page.evaluate(() => localStorage.getItem("resumos"))) fail(`resumo ${lg}: não voltou ao padrão`);
+    }
+  } catch (e) { fail(e.message.split("\n")[0]); }
+  await page.evaluate(() => { localStorage.removeItem("bar"); localStorage.removeItem("sports"); localStorage.removeItem("resumos"); }).catch(() => {});
+  await page.close();
+}
+
 // O que acontece ao tocar e quando o placar chega: depende só do código, então não roda quando mudam só os dados
 async function checkActions(ctx, base, name) {
   // o placar que chega depois aparece no resumo da liga, e a aba escolhida em Líderes continua aberta
@@ -93,6 +172,7 @@ async function checkActions(ctx, base, name) {
     });
     if (r) problems.push(`${name} próximos ${lg}: ${r}`);
   }
+  await checkOrder(ctx, base, name);
   // tocar de novo na bolinha escolhida abre as ligas do esporte, dentro da tela, e cada uma leva à página dela
   const balls = await ctx.newPage();
   await balls.goto(`${base}/#/jogos`);

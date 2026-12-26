@@ -102,13 +102,13 @@ async function f1Home() {
   const race = last?.games.find((g) => g.k === "race"), podium = race && f1Game(race).top;
   const items = (rep.f1?.items || []).slice(0, 3), news = (rep.f1?.news || []).slice(0, 4);
   const table = leadersHTML([["fd", "Pilotos"], ["ft", "Equipes"]], (k) => (k === "ft" ? f1Teams().slice(0, 5).map((t, i) => f1TopTeam(t, i + 1)) : f1Drivers().slice(0, 5).map((d) => f1Top(d.seed, d.id, null, d.team, f1Pts(d.pts), d.team))).join(""));
-  paint(`<div class="gl-all home f1-home">
-    ${next ? f1Card(`${next.n.replace(/^GP d\S+ /, "GP ")}`.length > 24 ? next.n : next.n, f1Href(next), "Ver a etapa", `<div class="f1-next"><div>${f1Flag(next.cc)}<div><b>${esc(c?.name || "")}</b><span class="muted small">${esc(c?.city || "")} · ${f1Dates(next)}</span></div></div>${f1Map(c)}</div>${f1Sessions(next)}`, f1Away(next)) : ""}
-    ${nextCard("f1", "Próximas corridas", coming, { row: (w) => f1Gp(w), all: `Ver todas as ${coming.length} corridas`, tab: "Todas as corridas" })}
-    ${podium?.length ? f1Card(last.n, f1Href(last, "race"), "Resultado completo", podium.map((id, i) => f1Top(i + 1, id, null, f1Driver(id)?.team || "", [25, 18, 15][i], f1Driver(id)?.team)).join(""), "última etapa") : ""}
-    ${f1Card(`Campeonato ${state.f1.season}`, "#/f1", "Tabela completa", table)}
-    ${f1Card("Destaques", "#/report/f1", "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML("f1", it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : "")}
-  </div>`);
+  homePage("f1", {
+    stage: next ? f1Card(`${next.n.replace(/^GP d\S+ /, "GP ")}`.length > 24 ? next.n : next.n, f1Href(next), "Ver a etapa", `<div class="f1-next"><div>${f1Flag(next.cc)}<div><b>${esc(c?.name || "")}</b><span class="muted small">${esc(c?.city || "")} · ${f1Dates(next)}</span></div></div>${f1Map(c)}</div>${f1Sessions(next)}`, f1Away(next)) : "",
+    next: nextCard("f1", "Próximas corridas", coming, { row: (w) => f1Gp(w), all: `Ver todas as ${coming.length} corridas`, tab: "Todas as corridas" }),
+    last: podium?.length ? f1Card(last.n, f1Href(last, "race"), "Resultado completo", podium.map((id, i) => f1Top(i + 1, id, null, f1Driver(id)?.team || "", [25, 18, 15][i], f1Driver(id)?.team)).join(""), "última etapa") : "",
+    table: f1Card(`Campeonato ${state.f1.season}`, "#/f1", "Tabela completa", table),
+    news: f1Card("Destaques", "#/report/f1", "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML("f1", it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : ""),
+  }, "f1-home");
 }
 
 // ------------------------------------------------------------------ aba Corridas
@@ -505,7 +505,7 @@ SPORT_KIT.auto = {
     mine: (lg) => favs.of(lg).length > 0,
     fromFile: f1FromFile,
     fromBoard: f1FromBoard,
-    home: f1Home,
+    home: f1Home, parts: [["stage", "Próxima etapa"], ["next", "Próximas corridas"], ["last", "Última etapa"], ["table", "Campeonato"], ["news", "Destaques"]],
     games: f1Calendar,
     page: f1Page,
     who: f1Who,
