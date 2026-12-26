@@ -3,7 +3,7 @@
 
 // clique no card do jogo (fora do escudo/nome do time e de outros links) abre a página do jogo
 app.addEventListener("click", (e) => {
-  const card = e.target.closest(".gr.clickable");
+  const card = e.target.closest(".gr.clickable, .top-row.clickable");
   if (!card || e.target.closest("a, button, input, select")) return;
   location.hash = card.dataset.href;
 });

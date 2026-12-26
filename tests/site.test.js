@@ -147,6 +147,22 @@ async function checkFicha(ctx, base) {
   await page.close();
 }
 
+// na página do evento do UFC, nome e foto abrem o lutador e o resto da linha abre os números da luta
+async function checkFighterLinks(ctx, base) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`links do UFC: ${t}`);
+  for (const sel of [".mf-who .mma-who", ".mma-face"]) {
+    await page.goto(`${base}/#/jogo/ufc/${ufcGames[0]}`);
+    const link = page.locator(`.mf:not([open]) ${sel}`).first(), href = await link.getAttribute("href", { timeout: 15000 });
+    await link.click();
+    await page.waitForFunction((h) => location.hash === h && document.querySelector(".mma-head h1"), href, { timeout: 15000 }).catch(() => fail(`${sel} não abriu o lutador`));
+  }
+  await page.goto(`${base}/#/jogo/ufc/${ufcGames[0]}`);
+  const row = await page.waitForSelector(".mf:not([open]):not(.empty)", { timeout: 15000 });
+  await (await row.$(".mf-mid")).click();
+  if (!(await row.evaluate((el) => el.open))) fail("a linha não abriu os números da luta");
+  await page.close();
+}
+
 // topo do celular: a busca abre, a foto da conta aparece e puxar a página para baixo atualiza
 async function checkTop(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`celular topo: ${t}`), pic = "https://lh3.googleusercontent.com/a/teste";
@@ -216,7 +232,13 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
+<<<<<<< Updated upstream
   if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); }
+=======
+  if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
+  if (!process.env.SO_DADOS && name === "celular") await checkFicha(ctx, base);
+  if (!process.env.SO_DADOS && name === "celular") await checkFighterLinks(ctx, base);
+>>>>>>> Stashed changes
   await ctx.close();
 }
 
