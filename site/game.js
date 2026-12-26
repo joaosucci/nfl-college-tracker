@@ -215,7 +215,7 @@ async function renderGame(lg, id, sim = null) {
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv && !K.soccer ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head${comp.date && isXmas(xg) ? " xmas" : ""}">${comp.date ? xmasDeco(xg) : ""}${teamBlock(one)}${teamBlock(two)}
       <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${pre && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(stText)}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}</div>
-    ${tabsHTML((K.lineups ? ["resumo", "times", "estatisticas", "confrontos", "odds"] : ["resumo", "odds", "confrontos", "jogadas", "estatisticas", "times"]).map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
+    ${tabsHTML((K.lineups ? ["resumo", "odds", "times", "estatisticas", "confrontos"] : ["resumo", "odds", "confrontos", "jogadas", "estatisticas", "times"]).map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
   bindTabs(state.gameTab);
   if (live && fa) mountPlayField(d, lg, sim?.jump);
   else if (reel) mountHighlights(d, lg);

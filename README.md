@@ -159,6 +159,13 @@ com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `C
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
 altura e peso. Para mostrar altura ou peso em página nova, use `fmtHeight` e `fmtWeight` (`site/prefs.js`).
 
+## Odds
+
+`scripts/update_odds.py` busca na [The Odds API](https://the-odds-api.com/) as odds de 10 casas (`BOOKS`), uma consulta por liga e por dia, e de novo
+perto dos jogos se sobrar limite (o plano grátis dá 500 por mês). A chave fica no segredo `ODDS_API_KEY` do repositório e nunca vai para o site.
+O resultado sai em `site/data/odds.json`; `site/odds.js` junta com as casas que a ESPN traz e mostra a tabela só antes do jogo, no formato escolhido nas
+Preferências (geral ou por esporte). Liga nova entra em `SPORTS`; casa nova, em `BOOKS` e em `BET_BOOKS`. A Fórmula 1 não tem fonte grátis.
+
 ## Conta do Google
 
 Opcional: quem entra tem os mesmos favoritos, preferências e escolhas de avisos em todos os aparelhos. `site/conta.js` faz a

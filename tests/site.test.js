@@ -116,6 +116,21 @@ async function checkActions(ctx, base, name) {
   await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
 }
 
+// odds: a conta de um formato para o outro, a escolha por esporte e a luta achada pelo nome, com os lados trocados
+async function checkOdds(ctx, base, name) {
+  const page = await ctx.newPage();
+  await page.goto(`${base}/#/preferencias`);
+  await page.waitForSelector(".pref-odds", { timeout: 15000 });
+  await page.click(".pref-odds summary");
+  await page.click('[data-pref="odd-fa"][data-v="us"]');
+  const r = await page.evaluate(() => {
+    const file = { duels: { ufc: [{ d: "2027-01-16T22:00:00Z", n: ["Yair Rodríguez", "Steve Garcia Jr."], o: { betano_uk: [110, -130] } }] } };
+    return [fmtOdd(-118, "nfl"), fmtOdd(-118, "nba"), fmtOdd(150, "cfb"), fmtOdd(150, "eng"), duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-01-17T01:00Z").o.betano_uk?.join(), Object.keys(duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-03-17T01:00Z").o).length].join(" ");
+  });
+  if (r !== "−118 1,85 +150 2,50 -130,110 0") problems.push(`${name} odds: ${r}`);
+  await page.close();
+}
+
 // topo do celular: a busca abre, a foto da conta aparece e puxar a página para baixo atualiza
 async function checkTop(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`celular topo: ${t}`), pic = "https://lh3.googleusercontent.com/a/teste";
@@ -185,7 +200,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
-  if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
+  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); }
   await ctx.close();
 }
 

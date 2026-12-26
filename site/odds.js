@@ -34,7 +34,7 @@ async function gameOdds(d, lg, id) {
   return { u: g?.u, o: { ...g?.o, ...espnBooks(more?.items || d.pickcenter) } };
 }
 // luta ou partida, pelos nomes dos dois; day = data dela, porque os mesmos dois podem se enfrentar de novo
-const oddName = (s) => s.normalize("NFD").replace(/[^\p{L}\s-]/gu, "").toLowerCase().split(/[\s-]+/).filter(Boolean);
+const oddName = (s) => s.normalize("NFD").replace(/[^\p{L}\s-]/gu, "").toLowerCase().split(/[\s-]+/).filter((w) => w && !/^(jr|sr|ii|iii|iv)$/.test(w));
 const oddSame = (a, b) => { const [x, y] = [oddName(a), oddName(b)]; return x.join() === y.join() || (x.length > 1 && y.length > 1 && x.at(-1) === y.at(-1) && x[0][0] === y[0][0]); };
 function duelOdds(file, lg, a, b, day) {
   for (const x of file.duels?.[lg] || []) {
@@ -54,7 +54,7 @@ function oddsTable(lg, { u, o }, cols) {
     ${u ? `<p class="muted small">Atualizado em ${new Date(u * 1000).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}`;
 }
 function gameOddsHTML(lg, odds, home, away) {
-  const col = (c, i) => [`${img(c.team.logos?.[0]?.href || c.team.logo, "", "dlogo")} ${esc(c.team.abbreviation)}`, i];
+  const col = (c, i) => [esc(c.team.abbreviation), i];
   const pair = kit(lg).homeFirst ? [col(home, 0), ["Empate", 2], col(away, 1)] : [col(away, 1), ["Empate", 2], col(home, 0)];
   const t = oddsTable(lg, odds, pair);
   return t && `<div class="card bets-card">${t}</div>`;
