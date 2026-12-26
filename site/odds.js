@@ -2,7 +2,9 @@
    Vêm de data/odds.json (scripts/update_odds.py, que junta duas fontes) e da ESPN, que traz uma ou duas casas. Dentro do site toda odd é americana; quem muda é fmtOdd. */
 "use strict";
 
-const BET_BOOKS = { bet365: "Bet365", betano_uk: "Betano", betfair_sb_uk: "Betfair", betmgm: "BetMGM", betsson: "Betsson", draftkings: "DraftKings", estrelabet: "EstrelaBet", fanduel: "FanDuel", kto: "KTO", onexbet: "1xBet", pinnacle: "Pinnacle", sport888: "888", sportingbet: "Sportingbet", williamhill: "William Hill" };
+// na ordem da tabela: primeiro as mais conhecidas no Brasil
+const BET_BOOKS = { bet365: "Bet365", betano_uk: "Betano", sportingbet: "Sportingbet", betfair_sb_uk: "Betfair", kto: "KTO", estrelabet: "EstrelaBet", betmgm: "BetMGM", betsson: "Betsson", onexbet: "1xBet", pinnacle: "Pinnacle",
+  draftkings: "DraftKings", fanduel: "FanDuel", sport888: "888", williamhill: "William Hill" };
 const ODD_SPORTS = SPORTS.filter((s) => s.id !== "auto"); // não há odds da Fórmula 1
 
 const oddDec = (a) => (a > 0 ? 1 + a / 100 : 1 - 100 / a);
@@ -48,7 +50,7 @@ function duelOdds(file, lg, a, b, day) {
 }
 // cols = [[nome da coluna, posição na odd]]; a maior de cada coluna fica em destaque
 function oddsTable(lg, { u, o }, cols) {
-  const rows = Object.entries(o).filter(([k, p]) => BET_BOOKS[k] && oddOk(p)).sort(([a], [b]) => BET_BOOKS[a].localeCompare(BET_BOOKS[b]));
+  const order = Object.keys(BET_BOOKS), rows = Object.entries(o).filter(([k, p]) => BET_BOOKS[k] && oddOk(p)).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   if (!rows.length) return "";
   const use = cols.filter(([, i]) => rows.some(([, p]) => p[i] != null)), top = use.map(([, i]) => Math.max(...rows.map(([, p]) => (p[i] == null ? 0 : oddDec(p[i])))));
   return `<table class="odds-tbl bets"><thead><tr><th class="l">Casa</th>${use.map(([n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${rows.map(([k, p]) => `<tr><td class="l">${BET_BOOKS[k]}</td>${use
