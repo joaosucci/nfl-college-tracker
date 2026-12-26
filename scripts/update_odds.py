@@ -4,7 +4,7 @@
 - The Odds API (ODDS_API_KEY, 500 consultas por mês): cada consulta traz uma liga com até 10 casas (BOOKS). Uma por dia em cada liga e
   outra antes dos jogos, se sobrar limite. As listas de esportes e de jogos são de graça e evitam gastar com liga sem jogo perto.
 - OddsPapi (ODDSPAPI_KEY, 250 por mês): as casas que os brasileiros mais usam (PAPI_BOOKS). Cada consulta traz uma casa em até 5 ligas,
-  uma vez por dia; com o limite apertado, as últimas da lista ficam de fora.
+  uma vez por dia; com o limite apertado, as últimas da lista ficam de fora. Dela vêm também os outros tipos de aposta (extras), sem gastar mais.
 
 Sem as chaves, o site mostra só as odds que a ESPN traz.
 """
@@ -23,8 +23,8 @@ import urllib.request
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site", "data")
 OUT = os.path.join(DATA, "odds.json")
 API = "https://api.the-odds-api.com/v4/sports"
-# até 10 casas contam como uma região só; os nomes que aparecem no site ficam em BET_BOOKS (site/odds.js)
-BOOKS = ["draftkings", "fanduel", "betmgm", "pinnacle", "betano_uk", "betfair_sb_uk", "betsson", "onexbet", "williamhill", "sport888"]
+# até 10 casas contam como uma região só, sem as que só existem nos EUA; os nomes que aparecem no site ficam em BET_BOOKS (site/odds.js)
+BOOKS = ["betmgm", "pinnacle", "betano_uk", "betfair_sb_uk", "betsson", "onexbet", "williamhill", "sport888"]
 SPORTS = {"americanfootball_nfl": "nfl", "americanfootball_ncaaf": "cfb", "basketball_nba": "nba", "soccer_epl": "eng", "soccer_brazil_campeonato": "bra",
           "soccer_conmebol_copa_libertadores": "lib", "soccer_uefa_champs_league": "ucl", "mma_mixed_martial_arts": "ufc"}
 SOLO = ("ufc", "ten")  # sem jogo entre dois times: o site acha pelo nome dos dois
@@ -34,6 +34,11 @@ PAPI_BOOKS = ["bet365", "sportingbet", "kto", "estrelabet"]  # em ordem de impor
 PAPI_LEAGUES = {"nfl": 31, "cfb": 27653, "nba": 132, "eng": 17, "ucl": 7, "bra": 325, "lib": 384}  # UFC e tênis: um torneio por evento
 CFB_POST = 27625  # bowls e playoff
 WINNER = {10: 101, 11: 111, 12: 121, 14: 141, 20: 201}  # esporte deles -> mercado de quem vence; os resultados são m e m+1 (futebol: m, empate m+1, m+2)
+
+# {esporte deles: {tipo: {mercado: linha}}}; cada linha ("mais de 2,5", "mais de 3") é um mercado, com resultados m, m+1...
+# h = handicap [linha do mandante, mandante, visitante]; t = total e c = escanteios [linha, mais, menos]; b = ambos marcam [sim, não]; d = dupla chance [1X, 12, X2]
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "odds_markets.json")) as _f:
+    MARKETS = json.load(_f)
 
 
 def league(key):
@@ -138,10 +143,10 @@ def duel(key, ev, o, now):
 
 
 def put(games, lg, rows, when, where, now):
-    """Guarda as odds no jogo da ESPN; "u" e "o" são da The Odds API, "v" e "p" da OddsPapi. Devolve os jogos sem par."""
+    """Guarda as odds no jogo da ESPN; "u" e "o" são da The Odds API, "v", "p" e "m" (outros tipos de aposta) da OddsPapi. Devolve os jogos sem par."""
     plan, teams = schedule(lg)
     lost = []
-    for ev, o in rows:
+    for ev, o, *more in rows:
         g, swap = find(ev, plan, teams)
         if not g:
             lost.append(f"{ev['away_team']} @ {ev['home_team']}")
@@ -149,6 +154,8 @@ def put(games, lg, rows, when, where, now):
         x = games.setdefault(f"{lg}:{g['i']}", {})
         x["d"], x[when] = ev["commence_time"], int(now)
         x[where] = {**(x.get(where, {}) if where == "p" else {}), **({b: [p[1], p[0], *p[2:]] for b, p in o.items()} if swap else o)}
+        if more:
+            x["m"] = {**x.get("m", {}), **{b: flip(m) if swap else m for b, m in more[0].items()}}
     return lost
 
 
@@ -198,6 +205,40 @@ def papi_leagues(data, now):
     return dict(list(out.items())[:10])
 
 
+def american(market):
+    """{resultado: odd americana} de um mercado, só do que está aberto."""
+    return {int(k): int(p["priceAmerican"]) for k, o in market.get("outcomes", {}).items() for p in o["players"].values() if p.get("active", True) and p.get("priceAmerican")}
+
+
+def extras(sport, markets, lines):
+    """{tipo: odds} de uma casa. A linha é a mesma da primeira casa (lines), para dar para comparar; sem ela, a principal da casa,
+    e, se ela não marca a principal, a mais equilibrada. No total de gols, 2,5, que é a que todas têm."""
+    out = {}
+    for kind, ids in MARKETS.get(str(sport), {}).items():
+        want, found = 2.5 if sport == 10 and kind == "t" else lines.get(kind), []
+        for m in ids.keys() & markets.keys():
+            if not markets[m].get("marketActive", True):
+                continue
+            price = american(markets[m])
+            pick = [price.get(int(m) + i) for i in range(3 if kind == "d" else 2)]
+            if None in pick:
+                continue
+            main = any(p.get("mainLine") for o in markets[m]["outcomes"].values() for p in o["players"].values())
+            over, under = (abs(p) / (abs(p) + 100) if p < 0 else 100 / (p + 100) for p in pick[:2])
+            found.append((ids[m] != want, not main, abs(over - under), ids[m], pick))
+        if found:
+            *_, line, pick = min(found)
+            out[kind] = pick if kind in "bd" else [line, *pick]
+            lines.setdefault(kind, line)
+    return out
+
+
+def flip(kinds):
+    """As mesmas odds com o mando trocado."""
+    turn = {"h": lambda p: [-p[0], p[2], p[1]], "d": lambda p: [p[2], p[1], p[0]]}
+    return {k: turn.get(k, list)(p) for k, p in kinds.items()}
+
+
 def person(name):
     return " ".join(reversed(name.split(", ", 1)))  # "Brady, Sean"
 
@@ -232,20 +273,20 @@ def update_papi(data, now, days):
                 lg, x = tours.get(f["tournamentId"]), (b.get("markets") or {}).get(str(m)) or {}
                 if f["statusId"] != 0 or not lg or not x.get("marketActive", True) or b.get("suspended"):
                     continue
-                price = {k: p["priceAmerican"] for k, o in x.get("outcomes", {}).items() for p in o["players"].values() if p.get("active", True) and p.get("priceAmerican")}
-                pick = [price.get(str(m + i)) for i in ((0, 2, 1) if f["sportId"] == 10 else (0, 1))]
+                price = american(x)
+                pick = [price.get(m + i) for i in ((0, 2, 1) if f["sportId"] == 10 else (0, 1))]
                 if None in pick:
                     continue
-                ev = rows.setdefault(f["fixtureId"], (lg, {"commence_time": f["startTime"].replace(".000Z", "Z"), "home_team": person(f["participant1Name"]), "away_team": person(f["participant2Name"])}, {}))
-                ev[2][book] = [int(p) for p in pick]
+                ev = rows.setdefault(f["fixtureId"], (lg, {"commence_time": f["startTime"].replace(".000Z", "Z"), "home_team": person(f["participant1Name"]), "away_team": person(f["participant2Name"])}, {}, {}, {}))
+                ev[2][book], ev[3][book] = pick, extras(f["sportId"], b["markets"], ev[4])
     if not done:
         return False
     data["seen"]["papi"] = int(now)
     lost = []
     for lg in dict.fromkeys(tours.values()):
-        mine = [(ev, o) for l, ev, o in rows.values() if l == lg]
+        mine = [(ev, o, m) for l, ev, o, m, _ in rows.values() if l == lg]
         if lg in SOLO:
-            data["duels"][lg] = [x for x in data["duels"].get(lg, []) if x["k"] != "papi"] + [duel("papi", ev, o, now) for ev, o in mine]
+            data["duels"][lg] = [x for x in data["duels"].get(lg, []) if x["k"] != "papi"] + [{**duel("papi", ev, o, now), "m": m} for ev, o, m in mine]
         else:
             lost += put(data["games"], lg, mine, "v", "p", now)
     print(f"OddsPapi: {', '.join(dict.fromkeys(done))} em {len(rows)} jogos, restam {left} consultas" + (f"; sem par na ESPN: {', '.join(lost)}" if lost else ""))
