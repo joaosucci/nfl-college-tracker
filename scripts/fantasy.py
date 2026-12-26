@@ -19,9 +19,10 @@ from update_depth import DATA, get
 
 OUT = os.path.join(DATA, "fantasy-nfl.json")
 API = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
-ROUNDS = [f"2-{w}" for w in range(1, 19)] + ["3-1", "3-2", "3-3", "3-5"]  # 3-4 é o Pro Bowl
+ROUNDS = [f"2-{w}" for w in range(1, 19)] + ["3-1", "3-2", "3-3"]
+BOWL = ["3-4", "3-5"]  # o Super Bowl está em uma das duas, conforme o ano; a outra traz o Pro Bowl ou nada
 # rodadas que valem, e em qual edição; "max" = jogadores do mesmo time
-EDITIONS = {"2-17": {"ed": "teste"}, "2-18": {"ed": "teste"}, **{k: {"ed": "playoffs", "max": 5} for k in ROUNDS[18:]}}
+EDITIONS = {"2-17": {"ed": "teste"}, "2-18": {"ed": "teste"}, **{k: {"ed": "playoffs", "max": 5} for k in ROUNDS[18:] + BOWL}}
 POSITIONS = {"QB": "QB", "RB": "RB", "FB": "RB", "WR": "WR", "TE": "TE", "PK": "K", "K": "K"}
 RULES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fantasy_rules.json")))
 PTS, PRICE = RULES["points"], RULES["price"]
@@ -102,13 +103,23 @@ def score_game(box, plays, scores):
 
 
 def board(season, k):
-    """Jogos de uma rodada: [{id, at, state}]"""
+    """Jogos de uma rodada: [{id, at, state, off, note}]"""
     kind, week = k.split("-")
     d = get(f"{API}/scoreboard?seasontype={kind}&week={week}&dates={season}")
     if not d:
         return None
-    return [{"id": e["id"], "at": int(datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp()), "state": e["status"]["type"]["state"], "off": not e["status"]["type"].get("completed")}
+    return [{"id": e["id"], "at": int(datetime.fromisoformat(e["date"].replace("Z", "+00:00")).timestamp()), "state": e["status"]["type"]["state"], "off": not e["status"]["type"].get("completed"),
+             "note": " ".join(n.get("headline") or "" for n in e["competitions"][0].get("notes") or [])}
             for e in d.get("events", []) if (e.get("season") or {}).get("year") == season]
+
+
+def after(season, k):
+    """Rodada que vem depois de k: None se a temporada acabou, "" se a ESPN ainda não mostra o Super Bowl."""
+    if k in BOWL:
+        return None
+    if k != ROUNDS[-1]:
+        return ROUNDS[ROUNDS.index(k) + 1]
+    return next((b for b in BOWL if any("Super Bowl" in g["note"] for g in board(season, b) or [])), "")
 
 
 def game_points(gid):
@@ -177,14 +188,16 @@ def seed(season, players):
             price[who] = round((total + PRICE["seedMean"][pos] * more) / (n + more), 1)
     price = moved(price, {}, players)
     stats = {}
-    for k in ROUNDS:
+    k = ROUNDS[0]
+    while k:
         games = board(season, k)
         if any(g["state"] != "post" for g in games):
             return {"season": season, "stats": stats, "players": players, "rosterAt": int(time.time()), "rounds": [open_round(k, price)]}
         pts = merged({g: p for g, p in fetch_points(games).items() if p})
         add_stats(stats, pts)
         price = moved(price, pts, players)
-    sys.exit("a temporada já acabou")
+        k = after(season, k)
+    sys.exit("a temporada já acabou, ou falta a ESPN mostrar o Super Bowl")
 
 
 def open_round(k, price):
@@ -205,10 +218,12 @@ def refresh(d, now):
         r["games"].update({g: p for g, p in fetch_points(todo).items() if p})
         # adiado ou cancelado não segura a rodada; sem os pontos de um jogo, espera a próxima tentativa
         if not r.get("done") and all(g["state"] == "post" for g in games) and all(g["id"] in r["games"] for g in ended):
+            nxt = after(d["season"], r["k"])
+            if nxt == "":
+                continue  # a rodada só fecha quando dá para abrir a seguinte
             r["done"] = now
-            nxt = ROUNDS.index(r["k"]) + 1
-            if nxt < len(ROUNDS):
-                d["rounds"].append(open_round(ROUNDS[nxt], moved(r["price"], merged(r["games"]), d["players"])))
+            if nxt:
+                d["rounds"].append(open_round(nxt, moved(r["price"], merged(r["games"]), d["players"])))
             add_stats(d["stats"], merged(r["games"]))
     if daily:
         d["checked"] = now
