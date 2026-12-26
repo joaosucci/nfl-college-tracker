@@ -1,0 +1,15 @@
+name: odds-teste
+on:
+  push:
+    branches: [claude/project-thread-yu94rd]
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    env:
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 odds-teste.py
