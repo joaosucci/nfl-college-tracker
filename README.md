@@ -54,7 +54,7 @@ O menu tem só o que é geral: Jogos, Favoritos, Notícias e Buscar. Todo o rest
 faixa com nome, temporada e abas, e `leagueAt()` diz a que liga e aba cada endereço pertence. Página nova de uma liga entra em
 `tabs` ou `more` da ficha dela e em `leagueAt()`.
 
-No celular (até 720px) o visual é o de um aplicativo de iPhone: `site/ios.css` vem depois do `style.css` e troca cores, letras e formas; `site/ios.js` cuida do
+`site/ios.css` vem depois do `style.css`: as cores, a letra do sistema e os cabeçalhos cinza valem em todo tamanho de tela; as formas de aplicativo de iPhone, só no celular (até 720px); `site/ios.js` cuida do
 movimento. Regra nova no `style.css` usa `--font`, `--display`, `--cond`, `--caps` e `--track` em vez de fonte e caixa alta fixas.
 
 `site/leagues.js` tem as fichas: `SPORTS` (esportes) e `LEAGUES` (ligas), com nome, logo, endereço na ESPN, abas, páginas e as partes
