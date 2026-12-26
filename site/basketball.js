@@ -89,11 +89,11 @@ function renderNBA() {
     const lead = Math.max(...teams.map((t) => t.wins - t.losses));
     const behind = (t) => { const n = (lead - (t.wins - t.losses)) / 2; return n ? num(n) : "–"; };
     return `<div class="card"><h3>Conferência ${CONF_PT[c.abbr] || esc(c.name)}</h3><div class="scroll"><table class="bb-st"><thead><tr><th>Time</th><th>V-D</th><th class="hide-sm">%</th><th>JA</th><th class="hide-sm">Casa</th><th class="hide-sm">Fora</th><th class="hide-sm">Conf.</th><th>Saldo</th><th>Últ. 10</th><th class="hide-xs">Seq.</th></tr></thead><tbody>
-      ${teams.map((t) => `<tr class="${t.seed === "6" ? "cut" : t.seed === "10" ? "cut in" : ""}"><td><span class="seed">${esc(t.seed || "")}</span>${teamLink(lg, t, `${t.clincher ? `<span class="badge ${esc(t.clincher)}">${esc(t.clincher)}</span>` : ""}${favs.has(lg, t.id) ? ' <span title="Favorito">★</span>' : ""}`)}</td>
+      ${teams.map((t) => `<tr class="${t.seed === "6" ? "cut" : t.seed === "10" ? "cut in" : ""}"><td><span class="seed">${esc(t.seed || "")}</span>${teamLink(lg, t, `${clinchBadge(lg, t)}${favs.has(lg, t.id) ? ' <span title="Favorito">★</span>' : ""}`)}</td>
         <td>${esc(t.record)}</td><td class="hide-sm">${esc(t.pct)}</td><td>${behind(t)}</td><td class="hide-sm">${esc(t.home)}</td><td class="hide-sm">${esc(t.away)}</td><td class="hide-sm">${esc(t.conf)}</td><td class="${diffCls(t.diff)}">${esc(brNum(t.diff))}</td><td>${esc(t.l10)}</td><td class="hide-xs">${esc(t.streak)}</td></tr>`).join("")}</tbody></table></div></div>`;
   };
   app.innerHTML = `<div class="bb-confs">${state.nba.conferences.map(table).join("")}</div>
-    <p class="legend">1º ao 6º: playoffs · 7º ao 10º: play-in · JA: jogos atrás do líder</p>`;
+    <p class="legend">1º ao 6º: playoffs · 7º ao 10º: play-in · JA: jogos atrás do líder${clinchLegend(lg) ? ` · ${clinchLegend(lg)}` : ""}</p>`;
 }
 
 // ------------------------------------------------------------------ playoffs

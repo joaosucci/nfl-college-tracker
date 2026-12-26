@@ -182,7 +182,7 @@ function nflPictureHTML() {
 const pctTxt = (v) => (v == null ? "—" : v >= 99.95 ? "✓" : v <= 0 ? "—" : v < 0.1 ? "<0,1%" : `${v >= 10 ? Math.min(99, Math.round(v)) : v.toFixed(1).replace(".", ",")}%`);
 const pctCell = (v, txt = pctTxt(v)) => `<td class="odds" style="--p:${Math.max(0, Math.min(100, v || 0))}">${txt}</td>`;
 // a ESPN arredonda para 100% antes da hora: vaga garantida é só a do clincher
-const hasSpot = (t) => ["*", "z", "y", "x"].includes(t?.clincher);
+const hasSpot = (t) => ["*", "z", "y", "x", "xp"].includes(t?.clincher);
 const spotTxt = (t, v) => (hasSpot(t) ? "✓" : picPct(v));
 // probabilidade de vitória pela diferença de FPI (pontos acima de um time médio, campo neutro)
 function winProb(fa, fb, sd = 15) {
