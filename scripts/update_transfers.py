@@ -20,6 +20,7 @@ from futebol import norm  # noqa: E402
 from update_data import DATA_DIR, get_json, load_saved, write  # noqa: E402
 
 HOURS = 20
+LEAGUES = [lg for lg, x in futebol.LEAGUES.items() if x.get("club_wiki")]
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 # títulos: "== In ==", "'''In'''" ou "; In"
 HEAD = re.compile(r"^(?:(=+)[ \t]*(.+?)[ \t]*=+|'''([^'\n]+)''':?|;[ \t]*([^\n]+?))[ \t]*$", re.M)
@@ -373,7 +374,7 @@ def same_names(rows: list, teams: list, find) -> None:
     """Um nome só para cada clube: o artigo de um diz "Milan" e o de outro, "AC Milan"; o de uma liga daqui fica como o site escreve."""
     mine = {t["id"]: t["short"] for t in teams}
     known, owners = {}, {}
-    for x in futebol.LEAGUES:
+    for x in LEAGUES:
         league = load_saved(f"{x}.json")
         main = [t for c in league.get("conferences", []) for t in c["teams"]]
         known.update({norm(n): t["short"] for t in main for n in (t["name"], t["short"])})
@@ -456,7 +457,7 @@ def update(lg: str, now: dt.datetime) -> None:
     ids = {t["id"] for t in teams}
     # copa: o clube que também joga uma liga daqui já tem as transferências lá
     shared = {}
-    for x in futebol.LEAGUES if futebol.is_cup(lg) else ():
+    for x in LEAGUES if futebol.is_cup(lg) else ():
         if not futebol.is_cup(x):
             shared.update({t["id"]: x for c in load_saved(f"{x}.json").get("conferences", []) for t in c["teams"] if t["id"] in ids})
     alone = [t for t in teams if t["id"] not in shared]
@@ -498,5 +499,5 @@ def update(lg: str, now: dt.datetime) -> None:
 
 
 if __name__ == "__main__":
-    for league_key in futebol.LEAGUES:
+    for league_key in LEAGUES:
         update(league_key, dt.datetime.now(dt.timezone.utc))

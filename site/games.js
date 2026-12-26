@@ -56,7 +56,8 @@ function leagueGames(lg) {
   LEAGUES[lg].games().forEach((g) => {
     const old = byId.get(g.id), turn = old?.teams?.[0] && old.teams[0].id === g.teams?.[1]?.id; // o placar da ESPN traz o mandante primeiro; o calendário, o visitante
     const pair = (k) => (turn && old[k] ? { [k]: [...old[k]].reverse() } : {});
-    byId.set(g.id, { ...old, ...pair("first"), ...pair("pens"), ...g });
+    const names = (t) => { const x = old?.teams?.find((y) => y.id === t.id); return x ? { ...t, name: x.name, abbr: x.abbr, logo: t.logo || x.logo } : t; }; // o calendário já vem com o nome arrumado
+    byId.set(g.id, { ...old, ...pair("first"), ...pair("pens"), ...g, teams: g.teams.map(names) });
   });
   const fix = kit(lg).game || ((g) => g);
   return [...byId.values()].map((g) => ({ ...fix(g, lg), day: dayOf(g.date) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

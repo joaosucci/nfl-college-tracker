@@ -102,7 +102,8 @@ futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/pre
 `oneTable`, em `site/cup.js`, e `extra: true` em `avisos/src/leagues.js`, porque o empate no agregado tem prorrogação antes dos pênaltis.
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
-e as telas de `site/soccer.js`. Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
+e as telas de `site/soccer.js`. No site, a ficha é uma linha de `soccerLeague()` em `site/leagues.js`; faltam só as palavras da busca
+(`site/search.js`), as cores (`site/colors.js`) e os avisos (`avisos/src/leagues.js`). Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
 um clube por jogador e perde quem saiu.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm

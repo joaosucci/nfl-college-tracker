@@ -11,17 +11,19 @@ export function soccerScore({ team, delta, both, goals = [], total }) {
   return { kind: "goal", title: `${delta > 1 ? `${delta} gols` : "Gol"}: ${team.name}`, detail: last.map(say).join(", ") };
 }
 
-// Copa: o que decide a vaga neste jogo; null na fase de grupos e na ida. { final, agg: { id: gols }, pens: { id: gols } }
+// Copa: o que decide a vaga neste jogo; null na fase de grupos, na ida e no jogo único sem pênaltis. { final, two, agg: { id: gols }, pens: { id: gols } }
+// two = decisão em ida e volta. A final da taça dos que caem cedo, nos estaduais, conta como uma fase qualquer.
 export function readTie(e, c) {
-  const final = (e.season?.slug || "") === "final", all = (k) => c.competitors.every((t) => t[k] != null);
-  if (!final && c.leg?.value !== 2) return null;
-  const by = (k) => Object.fromEntries(c.competitors.map((t) => [String(t.team?.id ?? t.id), +t[k]]));
-  return { final, agg: !final && all("aggregateScore") ? by("aggregateScore") : null, pens: all("shootoutScore") ? by("shootoutScore") : null };
+  const slug = e.season?.slug || "", leg = c.leg?.value, two = leg === 2, all = (k) => c.competitors.every((t) => t[k] != null);
+  const final = /(^|-)finals?$/.test(slug) && !/(semi|quarter)-?finals?$|taca-rio|farroupilha|inconfidencia/.test(slug);
+  const by = (k) => Object.fromEntries(c.competitors.map((t) => [String(t.team?.id ?? t.id), +t[k]])), pens = all("shootoutScore") ? by("shootoutScore") : null;
+  if (leg === 1 || (!final && !two && !pens)) return null;
+  return { final, two, agg: two && all("aggregateScore") ? by("aggregateScore") : null, pens };
 }
 // Quem está passando: { team, agg: "3 a 2", pens: "5 a 4" }; null com tudo igual ou sem o placar da ida.
 export function tieWinner({ teams, tie }) {
   const best = (v) => (v && v[0] !== v[1] ? { team: teams[v[0] > v[1] ? 0 : 1], text: `${Math.max(...v)} a ${Math.min(...v)}` } : null);
   const of = (m) => m && teams.map((t) => m[t.id]);
-  const agg = tie.final ? best(teams.map((t) => t.score)) : best(of(tie.agg)), pens = agg ? null : best(of(tie.pens));
-  return agg || pens ? { team: (agg || pens).team, agg: agg && !tie.final ? agg.text : "", pens: pens ? pens.text : "" } : null;
+  const agg = tie.two ? best(of(tie.agg)) : best(teams.map((t) => t.score)), pens = agg ? null : best(of(tie.pens));
+  return agg || pens ? { team: (agg || pens).team, agg: agg && tie.two ? agg.text : "", pens: pens ? pens.text : "" } : null;
 }

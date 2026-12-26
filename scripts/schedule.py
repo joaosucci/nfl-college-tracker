@@ -52,7 +52,8 @@ def brief(ev: dict, teams: dict) -> dict | None:
     for c in pair:
         t = c["team"]
         if int(t["id"]) > 0 and not to_be_decided(t):  # negativo = adversário a definir
-            teams[str(t["id"])] = [t.get("abbreviation"), t.get("displayName"), t.get("logo")]
+            name = t.get("displayName") or ""
+            teams[str(t["id"])] = [futebol.club_abbr(t.get("abbreviation"), name), futebol.club_name(name), t.get("logo") or futebol.NO_LOGO] if ev.get("uid", "").startswith("s:600~") else [t.get("abbreviation"), name, t.get("logo")]
     kind = comp["status"]["type"]
     g = {"i": ev["id"], "d": ev["date"], "t": ["-1" if to_be_decided(c["team"]) else str(c["team"]["id"]) for c in pair], "st": kind["state"]}
     if kind["state"] != "pre":
@@ -157,7 +158,7 @@ def next_season(lg: str, get_json, weeks: list, year: int, saved: dict, now: dt.
             if not g or g["st"] != "pre":
                 continue
             if futebol.is_cup(lg):  # a nota da ESPN vem em inglês ("1st Leg")
-                g["n"] = futebol.phase(e["season"].get("slug"))[1] + {1: ", ida", 2: ", volta"}.get(g.get("e"), "")
+                g["n"] = futebol.phase(e["season"].get("slug"), lg)[1] + {1: ", ida", 2: ", volta"}.get(g.get("e"), "")
             found.append(g)
         games += found
         empty = 0 if found else empty + 1
@@ -190,7 +191,8 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
             try:
                 events = get_json(f"{SITE}/{slug}/scoreboard?dates={month}&limit=1000").get("events", [])
                 pairs = [(e["season"], brief(e, teams)) for e in events if e["season"]["year"] == year]
-                rows = [(*week_by_date(s["type"], g), {**g, "m": month, **({"q": s["slug"]} if futebol.is_cup(lg) else {})}) for s, g in pairs if g]
+                phased = lambda s: futebol.is_cup(lg) or (lg in futebol.LEAGUES and futebol.phase(s.get("slug"))[0] == "ac")  # noqa: E731
+                rows = [(*week_by_date(s["type"], g), {**g, "m": month, **({"q": s["slug"]} if phased(s) else {})}) for s, g in pairs if g]
             except RuntimeError as e:
                 print(f"Calendário {lg} {month}: {e}")
         for k, n, g in rows:
@@ -199,12 +201,14 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     if futebol.is_cup(lg):
         # a fase fica no jogo ("q"): é o que separa quando o mês não é baixado de novo
         games = [(g["q"], {k: v for k, v in g.items() if k != "n"}) for w in weeks.values() for g in w["games"]]
-        out = futebol.cup_weeks(games)
+        out = futebol.cup_weeks(games, lg)
         return {"season": year, "teams": teams, "weeks": out, **next_season(lg, get_json, out, year, saved, now)}
     if lg in futebol.LEAGUES:
-        games = [g for w in weeks.values() for g in w["games"]]
+        every = [g for w in weeks.values() for g in w["games"]]
+        games = [g for g in every if "q" not in g]
         out = futebol.rounds(games) or futebol.rounds_by_date(games, saved.get("weeks", []))
         if out:
+            out += futebol.cup_weeks([(g["q"], {k: v for k, v in g.items() if k != "n"}) for g in every if "q" in g])  # playoffs de acesso
             return {"season": year, "teams": teams, "weeks": out, **next_season(lg, get_json, out, year, saved, now)}
         print(f"Calendário {lg}: não deu para separar por rodada, ficou por semana")
     out = sorted(weeks.values(), key=lambda w: min(g["d"] for g in w["games"]))

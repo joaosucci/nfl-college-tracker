@@ -267,10 +267,7 @@ const LIVE = {
     }));
     return got.some(Boolean);
   },
-  bra: () => liveSoccer("bra"),
-  lib: () => liveSoccer("lib"),
-  eng: () => liveSoccer("eng"),
-  ucl: () => liveSoccer("ucl"),
+  ...Object.fromEntries(leaguesOf("fut").map((lg) => [lg, () => liveSoccer(lg)])),
   // o placar da ESPN traz só o evento em andamento ou o próximo
   async ufc() { const [board] = await settle([espn(boardUrl("ufc"))]); return part(board, (x) => { state.ufc.games = mmaBoard(x); }); },
   async f1() { const [board] = await settle([espn(boardUrl("f1"))]); return part(board, f1Merge); },

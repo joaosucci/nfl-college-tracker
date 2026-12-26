@@ -19,12 +19,19 @@ from concurrent.futures import ThreadPoolExecutor
 # zones = zonas usadas enquanto o artigo não responde: posição -> zona (nomes em ZONES, no site/soccer.js)
 # cup = copa com fases (grupos, mata-mata): os jogos são separados por fase, e os números dos times vêm da soma dos jogos.
 #   first = primeira temporada do histórico (data/cup-<liga>.json); shift = até este ano a ESPN chama a temporada pelo ano anterior
-#   bracket, bracket_at = artigo do mata-mata e o que vem logo antes dos oito confrontos das oitavas
-# split = a temporada cruza o ano e, como na ESPN, vale o ano em que ela começa (2026 = 2026-27)
+#   bracket, bracket_at = artigo do mata-mata e o que vem logo antes dos oito confrontos das oitavas (sem eles, a ordem sai de quem enfrentou quem)
+#   slugs = nomes de fase que nesta copa querem dizer outra coisa (vêm antes de PHASES); late = meses do ano seguinte em que a temporada ainda teve jogo
+# of = "da" ou "do" antes do nome (sem ele, "da"); country = país dos clubes de uma liga nacional (sem ele, a chave da liga)
+# words = a ESPN põe a mesma notícia em todas as ligas do clube: aqui só entra a que fala do campeonato
+# sem club_wiki, a liga não tem transferências: quase nenhum clube dela tem artigo da temporada, e os da Série A já estão no Brasileirão
 LEAGUES = {
     "bra": {
         "path": "soccer/bra.1", "name": "Brasileirão", "wiki": "{y}_Campeonato_Brasileiro_Série_A", "club_wiki": "{y} {club} season",
         "zones": {**{n: "lib" for n in range(1, 5)}, 5: "lib2", 6: "lib2", **{n: "sula" for n in range(7, 13)}, **{n: "reb" for n in range(17, 21)}},
+    },
+    "brb": {
+        "path": "soccer/bra.2", "words": "Série B|Segundona", "name": "Série B", "wiki": "{y}_Campeonato_Brasileiro_Série_B", "country": "bra",
+        "zones": {1: "ace", 2: "ace", **{n: "pac" for n in range(3, 7)}, **{n: "reb" for n in range(17, 21)}},
     },
     "eng": {
         "path": "soccer/eng.1", "name": "Premier League", "wiki": "{y}_Premier_League", "club_wiki": "{y} {club} season", "split": True,
@@ -39,16 +46,47 @@ LEAGUES = {
         "zones": {**{n: "oit" for n in range(1, 9)}, **{n: "kp" for n in range(9, 25)}},
         "cup": {"first": 2003, "shift": 0, "bracket": "{y}_UEFA_Champions_League_knockout_phase", "bracket_at": r"<!--\s*Round of 16\s*-->"},
     },
+    "sul": {
+        "path": "soccer/conmebol.sudamericana", "words": "Sul-Americana|Sudamericana", "name": "Sul-Americana", "wiki": "{y}_Copa_Sudamericana",
+        "zones": {1: "oit", 2: "kp"}, "cup": {"first": 2005, "shift": 0, "bracket": "{y}_Copa_Sudamericana_final_stages", "bracket_at": r"<!--\s*Round of 16\s*-->"},
+    },
+    "cdb": {
+        "path": "soccer/bra.copa_do_brazil", "words": "Copa do Brasil", "name": "Copa do Brasil", "wiki": "{y}_Copa_do_Brasil",
+        "zones": {}, "cup": {"first": 2013, "shift": 0, "late": {2020: ["202102", "202103"]}},
+    },
+    # estaduais: fase de grupos ou tabela única, mata-mata e, em alguns, a taça de quem caiu cedo e o rebaixamento
+    "pau": {
+        "path": "soccer/bra.camp.paulista", "words": "Paulista|Paulistão", "name": "Paulista", "of": "do", "wiki": "{y}_Campeonato_Paulista",
+        "zones": {**{n: "qua" for n in range(1, 9)}, 15: "reb", 16: "reb"}, "cup": {"first": 2008, "shift": 0},
+    },
+    "car": {
+        "path": "soccer/bra.camp.carioca", "words": "Carioca|Taça Guanabara|Taça Rio", "name": "Carioca", "of": "do", "wiki": "{y}_Campeonato_Carioca",
+        "zones": {**{n: "qua" for n in range(1, 5)}, 5: "req", 6: "req"}, "cup": {"first": 2021, "shift": 0, "slugs": ((r"taca-guanabara", "g", "Grupos"),)},
+    },
+    "gau": {
+        "path": "soccer/bra.camp.gaucho", "words": "Gaúcho|Gauchão", "name": "Gaúcho", "of": "do", "wiki": "{y}_Campeonato_Gaúcho",
+        "zones": {**{n: "qua" for n in range(1, 5)}, 5: "req", 6: "req"},
+        # em 2020 houve dois turnos, cada um com a sua final
+        "cup": {"first": 2015, "shift": 0, "slugs": ((r"grand-finals", "fin", "Final"), (r"(first|second)-round---.*", "x", "Outros jogos"), (r"first-round", "g", "Grupos"))},
+    },
+    "min": {
+        "path": "soccer/bra.camp.mineiro", "words": "Campeonato Mineiro", "name": "Mineiro", "of": "do", "wiki": "{y}_Campeonato_Mineiro",
+        "zones": {**{n: "qua" for n in range(1, 5)}, 6: "reb"}, "cup": {"first": 2017, "shift": 0},
+    },
 }
 # nomes que a Wikipedia escreve diferente da ESPN
 WIKI_TEAM = {"atleticomineiro": "atleticomg", "lduquito": "ligadequito", "junior": "atleticojunior", "universidadcentral": "ucvfc", "nacionalpotosi": "nacionalpotosi", "universidadcatolicaecuador": "universidadcatolicaquito",
-             "bodglimt": "bodoglimt", "porto": "fcporto", "roma": "asroma", "lask": "lasklinz", "viking": "vikingfk"}
+             "bodglimt": "bodoglimt", "porto": "fcporto", "roma": "asroma", "lask": "lasklinz", "viking": "vikingfk", "recoleta": "deportivorecoleta"}
 # fases de copa pelo nome da ESPN (event.season.slug): chave, nome no site
 PHASES = (
     (r"first-stage|first-round", "f1", "1ª fase"), (r"second-stage|second-round", "f2", "2ª fase"), (r"third-stage|third-round", "f3", "3ª fase"),
-    (r"knockout-round-play-?offs", "kp", "Playoffs"), (r"round-of-16", "r16", "Oitavas"), (r"quarter-?finals?", "qf", "Quartas"), (r"semi-?finals?", "sf", "Semifinais"), (r"finals?", "fin", "Final"),
-    (r"play-?offs?(-\w)?", "po", "Fase preliminar"), (r"group-stage.*|league-phase", "g", "Grupos"),
+    (r"fourth-round", "f4", "4ª fase"), (r"fifth-round", "f5", "5ª fase"),
+    (r"knockout-round-play-?offs", "kp", "Playoffs"), (r"round-of-16", "r16", "Oitavas"), (r"quarter-?finals?|cuartos-de-final", "qf", "Quartas"), (r"semi-?finals?", "sf", "Semifinais"), (r"finals?", "fin", "Final"),
+    (r"play-?offs?(-\w)?", "po", "Fase preliminar"), (r"group-stage.*|league-phase|1st-phase|regular-season|temporada-regular", "g", "Grupos"),
+    (r"relegation.*", "reb", "Rebaixamento"), (r"promotion-playoffs", "ac", "Playoffs de acesso"),
 )
+# taças dos estaduais para quem caiu cedo: o começo do nome da fase
+SIDE_CUPS = {"taca-rio": "Taça Rio", "farroupilha": "Taça Farroupilha", "trofeu-inconfidencia": "Troféu Inconfidência"}
 KNOCKOUT = ("kp", "r16", "qf", "sf", "fin")
 SHOW_NEXT = dt.timedelta(days=14)  # a temporada nova só entra no lugar da que acabou quando falta isto para o primeiro jogo
 
@@ -82,14 +120,14 @@ def is_cup(lg: str) -> bool:
     return bool(LEAGUES.get(lg, {}).get("cup"))
 
 
-def span(lg: str, year: int) -> str:
-    """A temporada como a Wikipedia escreve: "2026" ou "2026–27"."""
-    return f"{year}–{(year + 1) % 100:02}" if LEAGUES[lg].get("split") else str(year)
-
-
-def phase(slug: str) -> tuple:
-    """(chave, nome) da fase de um jogo de copa."""
-    return next(((k, n) for pattern, k, n in PHASES if re.fullmatch(pattern, slug or "")), ("x", "Outros jogos"))
+def phase(slug: str, lg: str = "") -> tuple:
+    """(chave, nome) da fase de um jogo. A ESPN às vezes põe a competição antes: "playoffs---semifinals", "torneo-paulista-2014---cuartos-de-final"."""
+    slug = slug or ""
+    own = (LEAGUES.get(lg, {}).get("cup") or {}).get("slugs", ())
+    before, last = re.fullmatch(r"(?:(.*?)-{2,})?(.*)", slug).groups()
+    k, n = next(((k, n) for pattern, k, n in own if re.fullmatch(pattern, slug)), None) or next(((k, n) for pattern, k, n in PHASES if re.fullmatch(pattern, last)), ("x", "Outros jogos"))
+    side = next((name for start, name in SIDE_CUPS.items() if (before or "").startswith(start)), None)
+    return (f"c{k}", f"{side} · {n}") if side else (k, n)
 
 
 LETTERS = str.maketrans("ıøØłŁđĐ", "ioOlLdD")  # as que não perdem o acento sozinhas
@@ -135,8 +173,28 @@ def group_name(name: str) -> str:
     return f"Grupo {m[1].upper()}" if m else name
 
 
+# clubes pequenos da Copa do Brasil: a ESPN escreve em maiúsculas, com erro ou com o nome cortado
+CLUB_NAMES = {"Potiguar de Mossoro": "Potiguar de Mossoró", "Uniáo TO": "União-TO", "Castanhal U20": "Castanhal", "Bare": "Baré", "Oratorio": "Oratório", "Portuguesa-R": "Portuguesa-RJ", "CPEC": "Capitão Poço",
+              "AGRO ESPORTE CLUB": "Agro", "AGRO": "Agro", "DECISÃO GOIANA FUTEBOL CLUBE": "Decisão Goiana", "Joseense": "São Joseense", "São JoséAP": "São José-AP", "SÃO JOSÉ AP": "São José-AP", "União São": "União São João",
+              "Esporte Clube Santo André": "Santo André", "Gremio Barueri": "Grêmio Barueri"}
+
+
+def club_name(name: str) -> str:
+    name = CLUB_NAMES.get(name.strip(), name.strip())
+    return " ".join(w.lower() if w in ("DE", "DO", "DA", "DOS") else w.capitalize() for w in name.split()) if name.isupper() and any(len(w) > 4 for w in name.split()) else name
+
+
+def club_abbr(abbr: str | None, name: str) -> str:
+    """Sigla em maiúsculas; a ESPN às vezes repete o nome no lugar dela."""
+    abbr = {"U. de Chile": "UCH"}.get(abbr, (abbr or "").strip())
+    return abbr if abbr.isupper() and len(abbr) < 6 else re.sub(r"[^A-Z]", "", unicodedata.normalize("NFD", club_name(name).upper()))[:3]
+
+
+NO_LOGO = "icons/club.svg"  # escudo cinza de quem a ESPN não tem
+
+
 def short_name(name: str) -> str:
-    return re.sub(r"^Universidad ", "U. ", name).strip()  # a ESPN manda "Boca " com espaço
+    return re.sub(r"^Universidad ", "U. ", club_name(name))  # a ESPN manda "Boca " com espaço
 
 
 def standings(lg: str, get_json, year: int) -> list:
@@ -144,8 +202,8 @@ def standings(lg: str, get_json, year: int) -> list:
 
     def team(e):
         t, s = e["team"], {x.get("type"): x.get("summary") or x.get("displayValue") for x in e["stats"]}
-        return {"id": str(t["id"]), "name": t["displayName"], "short": short_name(t.get("shortDisplayName") or t["displayName"]), "abbr": t.get("abbreviation"),
-                "logo": (t.get("logos") or [{}])[0].get("href"), "seed": s.get("rank"), "record": "-".join(s.get(k) or "0" for k in ("wins", "ties", "losses")),
+        return {"id": str(t["id"]), "name": club_name(t["displayName"]), "short": short_name(t.get("shortDisplayName") or t["displayName"]), "abbr": club_abbr(t.get("abbreviation"), t["displayName"]),
+                "logo": (t.get("logos") or [{}])[0].get("href") or NO_LOGO, "seed": s.get("rank"), "record": "-".join(s.get(k) or "0" for k in ("wins", "ties", "losses")),
                 "pts": s.get("points"), "gp": s.get("gamesplayed"), "w": s.get("wins"), "d": s.get("ties"), "l": s.get("losses"),
                 "pf": s.get("pointsfor"), "pa": s.get("pointsagainst"), "diff": s.get("pointdifferential")}
 
@@ -202,7 +260,28 @@ def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt
             return g, None, None
         if not d["header"]["competitions"][0]["status"]["type"].get("completed"):
             return g, None, None
-        return g, d.get("rosters") or [], box(d, g[0]) if cup else None
+        return g, from_events(d), box(d, g[0]) if cup else None
+
+    def from_events(d):
+        """Escalações. Onde a ESPN não manda os números de cada jogador (Carioca, Gaúcho e Mineiro), eles saem da escalação e dos lances."""
+        sides = d.get("rosters") or []
+        if any(x.get("stats") for s in sides for x in s.get("roster") or []):
+            return sides
+        did = {}
+        for e in d.get("keyEvents") or []:
+            kind, who = (e.get("type") or {}).get("type") or "", [str((p.get("athlete") or {}).get("id")) for p in e.get("participants") or []]
+            if e.get("shootout") or not who:
+                continue
+            names = ("ownGoals",) if kind == "own-goal" else ("totalGoals", "goalAssists") if e.get("scoringPlay") else ("yellowCards",) if kind == "yellow-card" else ("redCards",) if kind == "red-card" else ()
+            for pid, name in zip(who, names):
+                did.setdefault(pid, {}).setdefault(name, 0)
+                did[pid][name] += 1
+        for s in sides:
+            for x in s.get("roster") or []:
+                if x.get("starter") or x.get("subbedIn"):
+                    v = {"appearances": 1, "subIns": int(not x.get("starter")), **did.get(str(x["athlete"]["id"]), {})}
+                    x["stats"] = [{"name": n, "value": k} for n, k in v.items()]
+        return sides
 
     def box(d, gid):
         """O que cada time fez no jogo. O total que a ESPN dá por temporada deixa de fora as fases preliminares e as oitavas."""
@@ -265,12 +344,14 @@ def match_totals(lg: str, get_json, year: int, games: list, saved: dict, now: dt
     fresh = []
     with ThreadPoolExecutor(max_workers=6) as pool:
         for (gid, day), rosters, b in pool.map(read, todo):
-            if rosters and day < now - RECENT:
+            if rosters is None:
+                continue
+            if day < now - RECENT and (rosters or cup):  # nas primeiras fases da Copa do Brasil a ESPN só tem o placar
                 add(saved["p"], rosters, day.strftime("%Y-%m-%d"))
                 if cup:
                     add_box(saved["t"], saved["v"], b)
                 done.add(gid)
-            elif rosters:
+            elif rosters or b:
                 fresh.append((rosters, day.strftime("%Y-%m-%d"), b))
     keep = {"season": year, "done": sorted(done), "p": saved["p"], **({"t": saved["t"], "v": saved["v"]} if cup else {})}
     total, teams = json.loads(json.dumps(saved["p"])), json.loads(json.dumps(saved.get("t", {})))
@@ -364,6 +445,9 @@ def team_stats(lg: str, get_json, year: int, teams: list) -> dict:
         for side, keys, per in (("off", OFF_KEYS, OFF_PER_GAME), ("def", DEF_KEYS, DEF_PER_GAME)):
             row[side] = {k: _short(v[x]) for k, x in keys.items() if v.get(x) is not None}
             row[side].update({k: _short(v[x] / n) for k, x in per.items() if v.get(x) is not None})
+        if not v.get("avgExpectedGoals"):  # a Série B não tem: vem tudo zerado
+            for side in row.values():
+                side.pop("xg", None)
         if v.get("totalPasses"):
             row["off"]["pass"] = _short(100 * v["accuratePasses"] / v["totalPasses"])
         return tid, row
@@ -421,11 +505,11 @@ def rounds(games: list) -> list | None:
     return _weeks(parts)
 
 
-def cup_weeks(games: list) -> list:
+def cup_weeks(games: list, lg: str = "") -> list:
     """Jogos de copa separados por fase, na ordem em que acontecem; os grupos, por rodada. games = [(slug da fase, jogo)]."""
     by_phase = {}
     for slug, g in games:
-        k, n = phase(slug)
+        k, n = phase(slug, lg)
         by_phase.setdefault(k, {"k": k, "n": n, "games": []})["games"].append(g)
     out = []
     for k, w in by_phase.items():
@@ -459,15 +543,23 @@ FIXES = {
     "218874": {"s": ["0", "2"], "pk": [2, 4]},  # 2007, Grêmio x Defensor: os pênaltis vinham somados ao placar
     "267369": {"s": None, "c": None, "e": None, "st": "pre", "w": "2684", "a": "San Luis desistiu"},  # 2009
     "267368": {"e": None, "w": "2026", "a": "Guadalajara desistiu"},
+    "192051": {"pk": [3, 4], "w": "5"},  # Sul-Americana de 2005, Boca x Pumas
+    "468619": {"e": None, "w": "9318", "a": "Título dado à Chapecoense depois do acidente aéreo"},  # Sul-Americana de 2016
     "419840": {"s": ["0", "0"], "c": 1, "st": "post", "a": "Volta suspensa no intervalo"},  # 2015, Boca x River
     # quartas de 2016
     "448512": {"s": ["0", "1"]}, "448510": {"s": ["0", "1"]}, "448509": {"s": ["1", "2"]},
     "448507": {"s": ["1", "1"]}, "448506": {"s": ["1", "3"]}, "448505": {"s": ["1", "2"]},
     "511434": {"s": ["0", "3"], "a": "Santos punido com 3 a 0 na ida"},  # 2018
+    "206538": {"pk": [3, 1]},  # Sul-Americana de 2006, Boca x Nacional
+    "266355": {"s": ["2", "1"], "c": 1, "st": "post"},  # Paulista de 2009, Palmeiras x Santos: parado aos 58 minutos na ESPN
+    "316188": {"s": ["1", "2"]},  # Paulista de 2011, Corinthians x Oeste
+    "287442": {"w": "2674", "a": "Melhor campanha"},  # Paulista de 2010, Santos x Santo André
+    "602627": {"w": "7632", "a": "Melhor campanha"},  # Mineiro de 2021, Atlético-MG x América-MG
     "180737": {"s": ["3", "0"], "a": "Volta suspensa, 3 a 0 para o Milan"},  # Champions de 2004-05, Milan x Inter
     "180739": {"s": ["1", "1"]},  # Champions de 2004-05, PSV x Lyon: os pênaltis vinham somados ao placar
 }
-DROP = {"267426", "267427", "267418", "267419"}  # 2009: jogos dos mexicanos que não houve, repetidos na ESPN
+DROP = {"267426", "267427", "267418", "267419",  # 2009: jogos dos mexicanos que não houve, repetidos na ESPN
+        "468620"}  # 2016: ida da final da Sul-Americana, que não houve
 
 
 def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
@@ -479,20 +571,20 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
             continue
         espn = year - 1 if year <= cup["shift"] else year
         try:
-            events = [e for dates in (f"{year}", f"{year + 1}" if LEAGUES[lg].get("split") else f"{year + 1}01") for e in get_json(f"{site(lg)}/scoreboard?dates={dates}&limit=1000").get("events", [])]
+            events = [e for dates in (f"{year}", f"{year + 1}" if LEAGUES[lg].get("split") else f"{year + 1}01", *cup.get("late", {}).get(year, ())) for e in get_json(f"{site(lg)}/scoreboard?dates={dates}&limit=1000").get("events", [])]
         except RuntimeError as e:
             print(f"histórico {lg} {year}: {e}")
             continue
         games = []
         for e in events:
-            if e["season"]["year"] == espn and phase(e["season"].get("slug"))[0] in KNOCKOUT:
+            if e["season"]["year"] == espn and phase(e["season"].get("slug"), lg)[0] in KNOCKOUT:
                 g = brief(e, out["teams"])
                 if g and g["i"] not in DROP:
                     g = {k: v for k, v in {**g, **FIXES.get(g["i"], {})}.items() if v is not None}
                     if not g.get("c") and "w" not in g:  # o jogo adiado que foi remarcado com outro id não conta
                         continue
                     games.append((e["season"]["slug"], {k: v for k, v in g.items() if k not in ("l", "x", "n", "b")}))
-        weeks = cup_weeks(games)
+        weeks = cup_weeks(games, lg)
         if not any(w["k"] == "fin" for w in weeks):
             continue
         raw = wiki(lg, year)
@@ -504,6 +596,8 @@ def history(lg: str, get_json, brief, season_now: int, saved: dict) -> dict:
 
 def bracket(lg: str, year: int, teams: list) -> list:
     """Confrontos das oitavas na ordem da chave, [[id, id], ...], pelo artigo do mata-mata. A ESPN não manda a chave."""
+    if not LEAGUES[lg]["cup"].get("bracket"):
+        return []
     raw = wiki_page(LEAGUES[lg]["cup"]["bracket"].format(y=span(lg, year))) or ""
     at = re.search(LEAGUES[lg]["cup"]["bracket_at"], raw)
     if not at:
@@ -524,14 +618,18 @@ def bracket(lg: str, year: int, teams: list) -> list:
 
 def top_scorer(raw: str) -> list | None:
     """[nomes, gols] do artilheiro na ficha do artigo da temporada."""
-    m = re.search(r"\|\s*top_scorers?\s*=(.*?)(?:\(|<br\s*/?>|\n)\s*(\d+)(?:&nbsp;|\s)+goals", raw, re.S)
+    field = re.search(r"\|\s*top_(?:goal_?)?scorers?\s*=(.*?)(?=\n\s*\||\n\s*\}\}|\Z)", raw, re.S)
+    if not field:
+        return None
+    text = re.sub(r"<ref.*?(?:/>|</ref>)|<!--.*?-->|</?small>", "", field[1], flags=re.S)
+    text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)
+    m = re.search(r"(.*?)\(?\b(\d+)(?:(?:&nbsp;|\s)+goals|\))", text, re.S)
     if not m:
         return None
-    text = re.sub(r"<ref.*?(?:/>|</ref>)|<!--.*?-->", "", m[1], flags=re.S)
-    text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)
+    text = re.sub(r"\{\{ill\|([^|{}]*)[^{}]*\}\}", r"\1", re.sub(r"\s+and\s+", ", ", m[1]))
     text = re.sub(r"\{\{(?:flagicon|fbicon)[^{}]*\}\}|\{\{\w*\s*\w*\||[{}]|'{2,}", "", text)
     text = re.sub(r"\([^()]*\)", "", text)  # clube de cada um
-    names = [x for x in (n.strip(" *") for n in re.split(r"<br\s*/?>|\n|,|\|", text)) if x and not re.fullmatch(r"\w+ players", x)]
+    names = [x for x in (n.strip(" *(") for n in re.split(r"(?i)<br\s*/?>|\n|,|\|", text)) if x and not re.fullmatch(r"\w+ players", x)]
     return [", ".join(names), int(m[2])] if names else None
 
 
@@ -556,7 +654,7 @@ def wiki(lg: str, year: int) -> str:
     return wiki_page(LEAGUES[lg]["wiki"].format(y=span(lg, year))) or ""
 
 
-ZONE_WORDS = ((r"relegat", "reb"), (r"UEFA Champions League", "ucl"), (r"UEFA Europa League", "uel"), (r"UEFA Conference League", "uecl"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
+ZONE_WORDS = ((r"relegat", "reb"), (r"promotion.*play-?offs?", "pac"), (r"promotion", "ace"), (r"UEFA Champions League", "ucl"), (r"UEFA Europa League", "uel"), (r"UEFA Conference League", "uecl"), (r"Libertadores.*group", "lib"), (r"Libertadores", "lib2"), (r"Sudamericana", "sula"))
 
 
 def zones(raw: str) -> dict:
@@ -615,7 +713,8 @@ def by_team(rows: list, teams: list) -> dict:
 def articles(lg: str, year: int, teams: list) -> dict:
     """{id do time: nomes do clube na Wikipedia}, tirados dos links do artigo da liga."""
     ids, out = {norm(n): t["id"] for t in teams for n in (t["name"], t["short"])}, {}
-    for target, label in re.findall(r"\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", wiki(lg, year)):
+    # estadual: o artigo do ano só aparece perto do começo
+    for target, label in re.findall(r"\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", wiki(lg, year) or wiki(lg, year - 1)):
         n = norm(label or target)
         tid = ids.get(WIKI_TEAM.get(n, n))
         if tid and target not in out.setdefault(tid, []) and not re.search(r"^\d{4}|\d{4}[–-]|season|derby|rivalry", target):
@@ -631,7 +730,7 @@ COUNTRY = {"argentina": "arg", "bolivia": "bol", "brazil": "bra", "chile": "chi"
 def countries(lg: str, year: int, teams: list) -> dict:
     """{id do time: país}, pelas bandeiras e pelas vagas do artigo da copa ("Universidad Católica (Chile 2)"). Numa liga nacional é o país dela."""
     if not is_cup(lg):
-        return {t["id"]: lg for t in teams}
+        return {t["id"]: LEAGUES[lg].get("country", lg) for t in teams}
     raw, found = wiki(lg, year), {}
     for code, target, label in re.findall(r"\{\{\s*(?:flag ?icon|fbaicon|fbicon|flagdeco)\s*\|\s*(\w+)[^{}]*\}\}\s*'*\[\[([^|\]#]+)(?:\|([^\]]+))?\]\]", raw):
         found.setdefault((target, label or target), code.lower())
@@ -663,10 +762,12 @@ def team_finder(teams: list, homes: dict):
 
 
 def club(raw: str) -> dict:
-    """{"coach", "capacity"} da ficha do artigo do clube."""
-    get = lambda k: _plain((re.search(rf"^\s*\|\s*(?:{k})\s*=([^\n]*)", raw, re.M | re.I) or ["", ""])[1])  # noqa: E731
-    coach, cap = re.sub(r"\s*\(.*?\)", "", get("manager|coach|head coach|mgr")).strip(), re.sub(r"[.,\s]", "", (re.match(r"[\d.,\s]+", get("capacity")) or [""])[0])
-    return {"coach": "" if re.search(r"vacant|interim|caretaker|TBD", coach, re.I) else coach, "capacity": int(cap) if cap else None}
+    """{"coach", "capacity", "ground", "city"} da ficha do artigo do clube."""
+    get = lambda k: _plain(re.sub(r"<br\s*/?>", ", ", (re.search(rf"^\s*\|\s*(?:{k})\s*=([^\n]*)", raw, re.M | re.I) or ["", ""])[1]))  # noqa: E731
+    coach, cap = re.sub(r"\s*\(.*?\)|,.*", "", get("manager|coach|head coach|mgr")).strip(), re.sub(r"[.,\s]", "", (re.match(r"[\d.,\s]+", get("capacity")) or [""])[0])
+    ground, city = (([x.strip() for x in get("ground|stadium").split(",", 1)] + [""])[:2])
+    return {"coach": "" if re.search(r"vacant|interim|caretaker|TBD", coach, re.I) else coach, "capacity": int(cap) if cap else None,
+            "ground": ground, "city": city.split(",")[0].strip()}
 
 
 def coaches(raws: list, teams: list) -> dict:
@@ -683,13 +784,13 @@ def coaches(raws: list, teams: list) -> dict:
 
 
 def stadiums(raws: list, teams: list) -> dict:
-    """Estádio, cidade, gramado e capacidade: colunas time, cidade, estado, estádio, gramado e capacidade, ou só time, cidade, estádio e capacidade."""
+    """Estádio, cidade, gramado e capacidade: colunas time, cidade, estado, estádio, gramado e capacidade; na Série B, sem o gramado, e na Inglaterra, sem ele e sem o estado."""
     out = {}
     for raw in raws:
         for tid, r in by_team(table(raw, "Stadiums"), teams).items():
-            if len(r) >= 6:
-                cap = re.sub(r"\D", "", r[5])
-                out.setdefault(tid, {"name": r[3], "city": r[1], "grass": not re.search("artificial", r[4], re.I), "indoor": False, "capacity": int(cap) if cap else None})
+            if len(r) >= 5:
+                cap = re.sub(r"\D", "", r[-1 if len(r) == 5 else 5])
+                out.setdefault(tid, {"name": r[3], "city": r[1], **({"grass": not re.search("artificial", r[4], re.I), "indoor": False} if len(r) > 5 else {}), "capacity": int(cap) if cap else None})
             elif len(r) == 4:
                 cap = re.sub(r"\D", "", r[3])
                 out.setdefault(tid, {"name": r[2], "city": "Londres" if r[1] == "London" else r[1], "capacity": int(cap) if cap else None})

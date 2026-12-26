@@ -34,7 +34,7 @@ function swapLogos() {
   });
 }
 // escudo desenhado aqui (equipes da F1, que a ESPN não tem) vem no próprio endereço
-const picUrl = (u) => (typeof u === "string" && u.startsWith("data:image/svg+xml,") ? esc(u) : safeUrl(logoUrl(u)));
+const picUrl = (u) => (typeof u === "string" && /^(data:image\/svg\+xml,|icons\/)/.test(u) ? esc(u) : safeUrl(logoUrl(u)));
 const img = (src, alt = "", cls = "") => (picUrl(src) ? `<img src="${picUrl(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="imgFail(this)">` : "");
 const teamLink = (lg, t, extra = "") =>
   `<a class="team" href="#/time/${lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span>${extra}</a>`;

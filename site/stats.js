@@ -233,7 +233,7 @@ function drawBoards(lg) {
   app.querySelectorAll(".side-menu a").forEach((a) => {
     const has = !!document.getElementById(`board-${a.dataset.k}`);
     a.classList.toggle("off", !has);
-    a.title = has ? "" : `A ESPN não informa esse número para ${lg === "cfb" ? "o college" : lg === "bra" ? "o Brasileirão" : `a ${LG_NAME[lg]}`}`;
+    a.title = has ? "" : `A ESPN não informa esse número para ${{ cfb: "o college", bra: "o Brasileirão", pau: "o Paulista", car: "o Carioca", gau: "o Gaúcho", min: "o Mineiro" }[lg] || `a ${LG_NAME[lg]}`}`;
   });
   app.querySelectorAll("details.board").forEach((d) => once(d) && d.addEventListener("toggle", () => {
     const s = new Set(state.closedBoards || []);
