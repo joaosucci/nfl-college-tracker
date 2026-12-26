@@ -6,7 +6,7 @@
 "use strict";
 
 // "avisosCodigo" fica de fora: identifica o aparelho
-const SYNC_KEYS = /^(favs|favLigas|avisos|avisosHora|home|theme|units|odd(?:-[a-z]{2,8})?|ufcFicha|cur-[a-z0-9]{2,8})$/;
+const SYNC_KEYS = /^(favs|favLigas|avisos|avisosHora|home|bar|sports|resumos|theme|units|odd(?:-[a-z]{2,8})?|ufcFicha|cur-[a-z0-9]{2,8})$/;
 const LOGIN_TTL = 10 * 60e3; // igual a avisos/src/contas.js
 
 const conta = {
@@ -124,10 +124,13 @@ function join(k, mine, theirs) {
 // mostra na hora o que veio de outro aparelho
 function applySynced(keys) {
   if (keys.includes("theme")) applyTheme();
+  if (keys.includes("bar")) { paintBar(); markTabs(); }
   if (keys.some((k) => /^(favs|avisos|avisosHora)$/.test(k))) notices.syncSoon();
   paintNotices();
   if (!state.nfl || !state.cfb) return; // o site ainda está abrindo e já vai ler os valores novos
   const page = location.hash.split("/")[1];
+  if (keys.includes("sports") && /^(jogos)?$/.test(page || "")) redrawGames(true);
+  if (keys.includes("resumos") && /\/resumo$/.test(location.hash)) redrawHome();
   // Preferências só se redesenha se algum campo dela mudou: redesenhar fecha as ligas e os times abertos
   if (page === "favoritos" || (page === "preferencias" && keys.some((k) => !/^(favs|favLigas|avisos|avisosHora)$/.test(k)))) route(true, true);
 }

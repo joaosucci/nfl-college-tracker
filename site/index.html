@@ -21,6 +21,7 @@
       var t = localStorage.getItem("theme");
       if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
+      if (localStorage.getItem("bar")) document.documentElement.dataset.bar = "wait"; // barra escolhida por quem usa: só aparece depois de montada (barra.js)
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=__V__">
@@ -98,6 +99,7 @@
   <script src="base.js?v=__V__"></script>
   <script src="live.js?v=__V__"></script>
   <script src="prefs.js?v=__V__"></script>
+  <script src="barra.js?v=__V__"></script>
   <script src="player.js?v=__V__"></script>
   <script src="tables.js?v=__V__"></script>
   <script src="playoffs.js?v=__V__"></script>

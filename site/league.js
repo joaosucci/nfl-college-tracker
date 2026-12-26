@@ -18,7 +18,7 @@ function leagueAt() {
   return null;
 }
 const oddsHref = (lg) => `#/${lg}${LEAGUES[lg].pages.playoffs ? "/playoffs" : ""}`;
-const pastYear = (lg, y) => Math.min(+y || Infinity, state[lg].season - 1);
+const pastYear = (lg, y) => Math.min(+y || Infinity, state[lg]?.season - 1); // liga ainda chegando: sem ano
 
 let beforeLeague = "#/jogos"; // para onde a seta de voltar leva: a última página fora da liga
 function paintLeagueBar() {
@@ -98,6 +98,18 @@ app.addEventListener("click", (e) => {
   });
 });
 
+// quadros do resumo: [chave, nome, fora do padrão]; cada pessoa escolhe quais e em que ordem (barra.js)
+function homeParts(lg) {
+  if (solo(lg)) return solo(lg).parts;
+  const { cup, tabs } = LEAGUES[lg], { soccer } = kit(lg), has = (k) => tabs.some(([x]) => x === k);
+  return [["next", "Próximos jogos"], cup && ["cup", "Fase atual"], !cup?.groups && !has("ranking") && ["table", "Classificação", !soccer], ["news", "Destaques"], ["leaders", "Líderes"],
+    has("ranking") && ["rank", "Ranking"], !soccer && ["title", "Chance de título"], ["mine", "Meus times", true], ["results", "Últimos resultados", true], ["headlines", "Mais notícias", true]].filter(Boolean);
+}
+function homePage(lg, html, cls = "") {
+  paint(`<div class="gl-all home ${cls}">${homeChoice.of(lg).filter((x) => x.on).map((x) => html[x.k] || "").join("")}</div>
+    <button type="button" class="btn home-edit" data-home-edit="${lg}">${icon("filter")}Personalizar resumo</button>`);
+}
+
 async function renderLeagueHome(lg) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
@@ -114,13 +126,26 @@ async function renderLeagueHome(lg) {
     .map(([id, o], i) => row(i + 1, img(tm[id].logo), tm[id].short, tm[id].record, `${num(o.title)}%`, `#/time/${lg}/${id}`)).join("");
   const rk = state[lg].rankings?.cfp || state[lg].rankings?.ap;
   const ranking = (rk?.teams || []).slice(0, 3).map((t) => row(t.rank, img(t.logo), t.short || t.name, "", esc(t.record || ""), `#/time/${lg}/${t.id}`)).join("");
-  paint(`<div class="gl-all home">
-    ${nextGames(lg)}
-    ${LEAGUES[lg].cup ? cupHomeCard(lg, card) : ""}
-    ${kit(lg).homeCard ? card("Classificação", `#/${lg}`, "Tabela completa", kit(lg).homeCard(lg)) : ""}
-    ${card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : "")}
-    ${card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.some((p) => kit(lg).boards[0].items.some((b) => p[b.k])) ? leadersHTML(kit(lg).leaders, top3) : "")}
-    ${rk ? card(rk === state[lg].rankings.cfp ? "Ranking CFP" : "Ranking AP", `#/${lg}/rankings`, "Rankings completos", ranking) : ""}
-    ${card("Chance de título", oddsHref(lg), LEAGUES[lg].pages.playoffs ? "Playoffs" : "Classificação", title)}
-  </div>`);
+  // divisões: o líder de cada uma; só conferências: os cinco primeiros
+  const tableTop = (row) => (state[lg].conferences || []).map((c) => {
+    const line = (t, n, sub) => row(n, img(t.logo), t.short || t.name, sub, esc(t.record || ""), `#/time/${lg}/${t.id}`);
+    return c.divisions ? c.divisions.map((d) => line(d.teams[0], 1, d.name)).join("") : `<h3 class="ct-group">${esc(c.name)}</h3>${c.teams.slice(0, 5).map((t, i) => line(t, i + 1, "")).join("")}`;
+  }).join("");
+  const list = (xs) => (xs.length ? `<div class="gl-list">${xs.map((g) => gameRow(lg, g, true)).join("")}</div>` : "");
+  const games = leagueGames(lg), results = list(games.filter((g) => g.completed).slice(-5).reverse());
+  // de cada time favorito, o jogo de agora, o próximo ou o último
+  const mine = list([...new Set(favs.of(lg).map((id) => { const own = games.filter((g) => g.teams.some((t) => t.id === id)); return own.find((g) => g.state !== "post") || own.at(-1); }).filter(Boolean))]);
+  const headlines = (rep[lg]?.news || []).slice(0, 5).map(newsLink).join("") && `<ul class="news gl-pad">${rep[lg].news.slice(0, 5).map(newsLink).join("")}</ul>`;
+  homePage(lg, {
+    next: nextGames(lg),
+    cup: LEAGUES[lg].cup ? cupHomeCard(lg, card) : "",
+    table: card("Classificação", `#/${lg}`, "Tabela completa", kit(lg).homeCard ? kit(lg).homeCard(lg) : tableTop(row)),
+    news: card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : ""),
+    leaders: card("Líderes", `#/estatisticas/${lg}`, "Todas as estatísticas", players.some((p) => kit(lg).boards[0].items.some((b) => p[b.k])) ? leadersHTML(kit(lg).leaders, top3) : ""),
+    rank: rk ? card(rk === state[lg].rankings.cfp ? "Ranking CFP" : "Ranking AP", `#/${lg}/rankings`, "Rankings completos", ranking) : "",
+    title: card("Chance de título", oddsHref(lg), LEAGUES[lg].pages.playoffs ? "Playoffs" : "Classificação", title),
+    mine: card("Meus times", "#/favoritos", "Favoritos", mine),
+    results: card("Últimos resultados", `#/${lg}/jogos`, "Todos os jogos", results),
+    headlines: card("Mais notícias", `#/report/${lg}`, "Todas as notícias", headlines),
+  });
 }

@@ -76,6 +76,7 @@ function renderPrefs() {
     <div id="conta"></div>
     <div class="pref"><label for="pref-home">Abrir o site em</label><select id="pref-home" class="btn">${HOME_PAGES
       .map((p) => `<option value="${esc(p.href)}" ${p.href === prefs.home ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    ${orderPrefs()}
     ${seg("theme", "Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]])}
     ${seg("units", "Altura e peso", [["us", "Pés e libras"], ["metric", "Metros e quilos"]])}
     ${Object.entries(LEAGUES).filter(([, l]) => l.money).map(([lg, l]) => seg(`cur-${lg}`, `Moeda · ${l.name}`, Object.entries(CURRENCIES).map(([k, [, name]]) => [k, name]))).join("")}

@@ -395,14 +395,14 @@ async function renderTnHome(lg) {
   const bra = ["m", "w"].flatMap((k) => tnConf(k).filter((t) => t.cc === "bra").map((t) => ({ t, xs: tnOf(t.id, true) }))).filter((x) => x.t.rk || x.xs.length).sort((a, b) => (a.t.rk || 999) - (b.t.rk || 999) || b.xs.length - a.xs.length);
   const braRow = ({ t, xs }) => { const up = [...xs].reverse().find((x) => x.m[8] < 2); return `<div class="top-row mma-row tn-bra"><span class="top-n">${t.rk || "–"}</span><a href="${tnHref(t.id)}">${tnPic(t.id, t.name)}</a><span class="top-name"><a href="${tnHref(t.id)}"><b>${esc(t.name)}</b></a><span class="muted small">${up ? tnLastLine(up, t.id) : tnLastLine(xs.find((x) => x.m[8] === 2), t.id)}</span></span></div>`; };
   const items = (rep[lg]?.items || []).slice(0, 3), news = (rep[lg]?.news || []).slice(0, 4);
-  paint(`<div class="gl-all home mma-home">
-    ${busy.length ? `<section class="card gl"><div class="gl-head"><b>${day === today ? "Hoje" : longDay(day)}</b></div>${busy.map(({ g }) => tnRow(lg, g)).join("")}</section>` : ""}
-    ${nextCard(lg, "Próximos torneios", next, { row: tnTourRow, all: `Ver todos os ${next.length} torneios`, tab: "Todos os torneios" })}
-    ${mmaBox("Brasileiros", `#/${lg}/tenistas/br`, "Todos os brasileiros", bra.slice(0, 6).map(braRow).join(""))}
-    ${mmaBox("Ranking", `#/${lg}`, "Ranking completo", leadersHTML([["tn-m", "ATP"], ["tn-w", "WTA"]], (k) => tnConf(k.slice(3)).filter((t) => t.rk).slice(0, 5).map((t) => tnPerson(t.rk, t, `${num(t.pts)} pts`, tnMove(t))).join("")))}
-    ${mmaBox("Últimos campeões", "", "", done.slice(0, 6).map(tnTourRow).join(""))}
-    ${mmaBox("Destaques", `#/report/${lg}`, "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : "")}
-  </div>`);
+  homePage(lg, {
+    today: busy.length ? `<section class="card gl"><div class="gl-head"><b>${day === today ? "Hoje" : longDay(day)}</b></div>${busy.map(({ g }) => tnRow(lg, g)).join("")}</section>` : "",
+    next: nextCard(lg, "Próximos torneios", next, { row: tnTourRow, all: `Ver todos os ${next.length} torneios`, tab: "Todos os torneios" }),
+    bra: mmaBox("Brasileiros", `#/${lg}/tenistas/br`, "Todos os brasileiros", bra.slice(0, 6).map(braRow).join("")),
+    table: mmaBox("Ranking", `#/${lg}`, "Ranking completo", leadersHTML([["tn-m", "ATP"], ["tn-w", "WTA"]], (k) => tnConf(k.slice(3)).filter((t) => t.rk).slice(0, 5).map((t) => tnPerson(t.rk, t, `${num(t.pts)} pts`, tnMove(t))).join(""))),
+    last: mmaBox("Últimos campeões", "", "", done.slice(0, 6).map(tnTourRow).join("")),
+    news: mmaBox("Destaques", `#/report/${lg}`, "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : ""),
+  }, "mma-home");
 }
 
 // ------------------------------------------------------------------ rankings
@@ -549,6 +549,7 @@ SPORT_KIT.ten = {
   solo: {
     row: tnRow, count: (n) => tnTimes(n, "torneio", "torneios"), unit: "Mês", fromFile: tnFromFile, fromBoard: tnBoard,
     mine: (lg, g) => tnOn(...g.id.split("~")).some((m) => tnFav(m[5]) || tnFav(m[6])),
+    parts: [["today", "Jogos do dia"], ["next", "Próximos torneios"], ["bra", "Brasileiros"], ["table", "Ranking"], ["last", "Últimos campeões"], ["news", "Destaques"]],
     home: renderTnHome, games: renderTnCalendar, page: renderTnTour, who: renderTnPlayer, card: tnFavCard,
     tags: { title: "Título", upset: "Zebra", br: "Brasil" }, notices: { soon: "Pouco antes", start: "Início da partida", quarter: "Fim de cada set", final: "Resultado" },
     // para a busca: quem ganhou Grand Slam e já parou

@@ -21,7 +21,7 @@ const SPORTS = [
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
-   cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior
+   cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior; groups = tem grupos, e não uma tabela só
    noLeaders = temporadas passadas em que os números dos líderes na ESPN estão errados: ficam sem o quadro
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
@@ -76,7 +76,7 @@ const LEAGUES = {
     pages: { "": () => renderSoccer("bra") },
   },
   lib: {
-    name: "Libertadores", sport: "fut", path: "soccer/conmebol.libertadores", board: "", photos: "soccer", first: 2005, pro: true, lang: "&lang=pt&region=br", cup: { shift: 2015 },
+    name: "Libertadores", sport: "fut", path: "soccer/conmebol.libertadores", board: "", photos: "soccer", first: 2005, pro: true, lang: "&lang=pt&region=br", cup: { shift: 2015, groups: true },
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png",
     has: {},
     transfers: ["Transferências", "#/transferencias/lib/"],
@@ -158,6 +158,7 @@ const LEAGUES = {
    solo = esporte em que o evento não é um jogo entre dois times (F1, UFC, tênis): as páginas comuns chamam estas funções no lugar das delas:
      row(liga, evento, comDia), count(n), unit = linha na aba Jogos, "2 sessões" e o nome do período nas setas ("Etapa"); mine(liga, evento) = se é de algum favorito
      fromFile(calendário), fromBoard(placar da ESPN) = lista de eventos { id, date, end, week, state, status, completed, teams: [] }; end = fim previsto
+     parts = quadros do resumo, na ordem do padrão: [chave, nome]; home() entrega o conteúdo de cada chave a homePage() (league.js)
      home(liga), games(liga) = resumo e aba Jogos da liga (games é opcional); page(liga, id) = "#/jogo/..."; who(liga, id) = "#/time/..." e "#/jogador/..."
      card(liga, atleta) = cartão em Favoritos; search(add) = páginas na busca; tags, notices = nomes dos destaques e dos avisos do esporte
      Atletas (e equipes) ficam em state[liga].conferences, como os times: { name, teams: [{ id, name, short, abbr, logo }] }. Assim a estrela, a escolha de favoritos, os avisos e a busca servem para eles.
