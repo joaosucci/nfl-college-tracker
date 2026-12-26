@@ -164,12 +164,17 @@ app.addEventListener("toggle", async (e) => {
   const g = tnTour(tid), [a, b] = [m[5], m[6]], single = a && b && !/-/.test(a + b) && !!tnAth(a) && !!tnAth(b); // de quem já parou não há ranking nem confrontos
   const links = (p) => tnIds(p).map((x) => `<a href="${tnHref(x)}">${esc(tnName(x))}</a>`).join("<br>");
   const line = [tnRound(g, m[1], m[2]), TN_KIND[m[1]]?.[1], m[4] === "TBD" ? "" : m[4], m[3].length > 10 && m[8] !== 0 ? `${shortDay(tnDayOf(m))} às ${mmaTime(m[3])}` : "", TN_OFF[m[10]]].filter(Boolean).join(" · ");
+  let bets = "";
   const draw = (h2h) => {
-    box.innerHTML = `<div class="mf-names"><span>${links(a)}</span><span>${links(b)}</span></div>${single ? tnCompare(a, b, h2h, +tid.split("-")[1] >= state.ten.season) : ""}<p class="muted small">${esc(line)}</p>`;
+    box.innerHTML = `<div class="mf-names"><span>${links(a)}</span><span>${links(b)}</span></div>${single ? tnCompare(a, b, h2h, +tid.split("-")[1] >= state.ten.season) : ""}${bets}<p class="muted small">${esc(line)}</p>`;
     el.dataset.loaded = "1";
   };
   draw(null);
-  if (single) { const [d] = await Promise.all([tnFile("h2h-ten"), tnSeason()]); if (el.isConnected && el.open) draw(tnH2H(d, a, b)); }
+  if (single) {
+    const [d, odds] = await Promise.all([tnFile("h2h-ten"), m[8] === 0 ? loadOdds() : {}, tnSeason()]);
+    bets = oddsTable("ten", duelOdds(odds, "ten", tnName(a), tnName(b), m[3]), [[esc(tnLast(a)), 0], [esc(tnLast(b)), 1]]);
+    if (el.isConnected && el.open) draw(tnH2H(d, a, b));
+  }
 }, true);
 // confrontos: os anos fechados do arquivo e os da temporada, somados aqui
 function tnH2H(d, a, b) {

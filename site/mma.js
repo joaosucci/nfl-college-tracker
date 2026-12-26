@@ -33,6 +33,9 @@ const mmaFile = (name) => (mmaFiles[name] = mmaFiles[name] || load(`${name}-ufc`
 const mmaPic = (id, name, cls = "mma-pic") => (id ? `<img class="${cls}" src="${headshot("ufc", esc(id))}" alt="" data-n="${esc(name)}" loading="lazy" onerror="photoFail(this)">` : `<span class="${cls} no-photo">?</span>`);
 const mmaFlag = (cc) => (/^[a-z]{2,3}$/.test(cc || "") ? `<img class="mma-flag" src="https://a.espncdn.com/i/teamlogos/countries/500/${cc}.png" alt="" loading="lazy" onerror="this.remove()">` : "");
 const mmaHref = (id) => `#/jogador/ufc/${encodeURIComponent(id)}`;
+// nome (ou foto) que abre a página do lutador; sem id na ESPN, fica só o texto
+const mmaLink = (id, inner, cls = "") => (id ? `<a class="mma-who ${cls}" href="${mmaHref(id)}">${inner}</a>` : inner);
+const mmaPicLink = (id, name) => (id ? `<a class="mma-face" href="${mmaHref(id)}" tabindex="-1" aria-hidden="true">${mmaPic(id, name)}</a>` : mmaPic(id, name));
 // posição no ranking da categoria: { k, r: "C" ou "1" a "15" }
 let mmaRanks = null;
 const mmaPos = (r) => (r === "C" ? 0 : r ? +r : 99);
@@ -131,26 +134,32 @@ function mmaFightBody(f) {
   const c = f.state === "pre" && mmaChance(f);
   const tale = [["Cartel", a.r, b.r], ["Idade", a.age, b.age], ["Altura", fmtHeight(a.h), fmtHeight(b.h)], ["Peso", fmtWeight(a.w), fmtWeight(b.w)], ["Envergadura", mmaReach(a.reach), mmaReach(b.reach)], ["Base", MMA_BASE[a.st], MMA_BASE[b.st]]]
     .filter(([, x, y]) => x || y).map(([name, x, y]) => mmaLine(name, esc(x || "—"), esc(y || "—"), 0, 0)).join("");
-  return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}</div>`;
+  let bets = "";
+  if (f.state === "pre") {
+    const x = duelOdds(oddsNow, "ufc", a.n, b.n, f.d);
+    if (+a.ml && +b.ml) x.o = { ...x.o, draftkings: [+a.ml, +b.ml] };
+    bets = oddsTable("ufc", x, [[esc(a.n.split(" ").at(-1)), 0], [esc(b.n.split(" ").at(-1)), 1]]);
+  }
+  return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}${bets}</div>`;
 }
 const mmaReach = (r) => { const n = parseFloat(r); return !n ? "" : prefs.units === "metric" ? `${(n * 0.0254).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : r; };
 // past: evento de outro ano, em que o ranking de hoje não vale
 function mmaFight(f, open = false, past = false) {
   const over = f.state === "post", live = f.state === "in", won = f.f.some((x) => x.win), off = { STATUS_CANCELED: "Cancelada", STATUS_POSTPONED: "Adiada" }[f.name];
   const side = (x) => (x?.id
-    ? `<span class="mf-side${over && won && !x.win ? " lose" : ""}">${mmaPic(x.id, x.n)}<span class="mf-who"><b>${favs.has("ufc", x.id) ? icon("star") : ""}${esc(x.n)}</b><small>${mmaFlag(x.c)}${[past ? "" : mmaRank(x.id, f.k), x.r].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join(" · ")}</small></span></span>`
+    ? `<span class="mf-side${over && won && !x.win ? " lose" : ""}">${mmaPicLink(x.id, x.n)}<span class="mf-who"><b>${favs.has("ufc", x.id) ? icon("star") : ""}${mmaLink(x.id, esc(x.n))}</b><small>${mmaFlag(x.c)}${[past ? "" : mmaRank(x.id, f.k), x.r].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join(" · ")}</small></span></span>`
     : `<span class="mf-side lose">${mmaPic("", "")}<span class="mf-who"><b>A definir</b></span></span>`);
   const result = off ? `<b>${off}</b>` : over ? `<b>${esc(mmaHow(f.res, f.how) || "Fim")}</b>${/decision|draw/.test(f.res || "") ? "" : ` ${esc(mmaRound(f))}`}` : "";
   const mid = live ? `<b class="live">${esc(f.t || "Ao vivo")}</b><small>${f.p ? `${f.p}º round` : ""}</small>` : "x";
   const body = mmaFightBody(f);
-  return `<details class="mf${f.main ? " big" : ""}${live ? " is-live" : ""}${body ? "" : " empty"}" ${open && body ? "open" : ""}><summary><span class="mf-top">${mmaDiv(f.k)}${f.title ? ` <em>${icon("cup")}Cinturão</em>` : ""}${result ? `<span>${result}</span>` : ""}</span>${side(f.f[0])}<span class="mf-mid">${mid}</span>${side(f.f[1])}</summary>${body}</details>`;
+  return `<details class="mf${f.main ? " big" : ""}${live ? " is-live" : ""}${body ? "" : " empty"}" ${open && body ? "open" : ""}><summary><span class="mf-top">${mmaDiv(f.k)}${f.title ? ` <em>${icon("cup")}Cinturão</em>` : ""}${result ? `<span>${result}</span>` : ""}</span>${side(f.f[0])}<span class="mf-mid">${mid}${body ? '<i class="mf-more"></i>' : ""}</span>${side(f.f[1])}</summary>${body}</details>`;
 }
 
 // ------------------------------------------------------------------ página do evento
 async function renderMmaEvent(lg, id) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando evento…</p>';
-  const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg])]);
+  const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const known = () => leagueGames(lg).find((g) => g.id === id);
   const past = known() ? null : Object.values(years).flat().find((e) => e.i === id);
@@ -198,7 +207,7 @@ const mmaPerson = (n, id, name, sub, value = "") => { const x = `<span class="to
 async function renderMmaHome(lg) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
-  const [rep, cards, ranks] = await Promise.all([loadReport(), mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg])]);
+  const [rep, cards, ranks] = await Promise.all([loadReport(), mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const games = leagueGames(lg).filter((g) => !g.status), next = games.filter((g) => g.state !== "post"), last = games.filter((g) => g.completed).at(-1), show = next.find((g) => cards.events?.[g.id]?.length);
   if (show && isOn(show)) { // evento em andamento: os resultados saem luta a luta
@@ -251,7 +260,7 @@ async function renderMmaChampions(lg) {
     const all = d[k].filter((x, i, xs) => !x.gap || xs[i + 1]?.d !== x.d).reverse(), now = all.find((x) => !x.i), done = now?.gap ? null : now;
     const row = (x, i) => (x.gap ? `<div class="mma-gap">${x.gap === "retirado" ? "Cinturão retirado" : "Cinturão vago"}${x.d ? ` · ${day(x.d)}` : ""}</div>`
       : mmaPerson("", x.id, x.n, `${mmaFlag(cc[x.id])}${esc([day(x.d), x.e].filter(Boolean).join(" · "))}${x.i ? " · interino" : ""}`, x.def ? `${x.def}<small> defesa${x.def > 1 ? "s" : ""}</small>` : ""));
-    return `<details class="card gl mma-reigns" ${k === divs[0] ? "open" : ""}><summary class="gl-head">${done ? mmaPic(done.id, done.n) : ""}<b>${mmaDiv(k)}</b><span>${done ? esc(done.n) : "sem campeão"}</span></summary>${all.map(row).join("")}</details>`;
+    return `<details class="card gl mma-reigns" ${k === divs[0] ? "open" : ""}><summary class="gl-head">${done ? mmaPicLink(done.id, done.n) : ""}<b>${mmaDiv(k)}</b><span>${done ? mmaLink(done.id, esc(done.n)) : "sem campeão"}</span></summary>${all.map(row).join("")}</details>`;
   };
   paint(`<h2 class="sr-only">Campeões</h2><div class="gl-all">${divs.map(block).join("") || '<p class="muted">Lista indisponível agora.</p>'}</div>`);
 }
@@ -335,6 +344,16 @@ function mmaNumbers(hist, day) {
   if (title.length) out.title = mmaWLD(title);
   return out;
 }
+// números da carreira e arte marcial, que a ESPN guarda em outro endereço; { rates: [[chave, título, valor]], style }
+const MMA_ARTS = { "Brazilian Jiu-Jitsu": "Jiu-jitsu brasileiro", "Jiu-Jitsu": "Jiu-jitsu", Wrestling: "Wrestling", "Muay Thai": "Muay thai", Boxing: "Boxe", Kickboxing: "Kickboxing", Grappling: "Grappling", Sambo: "Sambo", Judo: "Judô", Karate: "Caratê", Taekwondo: "Taekwondo", Sanda: "Sanda", "Kung Fu": "Kung fu" };
+async function mmaCareer(id) {
+  const url = `https://sports.core.api.espn.com/v2/sports/mma/athletes/${encodeURIComponent(id)}`;
+  const [who, st] = await Promise.all([url, `${url}/statistics`].map((u) => espn(u).catch(() => null)));
+  const v = Object.fromEntries((st?.splits?.categories || []).flatMap((c) => c.stats || []).map((x) => [x.name, x.value]));
+  const num = (x) => (Number.isFinite(x) ? x.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : ""), pct = (x) => (Number.isFinite(x) ? `${Math.round(x)}%` : "");
+  return { style: (who?.styles || []).map((x) => MMA_ARTS[x.text]).filter(Boolean).join(", "),
+    rates: [["slpm", "Golpes significativos por minuto", num(v.strikeLPM)], ["sacc", "Precisão dos golpes", pct(v.strikeAccuracy)], ["td", "Quedas a cada 15 min", num(v.takedownAvg)], ["tdacc", "Precisão das quedas", pct(v.takedownAccuracy)], ["subs", "Tentativas de finalização a cada 15 min", num(v.submissionAvg)]] };
+}
 function openMmaCard(choose = false) {
   const { name, link, rows } = mmaCardNow, off = mmaHidden(), shown = rows.filter(([k]) => !off.includes(k));
   const body = choose
@@ -357,7 +376,7 @@ const mmaTapology = (d, id, name) => `https://www.tapology.com/${d.links?.[id] ?
 async function renderMmaFighter(lg, id) {
   const here = location.hash;
   app.innerHTML = '<p class="muted">Carregando lutador…</p>';
-  const [info, cards, , champs, years, tapology] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), loadSchedule([lg])]);
+  const [info, cards, , champs, years, tapology, career] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), mmaCareer(id), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], a = info?.athlete || {}, mine = mmaFightsOf(lg, cards, id), saved = mine[0]?.me || {}, name = a.displayName || t?.name || saved.n;
   if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este lutador agora.</p>'; return; }
@@ -382,17 +401,18 @@ async function renderMmaFighter(lg, id) {
   const when = (e) => new Date(days[e.id] || e.d).toLocaleDateString("pt-BR", { timeZone: days[e.id] ? TZ : "America/New_York", day: "2-digit", month: "2-digit", year: "2-digit" });
   const row = (e) => {
     const [r, cls] = e.r === "W" ? ["V", "pos"] : e.r === "L" ? ["D", "neg"] : /draw/.test(e.res || "") ? ["E", ""] : ["–", ""];
-    const body = `<b class="mh-r ${cls}">${r}</b>${mmaPic(e.op?.id, e.op?.displayName || "")}<span class="top-name"><b>${esc(e.op?.displayName || "")}${e.title ? icon("cup") : ""}</b><span class="muted small">${esc([mmaHow(e.res, e.how), /decision|draw/.test(e.res || "") ? "" : e.p ? mmaRound(e) : ""].filter(Boolean).join(" · "))}</span></span><span class="mh-ev muted small">${esc(mmaShort(e.n).slice(0, 22))}<br>${when(e)}</span>`;
-    return e.ufc ? `<a class="top-row" href="${gameHref(lg, e.id)}">${body}</a>` : `<div class="top-row">${body}</div>`;
+    const body = `<b class="mh-r ${cls}">${r}</b>${mmaPicLink(e.op?.id, e.op?.displayName || "")}<span class="top-name"><b>${mmaLink(e.op?.id, esc(e.op?.displayName || ""))}${e.title ? icon("cup") : ""}</b><span class="muted small">${esc([mmaHow(e.res, e.how), /decision|draw/.test(e.res || "") ? "" : e.p ? mmaRound(e) : ""].filter(Boolean).join(" · "))}</span></span>${e.ufc ? `<a class="mh-ev muted small" href="${gameHref(lg, e.id)}">` : '<span class="mh-ev muted small">'}${esc(mmaShort(e.n).slice(0, 22))}<br>${when(e)}${e.ufc ? "</a>" : "</span>"}`;
+    return e.ufc ? `<div class="top-row clickable" data-href="${gameHref(lg, e.id)}">${body}</div>` : `<div class="top-row">${body}</div>`;
   };
   const num = mmaNumbers(hist, (e) => String(days[e.id] || e.d)), last = hist[0], link = mmaTapology(tapology, id, name), inBio = Object.fromEntries(bio);
-  const versus = (href, op, ev, d) => `<a href="${href}">${esc(op || "a definir")}</a><small class="muted">${esc([ev, d].filter(Boolean).join(" · "))}</small>`;
+  const versus = (href, op, name, ev, d) => `${mmaLink(op, esc(name || "a definir"))}<small class="muted"><a href="${href}">${esc([ev, d].filter(Boolean).join(" · "))}</a></small>`;
   mmaCardNow = { name, link, rows: [
     ["rank", "Ranking", t ? esc(mmaRankLong(id) || "") : ""], ["rec", "Cartel", Number.isFinite(w) ? `${w}-${l}${d ? `-${d}` : ""}` : ""], ["ufc", "Cartel no UFC", num.ufc], ["title", "Disputas de cinturão", num.title],
     ["streak", "Sequência", num.streak], ["last5", "Últimas 5 lutas", num.last5], ["finish", "Vitórias sem decisão", num.finish], ["first", "Vitórias no 1º round", num.first], ["time", "Tempo médio de luta no UFC", num.time],
-    ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
-    ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
-    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]),
+    ...career.rates,
+    ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.id, last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
+    ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.id, next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
+    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]), ["arte", "Arte marcial", esc(career.style)],
   ].filter(([, , v]) => v) };
   app.innerHTML = `<div class="team-head mma-head">${mmaPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1>
       <div class="muted">${[a.nickname ? `“${esc(a.nickname)}”` : "", mmaFlag(cc) + esc(where)].filter(Boolean).join(" · ")}</div>
@@ -424,8 +444,8 @@ function mmaFavCard(lg, t) {
     const mine = mmaFightsOf(lg, cards, t.id).filter((x) => !x.g.status), last = mine.find((x) => x.f.state === "post"), next = [...mine].reverse().find((x) => x.f.state !== "post");
     const link = (x, text) => (x ? `<a href="${gameHref(lg, x.g.id)}">${text}</a>` : "—");
     el.innerHTML = `<dt>Ranking</dt><dd>${mmaRankLong(t.id) || esc(state[lg].conferences.find((c) => c.teams.some((x) => x.id === t.id))?.name || "")}</dd>
-      ${last ? `<dt>Última luta</dt><dd>${link(last, `${last.me.win ? "Venceu" : last.op.win ? "Perdeu de" : "Lutou com"} ${esc(last.op.n || "")} · ${shortDay(dayOf(last.g.date))}`)}</dd>` : ""}
-      <dt>${next?.f.state === "in" ? '<span class="live">Ao vivo</span>' : "Próxima"}</dt><dd>${link(next, next && `x ${esc(next.op.n || "a definir")} · ${esc(fmtDate(next.f.d))}`)}</dd>`;
+      ${last ? `<dt>Última luta</dt><dd>${last.me.win ? "Venceu" : last.op.win ? "Perdeu de" : "Lutou com"} ${mmaLink(last.op.id, esc(last.op.n || ""))} · ${link(last, shortDay(dayOf(last.g.date)))}</dd>` : ""}
+      <dt>${next?.f.state === "in" ? '<span class="live">Ao vivo</span>' : "Próxima"}</dt><dd>${next ? `x ${mmaLink(next.op.id, esc(next.op.n || "a definir"))} · ` : ""}${link(next, next && esc(fmtDate(next.f.d)))}</dd>`;
   };
   setTimeout(fill, 0);
   return `<div class="card fav-card"><a class="top" href="${mmaHref(t.id)}">${mmaPic(t.id, t.name)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(t.record || "")}</span></span></a>

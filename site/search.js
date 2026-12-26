@@ -349,6 +349,7 @@ function searchPages() {
   if (typeof renderPortal === "function") add("Transfer portal do college", "#/transferencias/cfb", "portal transferencias transferencia transfers transfer entrou no portal cfb ncaa universitario faculdade mercado");
   if (typeof notices === "object" && notices.url) add("Código do dono", "#/preferencias/dono", "dono owner administrador admin sem limite de avisos");
   if (typeof notices === "object" && notices.url) add("Avisos", "#/preferencias", "notificacoes notificacao notifications alertas alerta alerts push avisar celular iphone");
+  add("Formato das odds", "#/preferencias", "odd odds aposta apostas casa casas bet betting cotacao cotacoes americano brasileiro decimal american moneyline");
   add("Moeda dos salários", "#/preferencias", "moeda currency dolar real euro libra salario salarios salary contrato contratos contract contracts");
   const R = "regra regras rules rule football futebol americano entender aprender learn guia guide";
   add("Regras: como funciona o jogo", "#/regras/jogo", `${R} how it works how to play basico basics iniciante beginner explicacao`);

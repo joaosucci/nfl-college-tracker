@@ -197,6 +197,21 @@ async function checkActions(ctx, base, name) {
   await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
 }
 
+// odds: a conta de um formato para o outro, a escolha por esporte e a luta achada pelo nome, com os lados trocados
+async function checkOdds(ctx, base, name) {
+  const page = await ctx.newPage();
+  await page.goto(`${base}/#/preferencias`);
+  await page.waitForSelector(".pref-odds", { timeout: 15000 });
+  await page.click(".pref-odds summary");
+  await page.click('[data-pref="odd-fa"][data-v="us"]');
+  const r = await page.evaluate(() => {
+    const file = { duels: { ufc: [{ d: "2027-01-16T22:00:00Z", n: ["Yair Rodríguez", "Steve Garcia Jr."], o: { betano_uk: [110, -130] } }] } };
+    return [fmtOdd(-118, "nfl"), fmtOdd(-118, "nba"), fmtOdd(150, "cfb"), fmtOdd(150, "eng"), duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-01-17T01:00Z").o.betano_uk?.join(), Object.keys(duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-03-17T01:00Z").o).length].join(" ");
+  });
+  if (r !== "−118 1,85 +150 2,50 -130,110 0") problems.push(`${name} odds: ${r}`);
+  await page.close();
+}
+
 // ficha do lutador do UFC: abre, deixa tirar uma informação e guarda a escolha
 async function checkFicha(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`ficha do UFC: ${t}`);
@@ -210,6 +225,22 @@ async function checkFicha(ctx, base) {
   await page.click("[data-ficha-open].primary");
   if ((await rows()) !== all - 1) fail("a informação tirada continua no quadro");
   if (!(await page.evaluate(() => JSON.parse(localStorage.getItem("ufcFicha")).length))) fail("a escolha não ficou guardada");
+  await page.close();
+}
+
+// na página do evento do UFC, nome e foto abrem o lutador e o resto da linha abre os números da luta
+async function checkFighterLinks(ctx, base) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`links do UFC: ${t}`);
+  for (const sel of [".mf-who .mma-who", ".mma-face"]) {
+    await page.goto(`${base}/#/jogo/ufc/${ufcGames[0]}`);
+    const link = page.locator(`.mf:not([open]) ${sel}`).first(), href = await link.getAttribute("href", { timeout: 15000 });
+    await link.click();
+    await page.waitForFunction((h) => location.hash === h && document.querySelector(".mma-head h1"), href, { timeout: 15000 }).catch(() => fail(`${sel} não abriu o lutador`));
+  }
+  await page.goto(`${base}/#/jogo/ufc/${ufcGames[0]}`);
+  const row = await page.waitForSelector(".mf:not([open]):not(.empty)", { timeout: 15000 });
+  await (await row.$(".mf-mid")).click();
+  if (!(await row.evaluate((el) => el.open))) fail("a linha não abriu os números da luta");
   await page.close();
 }
 
@@ -282,8 +313,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
-  if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
-  if (!process.env.SO_DADOS && name === "celular") await checkFicha(ctx, base);
+  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }
 
