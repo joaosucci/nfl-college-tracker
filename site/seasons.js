@@ -162,21 +162,22 @@ const NFL_SEASON_REC = [
   { k: "dint", label: "Interceptions", v: 14, who: "Night Train Lane", when: "1952 (12 jogos)" },
 ];
 const NFL_CAREER_REC = [
-  ["Jardas passadas", "89.214", "Tom Brady", "2000–2022"],
-  ["TDs de passe", "649", "Tom Brady", "2000–2022"],
-  ["Vitórias como QB titular", "251", "Tom Brady", "2001–2022"],
-  ["Jardas corridas", "18.355", "Emmitt Smith", "1990–2004"],
-  ["TDs corridos", "164", "Emmitt Smith", "1990–2004"],
-  ["Recepções", "1.549", "Jerry Rice", "1985–2004"],
-  ["Jardas recebidas", "22.895", "Jerry Rice", "1985–2004"],
-  ["TDs recebidos", "197", "Jerry Rice", "1985–2004"],
-  ["Sacks (oficial desde 1982)", "200", "Bruce Smith", "1985–2003"],
-  ["Interceptions", "81", "Paul Krause", "1964–1979"],
-  ["Pontos", "2.673", "Adam Vinatieri", "1996–2020"],
+  { k: "pyd", label: "Jardas passadas", v: 89214, who: "Tom Brady", when: "2000–2022" },
+  { k: "ptd", label: "TDs de passe", v: 649, who: "Tom Brady", when: "2000–2022" },
+  { k: "wins", label: "Vitórias como QB titular", v: 251, who: "Tom Brady", when: "2001–2022" },
+  { k: "ryd", label: "Jardas corridas", v: 18355, who: "Emmitt Smith", when: "1990–2004" },
+  { k: "rtd", label: "TDs corridos", v: 164, who: "Emmitt Smith", when: "1990–2004" },
+  { k: "rec", label: "Recepções", v: 1549, who: "Jerry Rice", when: "1985–2004" },
+  { k: "recyd", label: "Jardas recebidas", v: 22895, who: "Jerry Rice", when: "1985–2004" },
+  { k: "rectd", label: "TDs recebidos", v: 197, who: "Jerry Rice", when: "1985–2004" },
+  { k: "sacks", label: "Sacks (oficial desde 1982)", v: 200, who: "Bruce Smith", when: "1985–2003" },
+  { k: "dint", label: "Interceptions", v: 81, who: "Paul Krause", when: "1964–1979" },
+  { k: "pts", label: "Pontos", v: 2673, who: "Adam Vinatieri", when: "1996–2020" },
 ];
+// não crescem jogo a jogo: comparam a melhor marca de agora com o recorde, sem projeção
 const NFL_OTHER_REC = [
-  ["Passer rating numa temporada", "122,5", "Aaron Rodgers", "2011"],
-  ["Field goal mais longo", "68 jardas", "Cam Little", "2025"],
+  { k: "rtg", label: "Passer rating", v: 122.5, who: "Aaron Rodgers", when: "2011", fixed: true },
+  { k: "fglong", label: "Field goal mais longo", v: 68, who: "Cam Little", when: "2025", fixed: true },
 ];
 async function renderRecords(lg) {
   lg = LEAGUES[lg] ? lg : "nfl";
@@ -186,28 +187,36 @@ async function renderRecords(lg) {
     return;
   }
   app.innerHTML = `${seg}<p class="muted">Carregando…</p>`;
-  const ps = await loadPlayers("nfl").catch(() => []);
+  const [ps, active] = await Promise.all([loadPlayers("nfl").catch(() => []), load("career-nfl").catch(() => ({}))]);
   if (!location.hash.startsWith("#/recordes")) return;
   const tm = teamMap("nfl");
-  const ts = state.nfl.teamStats || {};
-  const pace = NFL_SEASON_REC.map((r) => {
-    const best = ps.filter((p) => p[r.k]).sort((a, b) => b[r.k] - a[r.k])[0];
-    if (!best) return { r };
-    const g = ts[best.t]?.off?.g || best.gp || 1;
-    const proj = (best[r.k] / g) * 17;
-    return { r, p: best, g, proj, pct: proj / r.v };
-  });
-  const fmtN = (v, k) => (k === "sacks" ? String(+v.toFixed(1)).replace(".", ",") : num(Math.round(v)));
-  const paceHTML = `<div class="scroll"><table class="odds-tbl rec-pace"><thead><tr><th class="l">Recorde de temporada</th><th>Marca</th><th class="l">Líder em ${esc(state.nfl.season)}</th><th>Agora</th><th>Ritmo para 17 jogos</th><th class="l">Comparado ao recorde</th></tr></thead><tbody>
-    ${pace.map(({ r, p, g, proj, pct }) => `<tr class="${pct >= 1 ? "hot" : ""}"><td class="l"><b>${esc(r.label)}</b></td><td>${fmtN(r.v, r.k)}<div class="muted small">${esc(r.who)}, ${esc(r.when)}</div></td>
-      <td class="l">${p ? `<a href="${playerHref("nfl", p.id)}">${esc(p.n)}</a> <span class="muted small">${esc(tm[p.t]?.abbr || "")}</span>` : "—"}</td>
-      <td>${p ? fmtN(p[r.k], r.k) : "—"}<div class="muted small">${p ? `em ${g} jogos do time` : ""}</div></td><td>${p ? fmtN(proj, r.k) : "—"}</td>
-      <td class="l">${p ? `<div class="rec-bar"><span style="width:${Math.min(100, pct * 100)}%"></span></div> <span class="small">${pct >= 1 ? "<b>no ritmo de bater o recorde</b>" : `${Math.min(99, Math.floor(pct * 100))}% do recorde`}</span>` : ""}</td></tr>`).join("")}
-    </tbody></table></div>`;
-  const simple = (rows) => `<div class="scroll"><table class="odds-tbl"><thead><tr><th class="l">Marca</th><th>Recorde</th><th class="l">Quem</th><th>Quando</th></tr></thead><tbody>${rows.map(([l, v, w, q]) => `<tr><td class="l"><b>${esc(l)}</b></td><td>${esc(v)}</td><td class="l">${esc(w)}</td><td>${esc(q)}</td></tr>`).join("")}</tbody></table></div>`;
+  const games = (p) => state.nfl.teamStats?.[p.t]?.off?.g || p.gp || 1;
+  // o mais perto de cair primeiro; sem ninguém para comparar, no fim
+  const closest = (rows) => rows.sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
+  const season = closest([...NFL_SEASON_REC, ...NFL_OTHER_REC].map((r) => {
+    // passer rating só vale para quem tem 14 passes por jogo do time, o mínimo da NFL
+    const p = ps.filter((x) => x[r.k] && (r.k !== "rtg" || (x.att || 0) >= 14 * games(x))).sort((a, b) => b[r.k] - a[r.k])[0];
+    if (!p) return { r };
+    const g = games(p);
+    const proj = r.fixed ? p[r.k] : (p[r.k] / g) * 17;
+    return { r, p, g, now: p[r.k], proj, pct: proj / r.v };
+  }));
+  const career = closest(NFL_CAREER_REC.map((r) => {
+    const p = active[r.k];
+    return p ? { r, p, now: p.v, pct: p.v / r.v } : { r };
+  }));
+  const fmtN = (v, k) => (["sacks", "rtg"].includes(k) ? String(+v.toFixed(1)).replace(".", ",") : num(Math.round(v)) + (k === "fglong" ? " jardas" : ""));
+  // tudo em três colunas, para o "quanto falta" caber na tela do celular
+  const row = ({ r, p, g, now, proj, pct }) => {
+    const pace = g && !r.fixed;
+    const near = !p ? "—" : pct < 1 ? `${Math.floor(pct * 100)}%` : pace ? "<b>no ritmo de bater</b>" : pct > 1 ? "<b>batido</b>" : "<b>igualado</b>";
+    return `<tr class="${pct >= 1 ? "hot" : ""}"><td class="l"><b>${esc(r.label)}</b><div class="muted small">${fmtN(r.v, r.k)} · ${esc(r.who)}, ${esc(r.when)}</div></td>
+      <td>${p ? `<div class="rec-bar"><span style="width:${Math.min(100, pct * 100)}%"></span></div>` : ""}<div class="small">${near}</div></td>
+      <td class="l">${p ? `<a href="${playerHref("nfl", p.id)}">${esc(p.n)}</a> <span class="muted small">${esc(tm[p.t]?.abbr || "")}</span><div class="small"><b>${fmtN(now, r.k)}</b>${pace ? ` <span class="muted">em ${g} jogos, ritmo de ${fmtN(proj, r.k)}</span>` : ""}</div>` : "—"}</td></tr>`;
+  };
+  const table = (who, rows) => `<div class="scroll"><table class="odds-tbl rec-pace"><thead><tr><th class="l">Recorde</th><th>Quanto do recorde</th><th class="l">${who}</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
   app.innerHTML = `${seg}
-    <details class="sec" open><summary><h2>Em ritmo de recorde?</h2></summary>${paceHTML}</details>
-    <details class="sec" open><summary><h2>Recordes de uma temporada</h2></summary>${simple([...NFL_SEASON_REC.map((r) => [r.label, fmtN(r.v, r.k), r.who, r.when]), ...NFL_OTHER_REC])}</details>
-    <details class="sec" open><summary><h2>Recordes de carreira</h2></summary>${simple(NFL_CAREER_REC)}</details>
+    <details class="sec" open><summary><h2>Recordes de uma temporada</h2></summary>${table(`Líder em ${esc(state.nfl.season)}`, season)}</details>
+    <details class="sec" open><summary><h2>Recordes de carreira</h2></summary>${table("Mais perto na ativa", career)}</details>
     <p class="legend">Recordes: Wikipedia, 21/12/2026.</p>`;
 }
