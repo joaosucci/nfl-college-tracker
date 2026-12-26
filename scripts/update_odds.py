@@ -286,9 +286,9 @@ def update_papi(data, now, days):
                     continue
                 ev = rows.setdefault(f["fixtureId"], (lg, {"commence_time": f["startTime"].replace(".000Z", "Z"), "home_team": person(f["participant1Name"]), "away_team": person(f["participant2Name"])}, {}, {}, {}))
                 ev[2][book], ev[3][book] = pick, extras(f["sportId"], b["markets"], ev[4])
+    data["seen"]["papi"] = int(now)  # também quando nada veio: sem odds publicadas eles respondem 404, e tentar a cada 30 minutos gastaria o limite
     if not done:
-        return False
-    data["seen"]["papi"] = int(now)
+        return True
     lost = []
     for lg in dict.fromkeys(tours.values()):
         mine = [(ev, o, m) for l, ev, o, m, _ in rows.values() if l == lg]
