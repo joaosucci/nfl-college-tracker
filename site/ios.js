@@ -1,5 +1,5 @@
-/* Movimento de aplicativo no celular: a marca que desliza entre as opções, a barra de baixo que encolhe e a janela que fecha
-   arrastando e o puxar para atualizar. As cores e formas estão no ios.css. */
+/* Movimento de aplicativo no celular: a marca que desliza entre as opções, o placar que muda, a estrela, a barra de baixo que encolhe,
+   a janela que fecha arrastando e o puxar para atualizar. As cores e formas estão no ios.css. */
 "use strict";
 (function () {
   const phone = matchMedia("(max-width: 720px)"), still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,9 +18,66 @@
       const now = document.querySelectorAll(sel)[at], on = now && now.children.length === size && current(now);
       if (!on || on.offsetLeft === from.left) { if (++tries < 40) requestAnimationFrame(wait); return; }
       on.animate([{ transform: `translateX(${from.left - on.offsetLeft}px)`, width: `${from.width}px` }, { transform: "none", width: `${on.offsetWidth}px` }],
-        { duration: 380, easing: "cubic-bezier(.3,1.2,.4,1)", pseudoElement: "::before" });
+        { duration: 250, easing: "cubic-bezier(.3,1.2,.4,1)", pseudoElement: "::before" });
     })();
   }, true);
+
+  // ---- trocou o dia na aba Jogos: a lista nova entra do lado para onde se foi no calendário
+  const dayOn = () => document.querySelector(".days > [aria-pressed='true']")?.dataset.day;
+  let dayWas;
+  document.addEventListener("click", (e) => { dayWas = e.target.closest?.("[data-day]") && dayOn(); }, true);
+  document.addEventListener("click", () => {
+    const day = dayWas && phone.matches && !still.matches && dayOn();
+    if (!day || day === dayWas) return;
+    const from = { opacity: 0, transform: `translateX(${day > dayWas ? 30 : -30}px)` };
+    document.querySelectorAll("#app > .picks, #app > .gl-all, #app > .gl-empty").forEach((x) => x.animate([from, { opacity: 1, transform: "none" }], { duration: 250, easing: "ease-out" }));
+  });
+
+  // ---- favoritou: a estrela dá um pulinho
+  const HOP = [{ transform: "none" }, { transform: "translateY(-5px) scale(1.3)", offset: .45 }, { transform: "scale(.92)", offset: .8 }, { transform: "none" }];
+  document.addEventListener("click", (e) => {
+    const b = phone.matches && !still.matches && e.target.closest?.("[data-star], .fav-pick");
+    if (!b || b.getAttribute("aria-pressed") !== "true") return;
+    const drawn = b.closest(".lgbar"), star = b.querySelector(".ic") || b; // na barra da liga a estrela é um desenho no ::before
+    star.animate(HOP, { duration: 250, easing: "ease-out", ...(drawn && { pseudoElement: "::before" }) });
+  });
+
+  // ---- placar mudou: o número antigo sobe, o novo entra por baixo e a linha do time brilha
+  // Guarda o placar de cada jogo que está na tela. A comparação é pelo jogo, e não pelo lugar, porque a lista troca de ordem sozinha.
+  const app = document.getElementById("app");
+  let seen = new Map(), due = false;
+  function scores() {
+    const now = new Map();
+    const add = (key, live, score, team) => now.set(key, { live, score, team, v: score.textContent });
+    app.querySelectorAll(".gr[data-href]").forEach((r) => {
+      const teams = r.querySelectorAll(".gr-team");
+      r.querySelectorAll(".gr-score > span").forEach((s, i) => { if (teams[i]) add(`${r.dataset.href} ${i}`, r.classList.contains("is-live"), s, teams[i]); });
+    });
+    const live = !!app.querySelector(".bowl-head .status .live");
+    app.querySelectorAll(".bowl-head .bowl-team .big").forEach((s, i) => add(`${location.hash} big ${i}`, live, s, s.parentElement));
+    return now;
+  }
+  function roll({ score, team, v }, was) {
+    score.dataset.was = was;
+    const wide = "-30px";
+    score.animate([{ transform: "translateY(100%)", clipPath: `inset(-100% ${wide} 100%)` }, { transform: "none", clipPath: `inset(0 ${wide} 0)` }], { duration: 250, easing: "ease-out" })
+      .finished.catch(() => {}).then(() => { delete score.dataset.was; });
+    if (!(parseInt(v, 10) > parseInt(was, 10))) return; // placar corrigido para baixo não brilha
+    team.style.setProperty("--glow", `${score.getBoundingClientRect().right - team.getBoundingClientRect().left + 10}px`);
+    team.dataset.glow = "";
+    team.animate([{ opacity: 0 }, { opacity: .3, offset: .2 }, { opacity: 0 }], { duration: 1000, easing: "ease-out", pseudoElement: "::before" })
+      .finished.catch(() => {}).then(() => { delete team.dataset.glow; team.style.removeProperty("--glow"); });
+  }
+  new MutationObserver(() => {
+    if (due || !phone.matches) return;
+    due = true;
+    requestAnimationFrame(() => {
+      due = false;
+      const now = scores();
+      if (!still.matches) now.forEach((x, key) => { const old = seen.get(key); if (old && old.v && x.v && old.v !== x.v && (old.live || x.live)) roll(x, old.v); });
+      seen = now;
+    });
+  }).observe(app, { childList: true, characterData: true, subtree: true });
 
   // ---- descendo, a barra encolhe; subindo ou no começo da página, volta
   let last = 0, turn = 0;
@@ -37,12 +94,11 @@
   window.addEventListener("popstate", (e) => { back = !!e.state?.k; });
   window.addEventListener("hashchange", () => {
     document.body.classList.remove("bar-min");
-    const app = document.getElementById("app");
     app.classList.remove("page-in");
     if (!back) { void app.offsetWidth; app.classList.add("page-in"); }
     back = false;
   });
-  document.getElementById("app").addEventListener("animationend", (e) => { if (e.animationName === "page-in") e.target.classList.remove("page-in"); });
+  app.addEventListener("animationend", (e) => { if (e.animationName === "page-in") e.target.classList.remove("page-in"); });
 
   // ---- janela: arrasta pelo alto para fechar
   let drag = null;
