@@ -171,7 +171,7 @@ perto dos jogos se sobrar limite (o plano grátis dá 500 por mês). A [OddsPapi
 traz bet365, Sportingbet, KTO e EstrelaBet (`PAPI_BOOKS`), uma vez por dia, e na mesma consulta os outros tipos de aposta (`extras`): handicap, total, ambos marcam, dupla chance e escanteios. O número de cada linha está em
 `scripts/odds_markets.json`, tirado do endereço `/v4/markets` deles. As chaves ficam nos segredos `ODDS_API_KEY` e `ODDSPAPI_KEY` do repositório e nunca vão para o site.
 O resultado sai em `site/data/odds.json`; `site/odds.js` junta com a Bet365 da ESPN no futebol e mostra a tabela só antes do jogo, no formato escolhido nas
-Preferências (geral ou por esporte). Quem usa escolhe as casas na aba Odds ou nas Preferências (`odd-casas` guarda as escondidas). Casas que só existem nos EUA ficam de fora. Liga nova entra em `SPORTS` e `PAPI_LEAGUES`; casa nova, em `BOOKS` e em `BET_BOOKS`. A Fórmula 1 não tem fonte grátis.
+Preferências (geral ou por esporte). Quem usa escolhe as casas na aba Odds ou nas Preferências (`odd-casas` guarda as escondidas). Casas que só existem nos EUA ficam de fora. Liga nova entra em `SPORTS` e `PAPI_LEAGUES` (ou `PAPI_LAST`, se só vale quando sobra espaço); casa nova, em `BOOKS` e em `BET_BOOKS`. A Fórmula 1 não tem fonte grátis.
 
 ## Conta do Google
 
