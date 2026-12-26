@@ -1792,7 +1792,16 @@ table.lead td.small { white-space: nowrap; }
 .mf > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 6px; align-items: center; padding: 9px 12px; cursor: pointer; list-style: none; }
 .mf > summary::-webkit-details-marker { display: none; }
 .mf > summary:hover { background: var(--panel-2); }
-.mf.empty { pointer-events: none; }
+.mf.empty > summary { cursor: default; }
+.mma-face { flex: none; display: grid; }
+.mma-who { color: inherit; text-decoration: none; }
+.mma-who:hover { text-decoration: underline; }
+.mf-who .mma-who, .top-name .mma-who { display: inline-block; padding: 5px 0; margin: -5px 0; }
+.mf-more { width: 8px; height: 8px; margin: 3px 0 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.mf[open] .mf-more { margin: 7px 0 0; transform: rotate(-135deg); }
+.top-row.clickable { cursor: pointer; }
+.top-row.clickable:hover { background: var(--panel-2); }
+a.mh-ev { text-decoration: none; }
 .mf.is-live { box-shadow: inset 3px 0 0 var(--accent); }
 .mf-top { grid-column: 1 / -1; text-align: center; font-size: 12.5px; color: var(--muted); }
 .mf-top > span::before { content: "·"; margin: 0 5px; }
