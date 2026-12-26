@@ -125,8 +125,8 @@ def fetch_points(games):
 
 
 def moved(price, pts, players):
-    """Preços da rodada seguinte, de quem está na lista. Quem chega agora entra no mínimo da posição."""
-    out = {}
+    """Preços da rodada seguinte. Quem chega agora entra no mínimo da posição; quem saiu da lista guarda o último preço, para o caso de voltar."""
+    out = {who: p for who, p in price.items() if who not in players}
     for who, (_, _, pos, _) in players.items():
         low = PRICE["min"][pos]
         p = max(low, price.get(who, low))

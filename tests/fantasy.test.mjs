@@ -55,3 +55,12 @@ test("Python e JavaScript dão o mesmo", () => {
   const games = [GAME, ...(process.env.JOGOS ? fs.readdirSync(process.env.JOGOS).map((f) => JSON.parse(fs.readFileSync(`${process.env.JOGOS}/${f}`))) : [])];
   py(games).forEach((want, i) => assert.deepEqual({ ...js(games[i].box, games[i].plays, games[i].scores, points) }, want, `jogo ${i}`));
 });
+test("quem sai da lista e volta mantém o preço; quem chega entra no mínimo", () => {
+  const out = execFileSync("python3", ["-c", `import json,sys; sys.path.insert(0, ${JSON.stringify(at("scripts"))}); import fantasy
+a, b = ["A", "1", "QB", ""], ["B", "1", "QB", ""]
+away = fantasy.moved({"1": 20.0}, {}, {"2": b})
+print(json.dumps([away, fantasy.moved(away, {"1": 30.0}, {"1": a, "2": b}), fantasy.PRICE["min"]["QB"]]))`]).toString();
+  const [away, back, low] = JSON.parse(out);
+  assert.deepEqual(away, { 1: 20, 2: low });
+  assert.deepEqual(back, { 1: 21, 2: low });
+});
