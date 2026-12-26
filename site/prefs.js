@@ -37,7 +37,7 @@ const prefs = {
 for (const [lg, l] of Object.entries(LEAGUES)) {
   if (l.money) Object.defineProperty(prefs, `cur-${lg}`, { get() { const c = localStorage.getItem(`cur-${lg}`); return CURRENCIES[c] ? c : l.money; } });
 }
-// Odds: o formato geral e o de cada esporte ("odd-<esporte>"), que começa seguindo o geral
+// Odds: o formato geral e o de cada esporte ("odd-<esporte>"), que começa seguindo o geral. As casas escondidas ficam em "odd-casas" (odds.js)
 Object.defineProperty(prefs, "odd", { get: () => (localStorage.getItem("odd") === "us" ? "us" : "br") });
 SPORTS.forEach((s) => Object.defineProperty(prefs, `odd-${s.id}`, { get: () => { const v = localStorage.getItem(`odd-${s.id}`); return v === "us" || v === "br" ? v : "geral"; } }));
 // Altura e peso chegam da ESPN em pés e libras (6' 4", 225 lbs). As jardas do jogo não mudam.
@@ -82,6 +82,7 @@ function renderPrefs() {
     ${Object.entries(LEAGUES).filter(([, l]) => l.money).map(([lg, l]) => seg(`cur-${lg}`, `Moeda · ${l.name}`, Object.entries(CURRENCIES).map(([k, [, name]]) => [k, name]))).join("")}
     ${seg("odd", "Odds", [["br", "Brasileiro (1,85)"], ["us", "Americano (−118)"]])}
     <details class="nt pref-odds"><summary>Odds por esporte</summary>${ODD_SPORTS.map((s) => seg(`odd-${s.id}`, s.name, [["geral", "Geral"], ["br", "Brasileiro"], ["us", "Americano"]])).join("")}</details>
+    <div class="pref"><span>Casas de apostas</span><button type="button" class="btn" data-casas>Escolher</button></div>
     <div id="notices"></div>
   </div>`;
   paintConta();

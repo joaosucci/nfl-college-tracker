@@ -180,7 +180,7 @@ async function renderGame(lg, id, sim = null) {
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
   const pv = pre && !K.preview ? previewHTML(d, lg, home, away) : null;
-  const odds = pre && !sim ? gameOddsHTML(lg, await gameOdds(d, lg, id), home, away) : "";
+  const odds = pre && !sim ? gameOddsHTML(lg, await gameOdds(lg, id), home, away) : "";
   if (location.hash !== here) return;
   const box = pre || sim ? "" : (K.box || boxScoreHTML)(d, lg);
   const drives = fa ? drivesHTML(d, lg, home, away) : "";

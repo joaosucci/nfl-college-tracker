@@ -205,10 +205,18 @@ async function checkOdds(ctx, base, name) {
   await page.click(".pref-odds summary");
   await page.click('[data-pref="odd-fa"][data-v="us"]');
   const r = await page.evaluate(() => {
-    const file = { duels: { ufc: [{ d: "2027-01-16T22:00:00Z", n: ["Yair Rodríguez", "Steve Garcia Jr."], o: { betano_uk: [110, -130] } }] } };
-    return [fmtOdd(-118, "nfl"), fmtOdd(-118, "nba"), fmtOdd(150, "cfb"), fmtOdd(150, "eng"), duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-01-17T01:00Z").o.betano_uk?.join(), Object.keys(duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-03-17T01:00Z").o).length].join(" ");
+    const file = { duels: { ufc: [{ d: "2027-01-16T22:00:00Z", n: ["Yair Rodríguez", "Steve Garcia Jr."], o: { betano_uk: [110, -130] }, m: { bet365: { h: [1.5, -120, 105] } } }] } };
+    return [fmtOdd(-118, "nfl"), fmtOdd(-118, "nba"), fmtOdd(150, "cfb"), fmtOdd(150, "eng"), duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-01-17T01:00Z").o.betano_uk?.join(), Object.keys(duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-03-17T01:00Z").o).length, duelOdds(file, "ufc", "Steve Garcia", "Yair Rodriguez", "2027-01-17T01:00Z").m.bet365?.h.join()].join(" ");
   });
-  if (r !== "−118 1,85 +150 2,50 -130,110 0") problems.push(`${name} odds: ${r}`);
+  if (r !== "−118 1,85 +150 2,50 -130,110 0 -1.5,105,-120") problems.push(`${name} odds: ${r}`);
+  // o quadro: troca o tipo de aposta e esconde uma casa
+  await page.click(".pref [data-casas]");
+  await page.click('[data-casa="kto"]');
+  await page.click("#sheet [data-sheet-close]");
+  await page.evaluate(() => { app.innerHTML = oddsTable("eng", { u: 1, v: 1, o: { bet365: [100, 200, 250], kto: [110, 190, 250] }, m: { bet365: { t: [2.5, -110, -110] }, kto: { t: [2.5, 100, -130] } } }, [["AAA", 0], ["Empate", 2], ["BBB", 1]]); });
+  await page.click('[data-odd-kind="t"]');
+  const box = await page.evaluate(() => `${document.querySelector(".bets-box .on").textContent}|${[...document.querySelectorAll(".bets tbody tr")].map((x) => x.textContent).join("/")}`);
+  if (box !== "Total de gols|Bet3652,51,912,51,91") problems.push(`${name} quadro de odds: ${box}`);
   await page.close();
 }
 

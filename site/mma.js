@@ -137,7 +137,6 @@ function mmaFightBody(f) {
   let bets = "";
   if (f.state === "pre") {
     const x = duelOdds(oddsNow, "ufc", a.n, b.n, f.d);
-    if (+a.ml && +b.ml) x.o = { ...x.o, draftkings: [+a.ml, +b.ml] };
     bets = oddsTable("ufc", x, [[esc(a.n.split(" ").at(-1)), 0], [esc(b.n.split(" ").at(-1)), 1]]);
   }
   return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}${bets}</div>`;
