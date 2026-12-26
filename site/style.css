@@ -1308,6 +1308,7 @@ h1 + .seg.fill { margin-top: 10px; }
 .gr-when .worth { justify-self: start; padding: 1px 4px; font-size: 10.5px; }
 .gr-when { grid-column: 1; display: grid; gap: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.25; }
 .gr-when b { color: var(--text); font-size: 15px; }
+.gr-when b.tbd { font-size: 11.5px; letter-spacing: -.02em; white-space: nowrap; }
 .gr-when b.live { color: var(--accent); font-size: 12px; white-space: nowrap; }
 .gr-when b.live::before { width: 6px; height: 6px; margin-right: 3px; }
 .gr-teams { display: grid; gap: 4px; justify-items: start; }
@@ -1321,6 +1322,12 @@ h1 + .seg.fill { margin-top: 10px; }
 .gr-top .br-tv { flex: none; margin-left: auto; }
 .gl-empty { padding: 34px 16px; color: var(--muted); text-align: center; }
 .gl-more { display: grid; place-items: center; min-height: 42px; border-top: 1px solid var(--line); color: var(--accent); font-weight: 600; font-size: 15px; }
+/* próximos jogos abertos por inteiro: o botão de fechar acompanha a tela */
+.nx-day { content-visibility: auto; contain-intrinsic-height: auto calc(var(--n) * 58px + 30px); }
+.nx-day h3 { margin: 0; padding: 7px 12px 5px; color: var(--muted); background: var(--panel-2); font: 600 13px/1.4 var(--font); letter-spacing: 0; text-transform: none; }
+.nx-day .gl-list { grid-template-columns: minmax(0, 1fr); }
+.nx.open .gl-more { position: sticky; bottom: calc(var(--bar, 0px) + 12px); z-index: 2; width: max-content; min-height: 36px; margin: 10px auto; padding: 0 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+@media (max-width: 720px) { .nx.open { --bar: calc(64px + env(safe-area-inset-bottom)); } }
 .gl-pad, ul.news.gl-pad { padding: 4px 12px; }
 .home .rep-top { grid-template-columns: 1fr; }
 .home .rep-card:last-child { border-bottom: 0; }
@@ -1332,6 +1339,8 @@ h1 + .seg.fill { margin-top: 10px; }
 .top-row strong { font: 700 calc(20px * var(--cond))/1 var(--display); font-variant-numeric: tabular-nums; }
 @media (min-width: 860px) {
   .gl-all.home { grid-template-columns: 1fr 1fr; align-items: start; }
+  .home > .nx.open { grid-column: 1 / -1; }
+  .nx-day .gl-list:has(> .gr + .gr) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gl-all:not(.home) .gl-list:has(> .gr + .gr) { grid-template-columns: 1fr 1fr; }
   .gl-all:not(.home) .gl-list > .gr:nth-child(odd):not(:last-child) { border-right: 1px solid var(--line); }
   .gl-all:not(.home) .gl-list > .gr:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
@@ -1947,6 +1956,7 @@ table.f1-tbl { width: 100%; }
   .f1-boards, .f1-duels, .f1-garage, .f1-two { grid-template-columns: 1fr 1fr; }
   .gl-all.f1-home { display: block; columns: 2; column-gap: 14px; }
   .f1-home > .card { break-inside: avoid; margin: 0 0 14px; }
+  .f1-home > .nx.open .gl-more { position: static; }
   .f1-two { grid-template-rows: auto 1fr; }
   .f1-two > :nth-child(2):not(:last-child) { grid-row: span 2; }
 }

@@ -63,7 +63,7 @@ async function checkActions(ctx, base, name) {
       if (!g) return "";
       const tabs = document.querySelectorAll("[data-lead]");
       tabs[1]?.click();
-      // o resumo mostra só 3 jogos, os ao vivo mais antigos primeiro: com a data de 2000 ele aparece mesmo numa noite cheia
+      // o resumo mostra só 3 jogos ao vivo, os mais antigos primeiro: com a data de 2000 ele aparece mesmo numa noite cheia
       const now = { ...g, state: "in", date: "2000-01-01T00:00Z", teams: g.teams.map((t, i) => ({ ...t, score: String(871 + i) })) };
       state[lg].games = [now, ...(state[lg].games || []).filter((x) => x.id !== g.id)];
       route(true);
@@ -72,6 +72,26 @@ async function checkActions(ctx, base, name) {
       return tabs[1] && !tabs[1].classList.contains("on") ? "a aba de Líderes voltou para a primeira" : "";
     }, lg);
     if (r) problems.push(`${name} resumo ${lg}: ${r}`);
+  }
+  // toda liga abre com os próximos jogos; o botão mostra todos ali mesmo, sem passar da tela, e fecha de novo
+  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "ucl", "ufc", "f1", "ten"]) {
+    await home.goto("about:blank");
+    await home.goto(`${base}/#/${lg}/resumo`);
+    await home.waitForSelector(".nx", { timeout: 15000 }).catch(() => problems.push(`${name} próximos ${lg}: não apareceu`));
+    const r = await home.evaluate(async () => {
+      const rows = () => document.querySelectorAll(".nx .gr, .nx .tn-tour, .nx .f1-gp").length, tap = async () => { document.querySelector("[data-next-more]").click(); await new Promise((ok) => setTimeout(ok, 400)); };
+      const few = rows();
+      if (few > 5) return `lista curta com ${few}`;
+      if (!document.querySelector("[data-next-more]")) return "";
+      const total = +document.querySelector("[data-next-more]").textContent.match(/\d+/)[0];
+      await tap();
+      if (rows() !== total) return `abriu ${rows()} de ${total}`;
+      const card = document.querySelector(".nx").getBoundingClientRect().right;
+      if ([...document.querySelectorAll(".nx-day, .nx-day .gr")].some((x) => x.getBoundingClientRect().right > card + 1)) return "a lista aberta passa do quadro";
+      await tap();
+      return rows() === few ? "" : "não fechou";
+    });
+    if (r) problems.push(`${name} próximos ${lg}: ${r}`);
   }
   // tocar de novo na bolinha escolhida abre as ligas do esporte, dentro da tela, e cada uma leva à página dela
   const balls = await ctx.newPage();

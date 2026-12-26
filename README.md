@@ -89,6 +89,9 @@ O que a ESPN tem errado ou não tem fica em tabelas ao lado de `TOURS` (`EXTRA_T
 
 `python scripts/update_data.py --only nba --force` baixa só uma liga.
 
+Toda página de liga começa pelos próximos jogos: `nextCard()`, em `site/league.js`, mostra poucos e abre a lista inteira ali mesmo. No futebol, quando a
+temporada acaba, eles vêm de `next` em `schedule-<liga>.json`: os jogos já marcados da temporada seguinte, até o site trocar de ano.
+
 Copa (`cup` nas duas fichas): os grupos usam a tabela das ligas e o mata-mata é de `site/cup.js`. Cada jogo sabe a fase e, com ida e
 volta, o placar da ida e os pênaltis; as temporadas passadas ficam em `cup-<liga>.json`. O mesmo clube tem o mesmo id em todas as ligas de
 futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/prefs.js`). Fase de liga com tabela única (Champions):

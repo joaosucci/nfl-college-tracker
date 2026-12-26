@@ -139,6 +139,34 @@ def week_by_date(stype: int, g: dict) -> tuple:
     return f"2-{a}", f"{start} a {b.day} {MONTHS[b.month - 1]}"
 
 
+def next_season(lg: str, get_json, weeks: list, year: int, saved: dict, now: dt.datetime) -> dict:
+    """{"next": {season, teams, games}}: os jogos já marcados da temporada seguinte, enquanto o site ainda mostra a que acabou. Vazio com jogo por fazer."""
+    if not weeks or any(g["st"] != "post" for w in weeks for g in w["games"]):
+        return {}
+    teams, games, empty = {}, [], 0
+    y, m = now.year, now.month
+    for _ in range(13):  # do mês em que uma acaba ao mês em que a outra acaba
+        try:
+            events = get_json(f"{SITE}/{LEAGUES[lg][0]}/scoreboard?dates={y}{m:02}&limit=1000").get("events", [])
+        except RuntimeError as e:
+            print(f"Calendário {lg} {year + 1}: {e}")
+            return {"next": saved["next"]} if saved.get("next") else {}
+        found = []
+        for e in events:
+            g = brief(e, teams) if e["season"]["year"] == year + 1 else None
+            if not g or g["st"] != "pre":
+                continue
+            if futebol.is_cup(lg):  # a nota da ESPN vem em inglês ("1st Leg")
+                g["n"] = futebol.phase(e["season"].get("slug"))[1] + {1: ", ida", 2: ", volta"}.get(g.get("e"), "")
+            found.append(g)
+        games += found
+        empty = 0 if found else empty + 1
+        if empty == 3:  # três meses seguidos sem jogo: o resto ainda não foi marcado
+            break
+        y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    return {"next": {"season": year + 1, "teams": teams, "games": sorted(games, key=lambda g: g["d"])}} if games else {}
+
+
 def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     """Um pedido por mês: o ano inteiro passa do limite de 1000 jogos da ESPN e vem cortado sem avisar."""
     slug = LEAGUES[lg][0]
@@ -171,12 +199,13 @@ def build_months(lg: str, get_json, saved: dict, now: dt.datetime) -> dict:
     if futebol.is_cup(lg):
         # a fase fica no jogo ("q"): é o que separa quando o mês não é baixado de novo
         games = [(g["q"], {k: v for k, v in g.items() if k != "n"}) for w in weeks.values() for g in w["games"]]
-        return {"season": year, "teams": teams, "weeks": futebol.cup_weeks(games)}
+        out = futebol.cup_weeks(games)
+        return {"season": year, "teams": teams, "weeks": out, **next_season(lg, get_json, out, year, saved, now)}
     if lg in futebol.LEAGUES:
         games = [g for w in weeks.values() for g in w["games"]]
         out = futebol.rounds(games) or futebol.rounds_by_date(games, saved.get("weeks", []))
         if out:
-            return {"season": year, "teams": teams, "weeks": out}
+            return {"season": year, "teams": teams, "weeks": out, **next_season(lg, get_json, out, year, saved, now)}
         print(f"Calendário {lg}: não deu para separar por rodada, ficou por semana")
     out = sorted(weeks.values(), key=lambda w: min(g["d"] for g in w["games"]))
     for w in out:

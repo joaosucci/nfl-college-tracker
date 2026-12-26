@@ -392,7 +392,7 @@ async function renderTnHome(lg) {
   const items = (rep[lg]?.items || []).slice(0, 3), news = (rep[lg]?.news || []).slice(0, 4);
   paint(`<div class="gl-all home mma-home">
     ${busy.length ? `<section class="card gl"><div class="gl-head"><b>${day === today ? "Hoje" : longDay(day)}</b></div>${busy.map(({ g }) => tnRow(lg, g)).join("")}</section>` : ""}
-    ${mmaBox("Próximos torneios", `#/${lg}/jogos`, "Todos os torneios", next.slice(0, 6).map(tnTourRow).join(""))}
+    ${nextCard(lg, "Próximos torneios", next, { row: tnTourRow, all: `Ver todos os ${next.length} torneios`, tab: "Todos os torneios" })}
     ${mmaBox("Brasileiros", `#/${lg}/tenistas/br`, "Todos os brasileiros", bra.slice(0, 6).map(braRow).join(""))}
     ${mmaBox("Ranking", `#/${lg}`, "Ranking completo", leadersHTML([["tn-m", "ATP"], ["tn-w", "WTA"]], (k) => tnConf(k.slice(3)).filter((t) => t.rk).slice(0, 5).map((t) => tnPerson(t.rk, t, `${num(t.pts)} pts`, tnMove(t))).join("")))}
     ${mmaBox("Últimos campeões", "", "", done.slice(0, 6).map(tnTourRow).join(""))}

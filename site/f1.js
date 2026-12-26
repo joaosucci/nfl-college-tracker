@@ -98,11 +98,13 @@ async function f1Home() {
   const [rep, tracks] = await Promise.all([loadReport(), f1File("circuits").catch(() => ({})), loadSchedule(["f1"])]);
   if (location.hash !== here) return;
   const next = f1Next(), last = f1Last(), c = next && tracks[next.c];
+  const coming = f1Weeks.filter((w) => !w.off && !f1Over(w) && w !== next); // a próxima já tem o quadro dela
   const race = last?.games.find((g) => g.k === "race"), podium = race && f1Game(race).top;
   const items = (rep.f1?.items || []).slice(0, 3), news = (rep.f1?.news || []).slice(0, 4);
   const table = leadersHTML([["fd", "Pilotos"], ["ft", "Equipes"]], (k) => (k === "ft" ? f1Teams().slice(0, 5).map((t, i) => f1TopTeam(t, i + 1)) : f1Drivers().slice(0, 5).map((d) => f1Top(d.seed, d.id, null, d.team, f1Pts(d.pts), d.team))).join(""));
   paint(`<div class="gl-all home f1-home">
     ${next ? f1Card(`${next.n.replace(/^GP d\S+ /, "GP ")}`.length > 24 ? next.n : next.n, f1Href(next), "Ver a etapa", `<div class="f1-next"><div>${f1Flag(next.cc)}<div><b>${esc(c?.name || "")}</b><span class="muted small">${esc(c?.city || "")} · ${f1Dates(next)}</span></div></div>${f1Map(c)}</div>${f1Sessions(next)}`, f1Away(next)) : ""}
+    ${nextCard("f1", "Próximas corridas", coming, { row: (w) => f1Gp(w), all: `Ver todas as ${coming.length} corridas`, tab: "Todas as corridas" })}
     ${podium?.length ? f1Card(last.n, f1Href(last, "race"), "Resultado completo", podium.map((id, i) => f1Top(i + 1, id, null, f1Driver(id)?.team || "", [25, 18, 15][i], f1Driver(id)?.team)).join(""), "última etapa") : ""}
     ${f1Card(`Campeonato ${state.f1.season}`, "#/f1", "Tabela completa", table)}
     ${f1Card("Destaques", "#/report/f1", "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML("f1", it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : "")}
@@ -112,14 +114,13 @@ async function f1Home() {
 // ------------------------------------------------------------------ aba Corridas
 let f1Year = null; // temporada aberta em Corridas e Grid; null = a atual
 const f1YearSeg = (years, on) => (years.length > 1 ? `<div class="seg fill" data-f1-years>${years.map((y) => `<button type="button" data-f1-year="${y}" class="${y === on ? "on" : ""}">${y}</button>`).join("")}</div>` : "");
-function f1Races(lg, y = state.f1.season, weeks = null, people = null) {
-  return `<section class="card gl"><div class="gl-list">${weeks.map((w) => {
-    const race = w.games.find((g) => g.k === "race"), g = race && f1Game(race), won = g?.state === "post" && g.top?.[0], team = won && (w.team || f1Driver(won)?.team);
-    const live = w.games.some((x) => isLiveNow(f1Game(x)));
-    return `<a class="f1-gp${w.off ? " off" : ""}" href="${w.off ? "#/f1/jogos" : f1Href(w)}"><span class="f1-r">${w.r || ""}</span>${f1Flag(w.cc)}<span class="f1-gpn"><b>${esc(w.n)}</b><span class="muted small">${f1Dates(w)}${w.games.some((x) => x.k === "sprint") ? " · sprint" : ""}</span></span>
+function f1Gp(w, people = null) {
+  const race = w.games.find((g) => g.k === "race"), g = race && f1Game(race), won = g?.state === "post" && g.top?.[0], team = won && (w.team || f1Driver(won)?.team);
+  const live = w.games.some((x) => isLiveNow(f1Game(x)));
+  return `<a class="f1-gp${w.off ? " off" : ""}" href="${w.off ? "#/f1/jogos" : f1Href(w)}"><span class="f1-r">${w.r || ""}</span>${f1Flag(w.cc)}<span class="f1-gpn"><b>${esc(w.n)}</b><span class="muted small">${f1Dates(w)}${w.games.some((x) => x.k === "sprint") ? " · sprint" : ""}</span></span>
       ${w.off ? '<span class="muted small">Cancelada</span>' : live ? '<span class="live">Ao vivo</span>' : won ? `<span class="f1-won">${f1Of(team)}${esc(f1Short(won, people))}</span>` : `<span class="muted small">${race ? `${dayText(dayOf(race.d), { weekday: "short" })} ${f1Time(race.d)}` : ""}</span>`}</a>`;
-  }).join("")}</div></section>`;
 }
+const f1Races = (lg, y = state.f1.season, weeks = null, people = null) => `<section class="card gl"><div class="gl-list">${weeks.map((w) => f1Gp(w, people)).join("")}</div></section>`;
 async function f1Calendar() {
   const here = location.hash;
   if (!f1Weeks.length) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule(["f1"]); if (location.hash !== here) return; }
