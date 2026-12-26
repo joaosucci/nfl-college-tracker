@@ -317,10 +317,53 @@ async function renderMmaFighters(lg) {
 function mmaFightsOf(lg, cards, id) {
   return leagueGames(lg).filter((g) => cards.events?.[g.id]).flatMap((g) => cards.events[g.id].filter((f) => f.f.some((x) => x.id === id)).map((f) => ({ g, f, me: f.f.find((x) => x.id === id), op: f.f.find((x) => x.id !== id) || {} }))).reverse();
 }
+// ficha do lutador: um quadro com os números que saem do histórico de lutas; cada um escolhe o que aparece ("ufcFicha" guarda o que foi tirado)
+let mmaCardNow = null; // { name, link, rows: [[chave, título, valor em HTML]] } do lutador na tela
+const mmaHidden = () => { try { const v = JSON.parse(localStorage.getItem("ufcFicha")); return Array.isArray(v) ? v : []; } catch { return []; } };
+const mmaWLD = (xs) => { const n = (r) => xs.filter((e) => e.r === r).length, d = xs.filter((e) => /draw/.test(e.res || "")).length; return `${n("W")}-${n("L")}${d ? `-${d}` : ""}`; };
+// hist: as lutas terminadas, da mais nova para a mais antiga; day(e) = "aaaa-mm-dd"
+function mmaNumbers(hist, day) {
+  const wins = hist.filter((e) => e.r === "W"), ufc = hist.filter((e) => e.ufc), out = {};
+  const early = (e) => e.res && !/decision|draw|no-contest|dq/.test(e.res);
+  const [r0] = hist.map((e) => e.r), n = hist.findIndex((e) => e.r !== r0), run = n < 0 ? hist.length : n;
+  if (r0 === "W" || r0 === "L") out.streak = `${run} ${r0 === "W" ? "vitória" : "derrota"}${run > 1 ? "s" : ""}`;
+  out.last5 = hist.slice(0, 5).map((e) => (e.r === "W" ? '<b class="pos">V</b>' : e.r === "L" ? '<b class="neg">D</b>' : `<b>${/draw/.test(e.res || "") ? "E" : "–"}</b>`)).join(" ");
+  if (ufc.length) out.ufc = mmaWLD(ufc);
+  const known = wins.filter((e) => e.res);
+  if (known.length) {
+    out.finish = `${Math.round((known.filter(early).length / known.length) * 100)}%`;
+    out.first = String(known.filter((e) => early(e) && e.p === 1).length);
+  }
+  // tempo de luta só no UFC de 2001 para cá, quando os rounds passaram a ter sempre 5 minutos
+  const secs = ufc.filter((e) => day(e) >= "2001" && e.p && /^\d+:\d+$/.test(e.t || "")).map((e) => { const [m, s] = e.t.split(":").map(Number); return (e.p - 1) * 300 + m * 60 + s; });
+  if (secs.length) out.time = mmaClock(Math.round(secs.reduce((a, b) => a + b, 0) / secs.length));
+  const title = ufc.filter((e) => e.title);
+  if (title.length) out.title = mmaWLD(title);
+  return out;
+}
+function openMmaCard(choose = false) {
+  const { name, link, rows } = mmaCardNow, off = mmaHidden(), shown = rows.filter(([k]) => !off.includes(k));
+  const body = choose
+    ? rows.map(([k, label]) => `<label class="sw-row"><span>${label}</span><button type="button" class="sw" role="switch" data-ficha="${k}" aria-label="${label}" aria-checked="${!off.includes(k)}"></button></label>`).join("")
+    : shown.length ? `<dl class="mma-ficha">${shown.map(([, label, v]) => `<div><dt>${label}</dt><dd>${v}</dd></div>`).join("")}</dl>` : '<p class="muted">Nenhuma informação escolhida.</p>';
+  openSheet(esc(name), body, choose ? '<button type="button" class="btn primary" data-ficha-open>Pronto</button>' : `<button type="button" class="btn" data-ficha-pick>Escolher</button><a class="btn primary" href="${link}" target="_blank" rel="noopener">Tapology</a>`);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-ficha], [data-ficha-open], [data-ficha-pick]");
+  if (!b || !mmaCardNow) return;
+  const k = b.dataset.ficha;
+  if (!k) return openMmaCard("fichaPick" in b.dataset);
+  const off = mmaHidden(), hide = !off.includes(k);
+  localStorage.setItem("ufcFicha", JSON.stringify(hide ? [...off, k] : off.filter((x) => x !== k)));
+  b.setAttribute("aria-checked", !hide);
+});
+
+// a página do lutador ou, sem ela confirmada, a busca pelo nome
+const mmaTapology = (d, id, name) => `https://www.tapology.com/${d.links?.[id] ? `fightcenter/fighters/${esc(d.links[id])}` : `search?term=${encodeURIComponent(name)}`}`;
 async function renderMmaFighter(lg, id) {
   const here = location.hash;
   app.innerHTML = '<p class="muted">Carregando lutador…</p>';
-  const [info, cards, , champs, years] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), loadSchedule([lg])]);
+  const [info, cards, , champs, years, tapology] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], a = info?.athlete || {}, mine = mmaFightsOf(lg, cards, id), saved = mine[0]?.me || {}, name = a.displayName || t?.name || saved.n;
   if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este lutador agora.</p>'; return; }
@@ -348,9 +391,19 @@ async function renderMmaFighter(lg, id) {
     const body = `<b class="mh-r ${cls}">${r}</b>${mmaPic(e.op?.id, e.op?.displayName || "")}<span class="top-name"><b>${esc(e.op?.displayName || "")}${e.title ? icon("cup") : ""}</b><span class="muted small">${esc([mmaHow(e.res, e.how), /decision|draw/.test(e.res || "") ? "" : e.p ? mmaRound(e) : ""].filter(Boolean).join(" · "))}</span></span><span class="mh-ev muted small">${esc(mmaShort(e.n).slice(0, 22))}<br>${when(e)}</span>`;
     return e.ufc ? `<a class="top-row" href="${gameHref(lg, e.id)}">${body}</a>` : `<div class="top-row">${body}</div>`;
   };
+  const num = mmaNumbers(hist, (e) => String(days[e.id] || e.d)), last = hist[0], link = mmaTapology(tapology, id, name), inBio = Object.fromEntries(bio);
+  const versus = (href, op, ev, d) => `<a href="${href}">${esc(op || "a definir")}</a><small class="muted">${esc([ev, d].filter(Boolean).join(" · "))}</small>`;
+  mmaCardNow = { name, link, rows: [
+    ["rank", "Ranking", t ? esc(mmaRankLong(id) || "") : ""], ["rec", "Cartel", Number.isFinite(w) ? `${w}-${l}${d ? `-${d}` : ""}` : ""], ["ufc", "Cartel no UFC", num.ufc], ["title", "Disputas de cinturão", num.title],
+    ["streak", "Sequência", num.streak], ["last5", "Últimas 5 lutas", num.last5], ["finish", "Vitórias sem decisão", num.finish], ["first", "Vitórias no 1º round", num.first], ["time", "Tempo médio de luta no UFC", num.time],
+    ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
+    ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
+    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]),
+  ].filter(([, , v]) => v) };
   app.innerHTML = `<div class="team-head mma-head">${mmaPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1>
       <div class="muted">${[a.nickname ? `“${esc(a.nickname)}”` : "", mmaFlag(cc) + esc(where)].filter(Boolean).join(" · ")}</div>
-      <div class="line">${[`${w} V`, `${l} D`, d ? `${d} E` : ""].filter((x) => x && !/NaN|undefined/.test(x)).join(" · ")}</div></div>${t ? followHTML(`${lg}:${id}`) : ""}</div>${t ? panelHTML(`${lg}:${id}`) : ""}
+      <div class="line">${[`${w} V`, `${l} D`, d ? `${d} E` : ""].filter((x) => x && !/NaN|undefined/.test(x)).join(" · ")}</div></div>${t ? followHTML(`${lg}:${id}`) : ""}
+      <div class="mma-links"><button type="button" class="btn small" data-ficha-open>Ficha</button><a class="btn small" href="${link}" target="_blank" rel="noopener">${tapology.links?.[id] ? "Tapology" : "Buscar no Tapology"}</a></div></div>${t ? panelHTML(`${lg}:${id}`) : ""}
     ${next ? `<h2>${next.f.state === "in" ? "Lutando agora" : "Próxima luta"}</h2><div class="card gl"><a class="gl-head" href="${gameHref(lg, next.g.id)}"><b>${esc(mmaShort(next.g.name))}</b><span>${longDay(dayOf(next.g.date))}</span></a>${mmaFight(next.f)}</div>` : ""}
     <div class="mma-two">${wins.length ? `<section><h2>Como venceu e perdeu</h2><div class="card"><div class="mf-names"><span>${w} vitória${w === 1 ? "" : "s"}</span><span>${l} derrota${l === 1 ? "" : "s"}</span></div>${wins.map(([n, x, y]) => mmaLine(n, x, y, x, y)).join("")}</div></section>` : ""}
     ${bio.length ? `<section><h2>Perfil</h2><div class="card"><dl class="bio">${bio.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div></section>` : ""}</div>

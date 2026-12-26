@@ -1713,6 +1713,15 @@ table.lead td.small { white-space: nowrap; }
 .tx-to small { display: block; font-size: 12px; font-weight: 500; }
 .tx-to small.fee { color: var(--win); font-weight: 700; }
 .tf-flag img { width: 24px; height: 24px; margin: 2px; }
+.mma-head { flex-wrap: wrap; }
+.mma-links { flex: 0 0 100%; grid-column: 1 / -1; margin-top: 4px; display: flex; gap: 8px; }
+.mma-links .btn { flex: 1; max-width: 260px; text-align: center; }
+.sheet-foot:has([data-ficha-pick]) { display: flex; gap: 10px; }
+.mma-ficha { margin: 0; }
+.mma-ficha div { display: flex; justify-content: space-between; gap: 14px; padding: 6px 0; }
+.mma-ficha dt { color: var(--muted); }
+.mma-ficha dd { margin: 0; font-weight: 600; text-align: right; }
+.mma-ficha dd small { display: block; font-weight: 400; }
 .tf-market { display: block; text-align: center; margin-top: 12px; }
 
 /* ------------------------------------------------------------------ copas (cup.js) */
