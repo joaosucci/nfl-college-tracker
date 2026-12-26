@@ -188,9 +188,9 @@ tbody tr:hover td { background: var(--panel-2); }
 .team { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .team img { width: 22px; height: 22px; object-fit: contain; }
 .seed { display: inline-block; min-width: 20px; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
-.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 3px; margin-left: 5px; border: 1px solid var(--line-strong); color: var(--muted); text-transform: lowercase; }
-.badge.z, .badge.y, .badge.x, .badge.Z, .badge.Y, .badge.X { border-color: var(--win); color: var(--win); }
-.badge.e { border-color: var(--loss); color: var(--loss); }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 3px; margin-left: 5px; border: 1px solid var(--line-strong); color: var(--muted); }
+.badge.C, .badge.D, .badge.P { border-color: var(--win); color: var(--win); }
+.badge.E { border-color: var(--loss); color: var(--loss); }
 .pos { color: var(--win); }
 .neg { color: var(--loss); }
 .legend { font-size: 13px; color: var(--muted); margin-top: 10px; }
