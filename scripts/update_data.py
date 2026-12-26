@@ -22,6 +22,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import carreira  # noqa: E402  (recordes de carreira da NFL)
 import cfbd  # noqa: E402  (complemento do college via CollegeFootballData)
 import futebol  # noqa: E402
 import nba  # noqa: E402
@@ -402,16 +403,20 @@ WIKI_LINK = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]")
 WIKI_JUNK = re.compile(r"<[^>]+>|\{\{[^}]*\}\}|'{2,}")
 
 
-def wiki_staff(team_name: str) -> list:
-    """Comissão técnica da NFL a partir do template '<Time> staff' da Wikipedia."""
-    title = "Template:" + team_name.replace(" ", "_") + "_staff"
+def wiki_text(title: str) -> str:
+    """Texto de uma página da Wikipedia; vazio se ela não respondeu."""
     url = f"https://en.wikipedia.org/w/index.php?title={urllib.parse.quote(title)}&action=raw"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "gridiron-tracker/1.0 (site pessoal de estatisticas)"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            text = r.read().decode("utf-8", "replace")
+            return r.read().decode("utf-8", "replace")
     except Exception:  # noqa: BLE001
-        return []
+        return ""
+
+
+def wiki_staff(team_name: str) -> list:
+    """Comissão técnica da NFL a partir do template '<Time> staff' da Wikipedia."""
+    text = wiki_text("Template:" + team_name.replace(" ", "_") + "_staff")
     group = None
     staff = []
     for line in text.splitlines():
@@ -647,7 +652,12 @@ def write(name: str, data) -> None:
 
 def update_nfl(board: dict, now: str) -> dict:
     nfl = build_nfl()
-    write("players-nfl.json", fetch_players("nfl", nfl["season"]))
+    players = fetch_players("nfl", nfl["season"])
+    write("players-nfl.json", players)
+    try:  # só a página Recordes usa: se falhar, o resto da NFL não espera
+        write("career-nfl.json", carreira.build(get_json, CORE, players, wiki_text(carreira.WINS), load_saved("career-nfl.json")))
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::recordes de carreira não atualizaram ({type(e).__name__}: {e})")
     nfl["games"] = [game_brief(e) for e in board.get("events", []) + nfl_next_week(board)]
     nfl["week"] = (board.get("week") or {}).get("number")
     nfl["updated"] = now
