@@ -156,11 +156,11 @@ async function checkTop(ctx, base) {
   };
   await page.evaluate(() => { window.taps = 0; document.getElementById("refresh").addEventListener("click", (e) => { window.taps++; e.stopImmediatePropagation(); }, true); });
   const state = () => page.evaluate(() => [window.taps, document.getElementById("pull").offsetHeight]);
-  await drag(0, 40);
+  await drag(0, 200);
   if (String(await state()) !== "0,0") fail(`puxar pouco: ${await state()}`);
   await drag(150, 60);
   if (String(await state()) !== "0,0") fail(`arrastar de lado: ${await state()}`);
-  await drag(0, 220);
+  await drag(0, 260);
   if (String(await state()) !== "1,52") fail(`puxar bastante: ${await state()}`);
   await page.close();
 }
