@@ -1,6 +1,6 @@
 // Abre as páginas principais num Chrome de verdade, nos tamanhos de celular, tablet e computador, só com os dados salvos
 // em site/data (a ESPN fica bloqueada). Falha com erro de JavaScript, página vazia ou cortada, ou visual quebrado.
-// Rodar: npm i --no-save playwright-core@1.56.1 && node tests/site.test.js   (CHROME=caminho usa outro navegador; SIZE=celular testa só um tamanho)
+// Rodar: npm i --no-save playwright-core@1.56.1 && node tests/site.test.js   (CHROME=caminho usa outro navegador; SIZE=celular testa só um tamanho; SO_DADOS=1 pula os testes de toque)
 "use strict";
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("playwright-core");
@@ -50,33 +50,8 @@ function checkFiles() {
   }
 }
 
-async function checkSize(browser, base, name, [width, height]) {
-  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
-  await ctx.route((u) => u.origin !== base, (r) => r.abort());
-  const queue = [...PAGES];
-  await Promise.all([1, 2, 3].map(async () => {
-    const page = await ctx.newPage();
-    let at = "";
-    page.on("pageerror", (e) => problems.push(`${name} ${at}: ${e.message}`));
-    page.on("console", (m) => { if (m.type() === "error" && /Error:/.test(m.text()) && !/Failed to fetch|ESPN/.test(m.text())) problems.push(`${name} ${at}: ${m.text().slice(0, 200)}`); });
-    while ((at = queue.shift())) {
-      await page.goto("about:blank");
-      await page.goto(`${base}/${at}`);
-      await page.waitForFunction(() => { const t = document.getElementById("app").innerText.trim(); return t && !/(Carregando|Calculando)…$/.test(t); }, null, { timeout: 15000 }).catch(() => problems.push(`${name} ${at}: a página não carregou`));
-      await page.waitForTimeout(250);
-      const r = await page.evaluate(() => {
-        const shown = (q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== "none"; };
-        const text = document.getElementById("app").innerText;
-        return { text: text.slice(0, 60), size: text.length, wide: document.documentElement.scrollWidth - screen.width, /* o celular alarga a janela junto com a página */ bad: text.match(/.{0,20}(undefined|NaN|\[object).{0,20}/)?.[0], broken: /Algo deu errado/.test(text), bar: shown(".bottom-bar"), tabs: shown(".masthead .tabs"), league: document.body.classList.contains("in-league") };
-      });
-      const fail = (t) => problems.push(`${name} ${at}: ${t}`);
-      if (r.broken || r.size < 20) fail(`página vazia ou com erro ("${r.text}")`);
-      if (r.bad) fail(`texto estranho: ${r.bad}`);
-      if (r.wide > 1) fail(`passa ${r.wide}px da largura da tela`);
-      if (r.bar !== (name === "celular")) fail("barra de baixo no tamanho errado");
-      if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");
-    }
-  }));
+// O que acontece ao tocar e quando o placar chega: depende só do código, então não roda quando mudam só os dados
+async function checkActions(ctx, base, name) {
   // o placar que chega depois aparece no resumo da liga, e a aba escolhida em Líderes continua aberta
   const home = await ctx.newPage();
   for (const lg of ["nfl", "cfb", "nba", "bra", "eng"]) {
@@ -88,7 +63,8 @@ async function checkSize(browser, base, name, [width, height]) {
       if (!g) return "";
       const tabs = document.querySelectorAll("[data-lead]");
       tabs[1]?.click();
-      const now = { ...g, state: "in", teams: g.teams.map((t, i) => ({ ...t, score: String(871 + i) })) };
+      // o resumo mostra só 3 jogos, os ao vivo mais antigos primeiro: com a data de 2000 ele aparece mesmo numa noite cheia
+      const now = { ...g, state: "in", date: "2000-01-01T00:00Z", teams: g.teams.map((t, i) => ({ ...t, score: String(871 + i) })) };
       state[lg].games = [now, ...(state[lg].games || []).filter((x) => x.id !== g.id)];
       route(true);
       await new Promise((ok) => setTimeout(ok, 300));
@@ -118,6 +94,35 @@ async function checkSize(browser, base, name, [width, height]) {
   await balls.click('[data-sport][aria-pressed="true"]');
   await balls.click("#lg-pop a");
   await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
+}
+
+async function checkSize(browser, base, name, [width, height]) {
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
+  await ctx.route((u) => u.origin !== base, (r) => r.abort());
+  const queue = [...PAGES];
+  await Promise.all([1, 2, 3].map(async () => {
+    const page = await ctx.newPage();
+    let at = "";
+    page.on("pageerror", (e) => problems.push(`${name} ${at}: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && /Error:/.test(m.text()) && !/Failed to fetch|ESPN/.test(m.text())) problems.push(`${name} ${at}: ${m.text().slice(0, 200)}`); });
+    while ((at = queue.shift())) {
+      await page.goto("about:blank");
+      await page.goto(`${base}/${at}`);
+      await page.waitForFunction(() => { const t = document.getElementById("app").innerText.trim(); return t && !/(Carregando|Calculando)…$/.test(t); }, null, { timeout: 15000 }).catch(() => problems.push(`${name} ${at}: a página não carregou`));
+      await page.waitForTimeout(250);
+      const r = await page.evaluate(() => {
+        const shown = (q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== "none"; };
+        const text = document.getElementById("app").innerText;
+        return { text: text.slice(0, 60), size: text.length, wide: document.documentElement.scrollWidth - screen.width, /* o celular alarga a janela junto com a página */ bad: text.match(/.{0,20}(undefined|NaN|\[object).{0,20}/)?.[0], broken: /Algo deu errado/.test(text), bar: shown(".bottom-bar"), tabs: shown(".masthead .tabs"), league: document.body.classList.contains("in-league") };
+      });
+      const fail = (t) => problems.push(`${name} ${at}: ${t}`);
+      if (r.broken || r.size < 20) fail(`página vazia ou com erro ("${r.text}")`);
+      if (r.bad) fail(`texto estranho: ${r.bad}`);
+      if (r.wide > 1) fail(`passa ${r.wide}px da largura da tela`);
+      if (r.bar !== (name === "celular")) fail("barra de baixo no tamanho errado");
+      if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");
+    }
+  }));
   // site aberto direto em Favoritos, com um time de liga que não vem na abertura
   const page = await ctx.newPage();
   await page.addInitScript((id) => localStorage.setItem("favs", JSON.stringify(["nba:13", "nfl:2", "bra:819", "lib:8", "eng:359", "ucl:86", ...id])), [`ufc:${ufcId}`, `f1:${f1Id}`, `f1:${f1Team}`, `ten:${tenM}`]);
@@ -125,6 +130,7 @@ async function checkSize(browser, base, name, [width, height]) {
   await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 10, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
+  if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
   await ctx.close();
 }
 

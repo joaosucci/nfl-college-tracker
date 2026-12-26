@@ -27,7 +27,7 @@ cd site && python3 -m http.server 8000
 
 ## Testes
 
-`tests/site.test.js` abre as páginas principais nos tamanhos de celular, tablet e computador, com os dados salvos e sem a ESPN. Roda em cada pull request e antes de cada publicação; se falhar, o site continua na versão anterior.
+`tests/site.test.js` abre as páginas principais nos tamanhos de celular, tablet e computador, com os dados salvos e sem a ESPN. Roda em cada pull request e antes de cada publicação; se falhar, o site continua na versão anterior. Quando a rotina só atualiza os dados, os testes de toque ficam de fora (`SO_DADOS=1`): uma falha neles não pode segurar os dados novos.
 
 ```bash
 npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
