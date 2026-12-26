@@ -335,6 +335,16 @@ function mmaNumbers(hist, day) {
   if (title.length) out.title = mmaWLD(title);
   return out;
 }
+// números da carreira e arte marcial, que a ESPN guarda em outro endereço; { rates: [[chave, título, valor]], style }
+const MMA_ARTS = { "Brazilian Jiu-Jitsu": "Jiu-jitsu brasileiro", "Jiu-Jitsu": "Jiu-jitsu", Wrestling: "Wrestling", "Muay Thai": "Muay thai", Boxing: "Boxe", Kickboxing: "Kickboxing", Grappling: "Grappling", Sambo: "Sambo", Judo: "Judô", Karate: "Caratê", Taekwondo: "Taekwondo", Sanda: "Sanda", "Kung Fu": "Kung fu" };
+async function mmaCareer(id) {
+  const url = `https://sports.core.api.espn.com/v2/sports/mma/athletes/${encodeURIComponent(id)}`;
+  const [who, st] = await Promise.all([url, `${url}/statistics`].map((u) => espn(u).catch(() => null)));
+  const v = Object.fromEntries((st?.splits?.categories || []).flatMap((c) => c.stats || []).map((x) => [x.name, x.value]));
+  const num = (x) => (Number.isFinite(x) ? x.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : ""), pct = (x) => (Number.isFinite(x) ? `${Math.round(x)}%` : "");
+  return { style: (who?.styles || []).map((x) => MMA_ARTS[x.text]).filter(Boolean).join(", "),
+    rates: [["slpm", "Golpes significativos por minuto", num(v.strikeLPM)], ["sacc", "Precisão dos golpes", pct(v.strikeAccuracy)], ["td", "Quedas a cada 15 min", num(v.takedownAvg)], ["tdacc", "Precisão das quedas", pct(v.takedownAccuracy)], ["subs", "Tentativas de finalização a cada 15 min", num(v.submissionAvg)]] };
+}
 function openMmaCard(choose = false) {
   const { name, link, rows } = mmaCardNow, off = mmaHidden(), shown = rows.filter(([k]) => !off.includes(k));
   const body = choose
@@ -357,7 +367,7 @@ const mmaTapology = (d, id, name) => `https://www.tapology.com/${d.links?.[id] ?
 async function renderMmaFighter(lg, id) {
   const here = location.hash;
   app.innerHTML = '<p class="muted">Carregando lutador…</p>';
-  const [info, cards, , champs, years, tapology] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), loadSchedule([lg])]);
+  const [info, cards, , champs, years, tapology, career] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), mmaCareer(id), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], a = info?.athlete || {}, mine = mmaFightsOf(lg, cards, id), saved = mine[0]?.me || {}, name = a.displayName || t?.name || saved.n;
   if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este lutador agora.</p>'; return; }
@@ -390,9 +400,10 @@ async function renderMmaFighter(lg, id) {
   mmaCardNow = { name, link, rows: [
     ["rank", "Ranking", t ? esc(mmaRankLong(id) || "") : ""], ["rec", "Cartel", Number.isFinite(w) ? `${w}-${l}${d ? `-${d}` : ""}` : ""], ["ufc", "Cartel no UFC", num.ufc], ["title", "Disputas de cinturão", num.title],
     ["streak", "Sequência", num.streak], ["last5", "Últimas 5 lutas", num.last5], ["finish", "Vitórias sem decisão", num.finish], ["first", "Vitórias no 1º round", num.first], ["time", "Tempo médio de luta no UFC", num.time],
+    ...career.rates,
     ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
     ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
-    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]),
+    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]), ["arte", "Arte marcial", esc(career.style)],
   ].filter(([, , v]) => v) };
   app.innerHTML = `<div class="team-head mma-head">${mmaPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1>
       <div class="muted">${[a.nickname ? `“${esc(a.nickname)}”` : "", mmaFlag(cc) + esc(where)].filter(Boolean).join(" · ")}</div>
