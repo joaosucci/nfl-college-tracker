@@ -31,10 +31,11 @@ const dayText = (day, opts) => new Date(`${day}T12:00Z`).toLocaleDateString("pt-
 const longDay = (day) => dayText(day, { weekday: "short", day: "numeric", month: "long" });
 const shortDay = (day) => `${day.slice(8)}/${day.slice(5, 7)}`;
 
-const schedule = { base: {}, loading: {} };
+const schedule = { base: {}, loading: {}, next: {} }; // next = jogos da temporada seguinte, enquanto o site ainda mostra a que acabou
 // sem dizer quais, o calendário das ligas que já estão no site
 const loadSchedule = (lgs = loadedLeagues()) => Promise.all(lgs.map((lg) => (schedule.loading[lg] = schedule.loading[lg] || load(`schedule-${lg}`).then((s) => {
   schedule.base[lg] = (solo(lg)?.fromFile || scheduleGames)(s);
+  if (s.next) schedule.next[lg] = scheduleGames({ teams: s.next.teams, weeks: [{ games: s.next.games }] }).map((g) => ({ ...g, day: dayOf(g.date), season: s.next.season }));
 }).catch((e) => { console.error(e); delete schedule.loading[lg]; }))));
 // jogos do arquivo do calendário no formato do site; copa: e = 1 na ida e 2 na volta, f = placar da ida, pk = pênaltis, w = quem passou sem jogo e a = o que houve
 const scheduleGames = (s) => s.weeks.flatMap((w) => w.games.map((g) => {
@@ -67,6 +68,8 @@ const gameNote = (g) => (g.note || "").replace(/ Pres(ented|\.) by .*/i, "");
 const rowNote = (lg, g) => (kit(lg).note || String)(gameNote(g));
 const isLiveNow = (g) => g.state === "in" && !isStaleLive(g);
 const sides = (lg, away, home) => (kit(lg).homeFirst ? [home, away] : [away, home]); // quem aparece primeiro
+const teamIdsOf = {};
+const teamIds = (lg) => (teamIdsOf[lg]?.of === state[lg] ? teamIdsOf[lg].ids : (teamIdsOf[lg] = { of: state[lg], ids: new Set(allTeams(lg).map((t) => String(t.id))) }).ids);
 const isKnown = (t) => +t.id > 0; // time ainda a definir vem com número negativo
 const rowTV = (lg, g) => { const tv = pickTV(lg, g); return `<span class="br-tv">${tv ? `🇧🇷 ${esc(tv)}` : ""}</span>`; };
 const ROW_STATUS = { Encerrado: "Fim", "Encerrado (prorrogação)": "Fim (prorr.)", "Encerrado (pênaltis)": "Fim (pên.)" }; // a coluna do horário é estreita
@@ -74,15 +77,16 @@ function gameRow(lg, g, withDay = false) {
   if (solo(lg)) return solo(lg).row(lg, g, withDay);
   const away = g.teams.find((t) => t.homeAway === "away") || g.teams[1];
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];
-  const open = g.teams.every(isKnown);
+  const open = g.teams.every(isKnown), pages = teamIds(lg);
   const cls = (t) => (g.completed && g.teams.some((x) => x.winner) && !t.winner ? "lose" : "");
   // só o escudo e o nome levam ao time; o resto da linha abre a página do jogo
   const team = (t) => {
     const name = `${img(t.logo)}${favs.has(lg, t.id) ? icon("star") : ""}<span>${esc(isKnown(t) ? shortName(lg, t) : "A definir")}</span>`;
+    if (isKnown(t) && !pages.has(String(t.id))) return `<span class="gr-team ${cls(t)}">${name}</span>`; // time sem página: subiu de divisão ou é de fora da liga
     return isKnown(t) ? `<a class="gr-team ${cls(t)}" href="#/time/${lg}/${esc(t.id)}">${name}</a>` : `<span class="gr-team lose">${name}</span>`;
   };
   const time = g.status === "Adiado" ? "adiado" : g.tbd ? "a definir" : new Date(g.date).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-  const when = g.state === "pre" ? `<b>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(ROW_STATUS[g.status] || String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
+  const when = g.state === "pre" ? `<b${time === "a definir" ? ' class="tbd"' : ""}>${time}</b>` : isLiveNow(g) ? `<b class="live">Ao vivo</b><span>${esc(g.status)}</span>` : isStaleLive(g) ? "atualizando…" : esc(ROW_STATUS[g.status] || String(g.status || "").replace(/^Final\//, "F/")) + worthTag(g, lg);
   const extra = [gameNote(g) ? `<span class="gr-note">${esc(rowNote(lg, g))}</span>` : "", g.state === "in" ? rowTV(lg, g) : ""].join("");
   const day = withDay ? `<span>${shortDay(dayOf(g.date))}</span>` : "";
   return `<div class="gr${isXmas(g) ? " xmas" : ""}${isLiveNow(g) ? " is-live" : ""}${open ? " clickable" : ""}" ${open ? `data-href="${gameHref(lg, g.id)}"` : ""}>${xmasDeco(g)}${extra ? `<div class="gr-top">${extra}</div>` : ""}

@@ -68,6 +68,36 @@ app.addEventListener("click", (e) => {
   app.querySelectorAll("[data-lead-of]").forEach((x) => { x.hidden = x.dataset.leadOf !== leaderTab; });
 });
 
+// ------------------------------------------------------------------ próximos jogos: a lista curta no alto da página da liga, que abre inteira ali mesmo
+let nextOpen = ""; // liga com a lista aberta; route() fecha ao entrar de novo na liga, e o voltar mantém
+// xs = o que ainda vem; row(x) = a linha; full(xs) = a lista inteira, se for diferente; all = texto do botão; tab = aba com o calendário completo; first = o que aparece com a lista fechada
+function nextCard(lg, title, xs, { row, full, all, tab, side = "", first = xs.slice(0, 5) }) {
+  const open = nextOpen === lg && xs.length > first.length;
+  const foot = xs.length > first.length ? `<button type="button" class="gl-more" data-next-more="${lg}" aria-expanded="${open}">${open ? "Mostrar menos" : all}</button>` : `<a class="gl-more" href="#/${lg}/jogos">${tab}</a>`;
+  return `<section class="card gl nx${open ? " open" : ""}"><div class="gl-head"><b>${title}</b>${side ? `<span>${side}</span>` : ""}</div>${!xs.length ? '<p class="gl-empty">Nenhum jogo marcado</p>' : open && full ? full(xs) : `<div class="gl-list">${(open ? xs : first).map(row).join("")}</div>`}${foot}</section>`;
+}
+function nextGames(lg) {
+  const now = leagueGames(lg).filter((g) => g.state !== "post"), xs = (now.length ? now : (schedule.next[lg] || []).filter((g) => new Date(g.date) > Date.now())).map((g) => ({ g })).sort(liveFirst);
+  // fechada: no máximo 3 ao vivo, para os próximos sempre aparecerem
+  const live = xs.filter((x) => x.g.state === "in"), pre = xs.filter((x) => x.g.state === "pre"), few = live.slice(0, Math.max(3, 5 - pre.length));
+  const byDay = (ys) => {
+    const days = new Map(), today = dayOf(Date.now());
+    ys.forEach((x) => { if (!days.has(x.g.day)) days.set(x.g.day, []); days.get(x.g.day).push(x); });
+    return [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, zs]) => `<div class="nx-day" style="--n:${zs.length}"><h3>${d === today ? "Hoje" : longDay(d)}</h3><div class="gl-list">${zs.map((x) => gameRow(lg, x.g)).join("")}</div></div>`).join("");
+  };
+  return nextCard(lg, "Próximos jogos", xs, { row: (x) => gameRow(lg, x.g, true), full: byDay, all: `Ver todos os ${xs.length} jogos`, tab: "Todos os jogos", first: [...few, ...pre.slice(0, 5 - few.length)], side: now.length || !xs.length ? "" : `temporada ${seasonName(lg, xs[0].g.season)}` });
+}
+app.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-next-more]");
+  if (!b) return;
+  const lg = b.dataset.nextMore, close = nextOpen === lg;
+  nextOpen = close ? "" : lg;
+  const top = b.closest(".nx").getBoundingClientRect().top;
+  Promise.resolve((solo(lg)?.home || renderLeagueHome)(lg)).then(() => {
+    if (close && top < 0) window.scrollBy(0, app.querySelector(".nx").getBoundingClientRect().top - document.querySelector(".masthead").offsetHeight - 12);
+  });
+});
+
 async function renderLeagueHome(lg) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
@@ -76,7 +106,6 @@ async function renderLeagueHome(lg) {
   const tm = teamMap(lg);
   const card = (title, href, more, body) => (body ? `<section class="card gl"><div class="gl-head"><b>${title}</b></div>${body}<a class="gl-more" href="${href}">${more}</a></section>` : "");
   const row = (n, pic, name, sub, value, href) => `<a class="top-row" href="${href}"><span class="top-n">${n}</span>${pic}<span class="top-name"><b>${esc(name)}</b>${sub ? `<span class="muted small">${esc(sub)}</span>` : ""}</span><strong>${value}</strong></a>`;
-  const next = leagueGames(lg).filter((g) => g.state !== "post").map((g) => ({ g })).sort(liveFirst).slice(0, 3);
   const items = (rep[lg]?.items || []).filter((it, i, xs) => xs.findIndex((x) => x.event === it.event) === i).slice(0, 3);
   const boards = Object.fromEntries(kit(lg).boards.flatMap((g) => g.items).map((b) => [b.k, b]));
   const top3 = (k) => players.filter(boardOk(boards[k], lg)).sort((a, b) => b[k] - a[k]).slice(0, 3)
@@ -86,7 +115,7 @@ async function renderLeagueHome(lg) {
   const rk = state[lg].rankings?.cfp || state[lg].rankings?.ap;
   const ranking = (rk?.teams || []).slice(0, 3).map((t) => row(t.rank, img(t.logo), t.short || t.name, "", esc(t.record || ""), `#/time/${lg}/${t.id}`)).join("");
   paint(`<div class="gl-all home">
-    ${card("Próximos jogos", `#/${lg}/jogos`, "Todos os jogos", next.length ? `<div class="gl-list">${next.map((x) => gameRow(lg, x.g, true)).join("")}</div>` : "")}
+    ${nextGames(lg)}
     ${LEAGUES[lg].cup ? cupHomeCard(lg, card) : ""}
     ${kit(lg).homeCard ? card("Classificação", `#/${lg}`, "Tabela completa", kit(lg).homeCard(lg)) : ""}
     ${card("Destaques", `#/report/${lg}`, "Todas as notícias", items.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>` : "")}

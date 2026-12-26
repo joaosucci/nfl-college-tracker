@@ -61,6 +61,7 @@ function route(keepScroll = false, force = false) {
   const nLive = Object.values(LEAGUES).flatMap((l) => l.games()).filter((g, i, xs) => isLiveNow(g) && xs.findIndex((x) => x.id === g.id) === i).length;
   document.querySelectorAll(".tab-live").forEach((x) => { x.hidden = !nLive; x.textContent = nLive; });
   if (!keepScroll) paintLeagueBar();
+  if (!keepScroll && !nav.back && b === "resumo") nextOpen = "";
   if (!keepScroll) { window.scrollTo(0, 0); delete app.dataset.view; }
   // não redesenha a página do time nem o seletor de favoritos no meio de uma atualização automática
   // atualização automática: só a lista de jogos, o resumo da liga e o mata-mata das copas são redesenhados (e só o que mudou). A página do jogo tem o próprio relógio;

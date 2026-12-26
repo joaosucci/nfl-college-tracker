@@ -213,8 +213,8 @@ async function renderMmaHome(lg) {
   const boards = mmaBoards(cards.events || {});
   const items = (rep[lg]?.items || []).slice(0, 3), news = (rep[lg]?.news || []).slice(0, 4);
   paint(`<div class="gl-all home mma-home">
+    ${nextCard(lg, "Próximos eventos", next, { row: (g) => mmaRow(lg, g, true), first: next.slice(0, 3), all: `Ver todos os ${next.length} eventos`, tab: "Todos os eventos" })}
     ${block(esc(mmaShort(show?.name)), show, 5)}
-    ${mmaBox("Próximos eventos", `#/${lg}/jogos`, "Todos os eventos", next.filter((g) => g !== show).slice(0, 4).map((g) => mmaRow(lg, g, true)).join(""))}
     ${mmaBox("Campeões", `#/${lg}`, "Rankings completos", champs.length ? `<div class="mma-champs">${champs.map(([k, x]) => `<a ${x.id ? `href="${mmaHref(x.id)}"` : ""}>${mmaPic(x.id, x.n)}<b>${esc(x.n)}</b><small>${mmaDiv(k).replace(" feminino", " fem.")}</small></a>`).join("")}</div>` : "")}
     ${block(`${esc(mmaShort(last?.name))}: resultados`, last, 5)}
     ${mmaBox("Destaques", `#/report/${lg}`, "Todas as notícias", items.length || news.length ? `<div class="rep-top gl-pad">${items.map((it) => reportItemHTML(lg, it)).join("")}</div>${news.length ? `<ul class="news gl-pad">${news.map(newsLink).join("")}</ul>` : ""}` : "")}
