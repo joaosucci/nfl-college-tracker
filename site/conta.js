@@ -151,7 +151,22 @@ function contaHTML() {
   }
   return `<div class="pref"><span>Conta</span>${googleBtn("Fazer login com o Google")}</div>${msg}`;
 }
+// foto no topo do celular; sem conta, ou se a foto não carregar, fica o desenho que já está no index.html
+const avatar = document.querySelector(".avatar"), avatarBlank = avatar.innerHTML;
+function paintAvatar() {
+  const pic = conta.user?.pic || "";
+  if ((avatar.dataset.pic || "") === pic) return;
+  avatar.dataset.pic = pic;
+  avatar.innerHTML = avatarBlank;
+  if (!pic) return;
+  const photo = new Image();
+  photo.alt = "";
+  photo.referrerPolicy = "no-referrer"; // com o endereço do site no pedido, o Google às vezes recusa a foto
+  photo.onload = () => { if (avatar.dataset.pic === pic) avatar.replaceChildren(photo); };
+  photo.src = pic;
+}
 function paintConta() {
+  paintAvatar();
   const box = document.getElementById("conta");
   if (!box) return;
   const html = contaHTML();
@@ -210,6 +225,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("storage", (e) => { if (e.key === "conta" || e.key === "contaLogin") paintConta(); });
 window.addEventListener("hashchange", () => { conta.msg = ""; conta.erasing = false; });
 
+paintAvatar();
 const contaReady = (async () => {
   try {
     const r = await fetch("push.json", { cache: "no-cache" });

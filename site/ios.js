@@ -1,5 +1,5 @@
 /* Movimento de aplicativo no celular: a marca que desliza entre as opções, a barra de baixo que encolhe e a janela que fecha
-   arrastando. As cores e formas estão no ios.css. */
+   arrastando e o puxar para atualizar. As cores e formas estão no ios.css. */
 "use strict";
 (function () {
   const phone = matchMedia("(max-width: 720px)"), still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -72,6 +72,53 @@
   };
   document.addEventListener("pointerup", drop);
   document.addEventListener("pointercancel", drop);
+
+  // ---- puxar a página para baixo atualiza. Só no app instalado: no Safari o próprio iPhone já faz isso
+  const pull = document.getElementById("pull"), mark = pull.firstElementChild, OPEN = 52, FIRE = 64;
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  let tug = null, held = 0;
+  const open = (h, ms = 0) => { held = h; pull.style.transition = ms && !still.matches ? `height ${ms}ms ease-out` : "none"; pull.style.height = `${h}px`; };
+  // janelas, listas que rolam por dentro e desenhos que se arrastam ficam com o gesto deles
+  const busy = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const c = getComputedStyle(el);
+      if (el.matches("dialog, input, select, textarea, .search-box") || c.touchAction === "none" || (/auto|scroll/.test(c.overflowY) && el.scrollHeight > el.clientHeight + 1)) return true;
+    }
+    return false;
+  };
+  if (installed) {
+    document.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      tug = phone.matches && e.touches.length === 1 && window.scrollY <= 0 && !document.getElementById("refresh").disabled && !busy(e.target) ? { x: t.clientX, y: t.clientY, on: false } : null;
+      if (!tug && held && !document.body.classList.contains("reloading")) open(0, 250); // segundo dedo desiste
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (!tug) return;
+      const t = e.touches[0], dx = t.clientX - tug.x, dy = t.clientY - tug.y;
+      if (!tug.on) {
+        if (!dx && !dy) return;
+        if (dy <= Math.abs(dx) || !e.cancelable) { tug = null; return; } // subindo ou indo para o lado
+        tug.on = true;
+      }
+      e.preventDefault();
+      const h = dy > 0 ? 130 * (1 - Math.exp(-dy / 190)) : 0; // vai ficando mais pesado
+      open(h);
+      mark.style.transform = `rotate(${h * 4}deg)`;
+      mark.style.opacity = Math.min(1, h / FIRE);
+      pull.classList.toggle("ready", h >= FIRE);
+    }, { passive: false });
+    const letGo = (e) => {
+      if (!tug?.on) { tug = null; return; }
+      tug = null;
+      pull.classList.remove("ready");
+      mark.style.transform = "";
+      if (e.type === "touchend" && held >= FIRE) { open(OPEN, 200); document.getElementById("refresh").click(); } else open(0, 250);
+    };
+    document.addEventListener("touchend", letGo);
+    document.addEventListener("touchcancel", letGo);
+    // sem internet a página não recarrega: fecha o espaço, e o botão diz que falhou
+    new MutationObserver(() => { if (held && !tug && !document.body.classList.contains("reloading")) open(0, 250); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  }
 
   // ---- o botão Atualizar é só o desenho; quando algo falha, o aviso aparece escrito
   const btn = document.getElementById("refresh");
