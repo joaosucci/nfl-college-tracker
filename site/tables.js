@@ -2,10 +2,25 @@
 "use strict";
 
 // ------------------------------------------------------------------ classificação
+// A ESPN usa as mesmas letras com sentidos diferentes: na NFL, * é o 1º da conferência, z o campeão de divisão e y o wild card;
+// na NBA, * é a melhor campanha da liga e z o 1º da conferência. No site cada letra tem um sentido só, o de CLINCH_TXT.
+const CLINCH = { nfl: { "*": "z", z: "y", y: "x" }, nba: { "*": "z", xp: "x" } };
+const CLINCH_TXT = { z: "garantiu o 1º lugar da conferência", y: "garantiu a divisão", x: "garantiu vaga nos playoffs", pb: "garantiu o play-in", e: "eliminado" };
+const clinchMark = (lg, t) => (t.clincher ? CLINCH[lg]?.[t.clincher] || t.clincher : "");
+function clinchBadge(lg, t) {
+  const m = clinchMark(lg, t);
+  return m ? `<span class="badge ${esc(m)}" title="${esc(CLINCH_TXT[m] || "")}">${esc(m)}</span>` : "";
+}
+// só as letras que aparecem na tabela
+function clinchLegend(lg) {
+  const used = new Set(allTeams(lg).map((t) => clinchMark(lg, t)));
+  return Object.keys(CLINCH_TXT).filter((m) => used.has(m)).map((m) => `${m}: ${CLINCH_TXT[m]}`).join(" · ");
+}
+
 function standingsTable(lg, teams, { showSeed = false, conf = false } = {}) {
   const rows = teams
     .map((t) => {
-      const clinch = t.clincher ? `<span class="badge ${esc(t.clincher)}">${esc(t.clincher)}</span>` : "";
+      const clinch = clinchBadge(lg, t);
       const fav = favs.has(lg, t.id) ? ' <span title="Favorito">★</span>' : "";
       return `<tr>
         <td>${showSeed ? `<span class="seed">${t.seed && +t.seed <= 7 ? esc(t.seed) : ""}</span>` : ""}${teamLink(lg, t, clinch + fav)}</td>
@@ -46,7 +61,7 @@ function renderNFL() {
       .join("")}</div>`;
   }
   app.innerHTML = `${seg}${body}
-    <p class="legend">z: 1º da conferência · y: campeão da divisão · x: vaga nos playoffs · e: eliminado</p>`;
+    <p class="legend">${clinchLegend("nfl")}</p>`;
   app.querySelectorAll(".seg button[data-v]").forEach((b) => b.addEventListener("click", () => { state.nflView = b.dataset.v; renderNFL(); }));
 }
 

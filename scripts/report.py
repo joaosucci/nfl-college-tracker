@@ -363,7 +363,7 @@ def build(lg, events, get_json, label, conferences, prev, clinch_prev=None, extr
     for conf in conferences:
         for g in conf.get("divisions") or [conf]:
             for t in g["teams"]:
-                if t.get("clincher") and t["clincher"] != "e":
+                if t.get("clincher") and t["clincher"] not in ("e", "pb"):
                     clinched[t["id"]] = t
     if clinch_prev is not None:
         for tid, t in clinched.items():
