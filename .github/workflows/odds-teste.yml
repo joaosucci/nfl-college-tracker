@@ -1,0 +1,47 @@
+name: Teste das odds
+on:
+  push:
+    branches: [claude/project-thread-yu94rd]
+    paths: [".github/workflows/odds-teste.yml"]
+jobs:
+  odds:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        env:
+          K: ${{ secrets.ODDSPAPI_KEY }}
+        run: |
+          import json,os,time,urllib.request,urllib.parse,urllib.error
+          def get(p,**q):
+              time.sleep(1.2)
+              try:
+                  return json.load(urllib.request.urlopen(urllib.request.Request("https://api.oddspapi.io/v4/"+p+"?"+urllib.parse.urlencode({**q,"apiKey":os.environ["K"].strip()}),headers={"User-Agent":"sport-stats"}),timeout=60))
+              except urllib.error.HTTPError as e:
+                  return {"ERR":e.code,"b":e.read(300).decode().replace(os.environ["K"].strip(),"***")}
+          want=["bet365","sportingbet","kto","kto.bet.br","estrelabet","estrelabet.bet.br","superbet","betano","blaze"]
+          a=get("account")
+          print("account keys",list(a), {k:a[k] for k in a if "request" in k or k=="ERR"})
+          s=json.dumps(a); print({w:('"%s"'%w) in s for w in want})
+          T={}
+          for sp in (10,11,12,14,20):
+              t=get("tournaments",sportId=sp)
+              if isinstance(t,dict): print(sp,t); continue
+              for x in t:
+                  if x.get("upcomingFixtures") or x.get("futureFixtures"):
+                      n=(x["categoryName"]+"/"+x["tournamentName"])
+                      if sp in(14,20) or any(w in n for w in("NBA","Brasil","England/Premier","Champions League","Libertadores","ATP","WTA")): print(sp,x["tournamentId"],n,x.get("upcomingFixtures"),x.get("futureFixtures"))
+              print(sp,"ex",json.dumps(t[0]))
+              nm={14:"NFL",11:"NBA",10:"Premier League"}.get(sp)
+              for x in t:
+                  if x["tournamentName"]==nm and x["categoryName"] in("USA","England"): T[sp]=x["tournamentId"]
+          print(T)
+          for b in ("bet365","sportingbet"):
+              o=get("odds-by-tournaments",bookmaker=b,tournamentIds=",".join(map(str,T.values())),verbosity=3)
+              if isinstance(o,dict): print(b,o); continue
+              print(b,len(o),{f["sportId"] for f in o})
+              for sp in T:
+                  f=next((f for f in o if f["sportId"]==sp and f.get("bookmakerOdds")),None)
+                  if f:
+                      m=f["bookmakerOdds"][b]["markets"]; f={**f,"bookmakerOdds":0}
+                      print(json.dumps(f)); print({k:{j:[(p,q.get("price"),q.get("priceAmerican"),q.get("mainLine"),q.get("bookmakerOutcomeId")) for p,q in y["players"].items()] for j,y in v["outcomes"].items()} for k,v in list(m.items())[:6]})
+          a=get("account"); print({k:a[k] for k in a if "request" in k})
