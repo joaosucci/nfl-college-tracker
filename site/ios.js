@@ -130,7 +130,7 @@
   document.addEventListener("pointercancel", drop);
 
   // ---- puxar a página para baixo atualiza. Só no app instalado: no Safari o próprio iPhone já faz isso
-  const pull = document.getElementById("pull"), mark = pull.firstElementChild, OPEN = 52, FIRE = 64;
+  const pull = document.getElementById("pull"), mark = pull.firstElementChild, OPEN = 52, SLACK = 24, FIRE = 86; // só atualiza com o dedo uns 230px abaixo de onde tocou, para não recarregar sem querer
   const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   let tug = null, held = 0;
   const open = (h, ms = 0) => { held = h; pull.style.transition = ms && !still.matches ? `height ${ms}ms ease-out` : "none"; pull.style.height = `${h}px`; };
@@ -157,7 +157,7 @@
         tug.on = true;
       }
       e.preventDefault();
-      const h = dy > 0 ? 130 * (1 - Math.exp(-dy / 190)) : 0; // vai ficando mais pesado
+      const h = dy > SLACK ? 130 * (1 - Math.exp((SLACK - dy) / 190)) : 0; // vai ficando mais pesado
       open(h);
       mark.style.transform = `rotate(${h * 4}deg)`;
       mark.style.opacity = Math.min(1, h / FIRE);
