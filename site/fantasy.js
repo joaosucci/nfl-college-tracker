@@ -5,8 +5,8 @@
 
 const fan = { data: null, srv: null, at: 0, dataAt: 0, team: null, cap: null, busy: false, dirty: false, naming: false, msg: "", pick: null };
 const onFan = () => location.hash.startsWith("#/nfl/fantasy");
-const FAN_NAMES = { "3-1": "Wild Card", "3-2": "Divisional", "3-3": "Finais de conferência", "3-5": "Super Bowl" };
-const FAN_SHORT = { "3-1": "WC", "3-2": "Div.", "3-3": "Conf.", "3-5": "SB" };
+const FAN_NAMES = { "3-1": "Wild Card", "3-2": "Divisional", "3-3": "Finais de conferência", "3-4": "Super Bowl", "3-5": "Super Bowl" };
+const FAN_SHORT = { "3-1": "WC", "3-2": "Div.", "3-3": "Conf.", "3-4": "SB", "3-5": "SB" };
 const FAN_EDS = { teste: "Edição de teste", playoffs: "Playoffs" };
 const FAN_INJ = { Out: "fora", "Injured Reserve": "lesionado", Questionable: "dúvida", Doubtful: "improvável", Suspension: "suspenso", Cut: "sem time" };
 const FAN_WHY = { saldo: "Saldo insuficiente.", trava: "O jogo desse jogador já começou.", fechado: "A rodada já fechou.", time: "Esse jogador saiu da lista." };

@@ -64,3 +64,16 @@ print(json.dumps([away, fantasy.moved(away, {"1": 30.0}, {"1": a, "2": b}), fant
   assert.deepEqual(away, { 1: 20, 2: low });
   assert.deepEqual(back, { 1: 21, 2: low });
 });
+test("a rodada do Super Bowl abre na semana em que a ESPN o põe, e espera se ele ainda não aparece", () => {
+  const run = (bowl) => JSON.parse(execFileSync("python3", ["-c", `import json,sys; sys.path.insert(0, ${JSON.stringify(at("scripts"))}); import fantasy
+game = lambda note: [{"id": "1", "at": 0, "state": "post", "off": False, "note": note}]
+fantasy.board = lambda season, k: game("") if k == "3-3" else {"3-4": game("Pro Bowl"), "3-5": [], **json.loads(sys.argv[1])}.get(k)
+fantasy.fetch_points = lambda games: {g["id"]: {"9": 10} for g in games}
+d = {"season": 2026, "stats": {}, "players": {}, "rounds": [{"k": "3-3", "ed": "playoffs", "price": {}, "games": {}}]}
+fantasy.refresh(d, 1000000)
+print(json.dumps([[r["k"], bool(r.get("done")), r["ed"]] for r in d["rounds"]]))`, JSON.stringify(bowl)]).toString());
+  const sb = [{ id: "2", at: 0, state: "pre", off: true, note: "Super Bowl LXI" }];
+  assert.deepEqual(run({ "3-4": sb }), [["3-3", true, "playoffs"], ["3-4", false, "playoffs"]]);
+  assert.deepEqual(run({ "3-5": sb }), [["3-3", true, "playoffs"], ["3-5", false, "playoffs"]]);
+  assert.deepEqual(run({}), [["3-3", false, "playoffs"]]);
+});
