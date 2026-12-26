@@ -59,6 +59,9 @@ SPORT_KIT.basq = {
     const best = players.filter((p) => p.t === id).sort((a, b) => this.score(b) - this.score(a)).slice(0, 6);
     return [["Destaque", best.map((p) => [p, BB_POS[p.p] || p.p || ""])]];
   },
+  marks: (p) => ({ main: "pts", list: [["pts", "pts"], ["reb", "reb"], ["ast", "ast"], ["stl", "roubos"], ["blk", "tocos"], ["tpm", "bolas de 3"], ["fgp", "FG%"], ["tpp", "3P%"], ["ftp", "FT%"], ["dd", "double-doubles"], ["td3", "triple-doubles"]]
+    .map(([k, name]) => [k, name.endsWith("%") ? `${dec(p[k])}% ${name.slice(0, 2)}` : `${k === "dd" || k === "td3" ? p[k] : dec(p[k])} ${p[k] === 1 ? name.replace(/s$/, "") : name}`]) }),
+  performers: (d, id) => bbPerformers(d, id),
   worth: (g) => {
     if (!g.completed || g.teams.length !== 2 || g.teams.some((t) => !t.ls?.length)) return false;
     const [w, l] = +g.teams[0].score > +g.teams[1].score ? g.teams : [...g.teams].reverse();
@@ -71,7 +74,6 @@ SPORT_KIT.basq = {
   arena: "Ginásio",
   odds: "BPI",
   duel: [["Pontos/jogo", "ppg", 1, -1], ["FG%", "fgp", 1, -1], ["3P%", "tpp", 1, -1], ["Rebotes", "reb", 1, -1], ["Assistências", "ast", 1, -1], ["Turnovers", "tov", -1, 1]],
-  gameLeaders: [["pointsPerGame", "Pontos"], ["reboundsPerGame", "Rebotes"], ["assistsPerGame", "Assistências"]],
   pos: BB_POS,
   place: (t) => (t.seed ? `${t.seed}º no ${CONF_PT[t.conference] || t.conference}` : ""),
   facts: (t) => [["Pontos por jogo", t.pf], ["Sofridos por jogo", t.pa], ["Saldo por jogo", t.diff], ["Últimos 10", t.l10], ["Sequência", t.streak], ["Em casa", t.home], ["Fora", t.away], ["Na conferência", t.conf]],
@@ -184,8 +186,7 @@ const bbScores = (d) => (d.plays || []).filter((p) => p.scoringPlay && p.period?
 
 function bbFlowHTML(d, lg, home, away) {
   const xs = bbScores(d), H = home.team, A = away.team;
-  const top = bbPerformers(d, lg);
-  if (xs.length < 2) return top;
+  if (xs.length < 2) return "";
   const live = d.header?.competitions?.[0]?.status?.type?.state === "in";
   const last = xs[xs.length - 1], nQ = Math.max(4, last.q), total = bbStart(nQ) + bbLen(nQ);
   let max = 0, min = 0, changes = 0, leader = 0;
@@ -219,7 +220,7 @@ function bbFlowHTML(d, lg, home, away) {
       ${qs.slice(1).map((q) => `<line x1="${X(bbStart(q))}" x2="${X(bbStart(q))}" y1="0" y2="${HT}" class="q"/>`).join("")}
       <path d="${path}" fill="none" class="ln" vector-effect="non-scaling-stroke"/>
     </svg><div class="wp-over">${qs.map((q) => `<span style="left:${(bbStart(q) / total) * 100}%">${qLabel(q)}</span>`).join("")}${live ? `<i style="left:${X(last.t) / 10}%;top:${(Y(now) / HT) * 100}%"></i>` : ""}</div></div>
-    <ul class="bb-flow">${row("Maior vantagem", `${esc(A.abbreviation)} ${-min} · ${esc(H.abbreviation)} ${max}`)}${row("Trocas de liderança", changes)}${best.length ? row("Sequências", best.map((r) => `${esc((r.who > 0 ? H : A).abbreviation)} ${r.pts}-0 <span class="muted small">${qLabel(r.q)}</span>`).join(" · ")) : ""}</ul></details>${top}`;
+    <ul class="bb-flow">${row("Maior vantagem", `${esc(A.abbreviation)} ${-min} · ${esc(H.abbreviation)} ${max}`)}${row("Trocas de liderança", changes)}${best.length ? row("Sequências", best.map((r) => `${esc((r.who > 0 ? H : A).abbreviation)} ${r.pts}-0 <span class="muted small">${qLabel(r.q)}</span>`).join(" · ")) : ""}</ul></details>`;
 }
 
 // linhas do box score de um time: [{ id, name, short, starter, v: { MIN, PTS, ... } }]
@@ -227,15 +228,11 @@ function bbLines(team) {
   const s = team.statistics?.[0];
   return (s?.athletes || []).map((a) => ({ id: a.athlete.id, name: a.athlete.displayName, short: a.athlete.shortName || a.athlete.displayName, starter: a.starter, v: a.stats?.length ? Object.fromEntries((s.names || s.labels).map((n, i) => [n, a.stats[i]])) : null }));
 }
-function bbPerformers(d, lg) {
-  const P = d.boxscore?.players || [];
+function bbPerformers(d, id) {
   const worth = ({ v }) => +v.PTS + 1.2 * v.REB + 1.5 * v.AST + 2 * v.STL + 2 * v.BLK - v.TO;
-  const col = (t) => {
-    const best = bbLines(t).filter((x) => x.v).sort((a, b) => worth(b) - worth(a)).slice(0, 3).sort((a, b) => b.v.PTS - a.v.PTS);
-    return `<div class="card gl"><div class="gl-head">${img(t.team.logo)}<b>${esc(t.team.shortDisplayName || t.team.abbreviation)}</b></div>${best.map((x) => `<a class="top-row" href="${playerHref(lg, x.id)}"><img class="shot" src="${headshot(lg, esc(x.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="top-name"><b>${esc(x.name)}</b><span class="muted small">${esc([`${x.v.REB} reb`, `${x.v.AST} ast`, x.v.STL > 1 ? `${x.v.STL} roubos` : "", x.v.BLK > 1 ? `${x.v.BLK} tocos` : ""].filter(Boolean).join(", "))}</span></span><strong>${esc(x.v.PTS)} <small>pts</small></strong></a>`).join("")}</div>`;
-  };
-  if (P.length !== 2 || !P.every((t) => bbLines(t).some((x) => x.v))) return "";
-  return `<details class="sec" open><summary><h2>Destaques</h2></summary><div class="grid two bb-top">${P.map(col).join("")}</div></details>`;
+  const team = (d.boxscore?.players || []).find((t) => String(t.team.id) === id);
+  return (team ? bbLines(team) : []).filter((x) => x.v).sort((a, b) => worth(b) - worth(a)).slice(0, 3).sort((a, b) => b.v.PTS - a.v.PTS)
+    .map((x) => ({ id: String(x.id), n: x.name, line: [`${x.v.PTS} pts`, `${x.v.REB} reb`, `${x.v.AST} ast`, x.v.STL > 1 ? `${x.v.STL} roubos` : "", x.v.BLK > 1 ? `${x.v.BLK} tocos` : ""].filter(Boolean).join(", ") }));
 }
 
 const BB_TEAM = [["fieldGoalsMade-fieldGoalsAttempted", "Arremessos"], ["fieldGoalPct", "FG%", 1], ["threePointFieldGoalsMade-threePointFieldGoalsAttempted", "Bolas de 3"], ["threePointFieldGoalPct", "3P%", 1], ["freeThrowsMade-freeThrowsAttempted", "Lances livres"],
