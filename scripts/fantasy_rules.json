@@ -13,7 +13,9 @@
   "captain": 1.5,
   "slots": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"],
   "price": {
-    "step": 0.1, "min": 1, "new": 3,
-    "seedMean": 4, "seedGames": 3
+    "step": 0.1,
+    "min": {"QB": 10, "RB": 3, "WR": 3, "TE": 3, "K": 7, "DEF": 5},
+    "seedMean": {"QB": 14, "RB": 4, "WR": 4, "TE": 4, "K": 8, "DEF": 6},
+    "seedGames": {"QB": 3, "RB": 3, "WR": 3, "TE": 3, "K": 10, "DEF": 10}
   }
 }

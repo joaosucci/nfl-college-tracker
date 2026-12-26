@@ -64,6 +64,8 @@ def score_game(box, plays, scores):
                 x = None
                 if kind == "passing":
                     x = PTS["passYard"] * number(v["passingYards"]) + PTS["passTD"] * number(v["passingTouchdowns"]) + PTS["interception"] * number(v["interceptions"])
+                    # pelo passe do adversário: às vezes a ESPN dá o sack ao time, e a nenhum jogador
+                    defense[rival[t]] += PTS["sack"] * number(v.get("sacks-sackYardsLost", "").split("-")[0])
                 elif kind == "rushing":
                     x = PTS["rushYard"] * number(v["rushingYards"]) + PTS["rushTD"] * number(v["rushingTouchdowns"])
                 elif kind == "receiving":
@@ -76,8 +78,6 @@ def score_game(box, plays, scores):
                     xp, xpa = map(number, v["extraPointsMade/extraPointAttempts"].split("/"))
                     # a distância só vem nas jogadas: aqui todo field goal vale o mínimo
                     x = PTS["fg"][0][1] * made + PTS["fgMissed"] * (tried - made) + PTS["xp"] * xp + PTS["xpMissed"] * (xpa - xp)
-                elif kind == "defensive":
-                    defense[t] += PTS["sack"] * number(v["sacks"])
                 elif kind == "interceptions":
                     defense[t] += PTS["takeaway"] * number(v["interceptions"])
                 if x is not None:
@@ -124,12 +124,13 @@ def fetch_points(games):
         return dict(zip([g["id"] for g in games], pool.map(lambda g: game_points(g["id"]), games)))
 
 
-def moved(price, pts):
-    """Preços da rodada seguinte."""
-    out = dict(price)
-    for who, x in pts.items():
-        p = price.get(who, PRICE["new"])
-        out[who] = round(max(PRICE["min"], p + PRICE["step"] * (x - p)) + 1e-9, 1)
+def moved(price, pts, players):
+    """Preços da rodada seguinte, de quem está na lista. Quem chega agora entra no mínimo da posição."""
+    out = {}
+    for who, (_, _, pos, _) in players.items():
+        low = PRICE["min"][pos]
+        p = max(low, price.get(who, low))
+        out[who] = round(max(low, p + PRICE["step"] * (pts[who] - p)) + 1e-9, 1) if who in pts else p
     return out
 
 
@@ -162,20 +163,27 @@ def add_stats(stats, pts):
         stats[who] = [round(s[0] + x, 1), s[1] + 1]
 
 
-def seed(season):
-    """Preços de hoje a partir da temporada passada inteira e das rodadas já encerradas desta."""
+def seed(season, players):
+    """Preços de hoje a partir da temporada passada inteira e das rodadas já encerradas desta. No começo, a média de quem jogou
+    pouco é puxada para a da posição: "seedGames" jogos de "seedMean" pontos."""
     old = {}
     for k in ROUNDS[:18]:
         add_stats(old, merged({g: p for g, p in fetch_points(board(season - 1, k)).items() if p}))
-    price = {who: round(max(PRICE["min"], (total + PRICE["seedMean"] * PRICE["seedGames"]) / (n + PRICE["seedGames"])), 1) for who, (total, n) in old.items()}
+    price = {}
+    for who, (total, n) in old.items():
+        if who in players:
+            pos = players[who][2]
+            more = PRICE["seedGames"][pos]
+            price[who] = round((total + PRICE["seedMean"][pos] * more) / (n + more), 1)
+    price = moved(price, {}, players)
     stats = {}
     for k in ROUNDS:
         games = board(season, k)
         if any(g["state"] != "post" for g in games):
-            return {"season": season, "stats": stats, "rounds": [open_round(k, price)]}
+            return {"season": season, "stats": stats, "players": players, "rosterAt": int(time.time()), "rounds": [open_round(k, price)]}
         pts = merged({g: p for g, p in fetch_points(games).items() if p})
         add_stats(stats, pts)
-        price = moved(price, pts)
+        price = moved(price, pts, players)
     sys.exit("a temporada já acabou")
 
 
@@ -200,7 +208,7 @@ def refresh(d, now):
             r["done"] = now
             nxt = ROUNDS.index(r["k"]) + 1
             if nxt < len(ROUNDS):
-                d["rounds"].append(open_round(ROUNDS[nxt], moved(r["price"], merged(r["games"]))))
+                d["rounds"].append(open_round(ROUNDS[nxt], moved(r["price"], merged(r["games"]), d["players"])))
             add_stats(d["stats"], merged(r["games"]))
     if daily:
         d["checked"] = now
@@ -211,8 +219,12 @@ def main():
     now = int(time.time())
     nfl = json.load(open(os.path.join(DATA, "nfl.json")))
     season = int(nfl["season"])
+    teams = [t for c in nfl["conferences"] for v in c["divisions"] for t in v["teams"]]
     if "--seed" in sys.argv:
-        d = seed(season)
+        players = rosters(teams)
+        if not players:
+            sys.exit("a ESPN não mandou todos os elencos")
+        d = seed(season, players)
     elif os.path.exists(OUT):
         d = json.load(open(OUT))
     else:
@@ -221,9 +233,11 @@ def main():
     if d["season"] == season:
         refresh(d, now)
     if now - d.get("rosterAt", 0) > 5 * HOUR:
-        teams = [t for c in nfl["conferences"] for v in c["divisions"] for t in v["teams"]]
         players = rosters(teams)
         if players:
+            # dispensado no meio da rodada: continua na lista, para o time de quem o escalou não ficar com um buraco
+            on = {who for r in d["rounds"] if r.get("ed") for g in r["games"].values() for who in g}
+            players.update({who: [*x[:3], "Cut"] for who, x in d.get("players", {}).items() if who not in players and (x[3] != "Cut" or who in on)})
             d.update(players=players, rosterAt=now)
     d["rules"] = RULES
     if json.dumps(d) == before:
