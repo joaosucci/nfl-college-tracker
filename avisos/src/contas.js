@@ -18,6 +18,7 @@ const MAX_USERS = 200; // o site é público, e isto impede estranhos de gastar 
 const MAX_SESSIONS = 20; // aparelhos por conta
 const KEYS = /^(favs|favLigas|avisos|avisosHora|home|theme|units|cur-[a-z0-9]{2,8})$/; // o que pode ser guardado (site/conta.js manda)
 const MAX_VALUE = 40e3;
+const PIC = /^https:\/\/[\w-]+\.googleusercontent\.com\/[^\s"'<>]{1,500}$/; // foto de perfil
 const HASH = /^[\w-]{43}$/;
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -98,7 +99,7 @@ async function readToken(token, clientId, nonce) {
   if (!await crypto.subtle.verify(rsa, key, unb64(s), new TextEncoder().encode(`${h}.${p}`))) throw new Error("assinatura");
   const c = read(p);
   if (!["https://accounts.google.com", "accounts.google.com"].includes(c.iss) || c.aud !== clientId || c.nonce !== nonce || !(c.exp * 1000 > Date.now()) || !c.sub) throw new Error("documento de outro login");
-  return { id: String(c.sub), email: String(c.email || ""), name: String(c.name || c.email || "").slice(0, 100) };
+  return { id: String(c.sub), email: String(c.email || ""), name: String(c.name || c.email || "").slice(0, 100), pic: PIC.test(c.picture) ? c.picture : null };
 }
 
 export class Contas extends DurableObject {
@@ -111,6 +112,7 @@ export class Contas extends DurableObject {
       CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, user TEXT, code TEXT, tries INTEGER, at INTEGER);
       CREATE TABLE IF NOT EXISTS bolao (id INTEGER PRIMARY KEY, user TEXT, season INTEGER, name TEXT, picks TEXT, UNIQUE (user, season));
       CREATE TABLE IF NOT EXISTS bolao_info (season INTEGER PRIMARY KEY, json TEXT, at INTEGER);`);
+    if (!this.one("SELECT 1 FROM pragma_table_info('users') WHERE name = 'pic'")) this.sql.exec("ALTER TABLE users ADD COLUMN pic TEXT"); // contas de antes da foto
   }
   one(q, ...a) { return [...this.sql.exec(q, ...a)][0]; }
 
@@ -120,7 +122,7 @@ export class Contas extends DurableObject {
     this.sql.exec("DELETE FROM logins WHERE at < ?", now - LOGIN_TTL);
     this.sql.exec("DELETE FROM sessions WHERE seen < ?", now - SESSION_TTL);
     if (!this.one("SELECT id FROM users WHERE id = ?", u.id) && this.one("SELECT COUNT(*) AS n FROM users").n >= MAX_USERS) return null;
-    this.sql.exec("INSERT INTO users VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email, name = excluded.name", u.id, u.email, u.name, now);
+    this.sql.exec("INSERT INTO users (id, email, name, at, pic) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET email = excluded.email, name = excluded.name, pic = excluded.pic", u.id, u.email, u.name, now, u.pic);
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
     this.sql.exec("INSERT OR REPLACE INTO logins VALUES (?, ?, ?, 0, ?)", id, u.id, code, now);
     return code;
@@ -140,7 +142,11 @@ export class Contas extends DurableObject {
     return user;
   }
 
-  user(id) { return this.one("SELECT id, email, name FROM users WHERE id = ?", id) || null; }
+  user(id) {
+    const u = this.one("SELECT id, email, name, pic FROM users WHERE id = ?", id);
+    if (u && !u.pic) delete u.pic;
+    return u || null;
+  }
 
   // de quem é a sessão; null se não vale mais
   who(hash) {

@@ -116,6 +116,40 @@ async function checkActions(ctx, base, name) {
   await balls.waitForFunction(() => /^#\/\w+\/resumo$/.test(location.hash) && !document.getElementById("lg-pop"), null, { timeout: 5000 }).catch(() => problems.push(`${name} bolinhas: a liga não abriu`));
 }
 
+// topo do celular: a busca abre, a foto da conta aparece e puxar a página para baixo atualiza
+async function checkTop(ctx, base) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`celular topo: ${t}`), pic = "https://lh3.googleusercontent.com/a/teste";
+  await page.route(pic, (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' }));
+  await page.addInitScript((pic) => {
+    Object.defineProperty(navigator, "standalone", { value: true }); // como no app instalado
+    localStorage.setItem("conta", JSON.stringify({ token: "x", user: { id: "1", name: "Ana", email: "a@x.com", pic } }));
+  }, pic);
+  await page.goto(`${base}/#/jogos`);
+  await page.waitForSelector(".balls", { timeout: 15000 });
+  await page.waitForSelector(".avatar img", { timeout: 5000 }).catch(() => fail("a foto não apareceu"));
+  await page.click(".top-search");
+  if (!(await page.evaluate(() => document.activeElement.id === "search"))) fail("a busca não abriu");
+  await page.click("[data-search-close]");
+  await page.waitForFunction(() => !document.getElementById("refresh").disabled);
+  const cdp = await ctx.newCDPSession(page);
+  const drag = async (dx, dy) => {
+    const at = (i) => [{ x: 200 + (dx * i) / 8, y: 300 + (dy * i) / 8 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(400);
+  };
+  await page.evaluate(() => { window.taps = 0; document.getElementById("refresh").addEventListener("click", (e) => { window.taps++; e.stopImmediatePropagation(); }, true); });
+  const state = () => page.evaluate(() => [window.taps, document.getElementById("pull").offsetHeight]);
+  await drag(0, 40);
+  if (String(await state()) !== "0,0") fail(`puxar pouco: ${await state()}`);
+  await drag(150, 60);
+  if (String(await state()) !== "0,0") fail(`arrastar de lado: ${await state()}`);
+  await drag(0, 220);
+  if (String(await state()) !== "1,52") fail(`puxar bastante: ${await state()}`);
+  await page.close();
+}
+
 async function checkSize(browser, base, name, [width, height]) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
   await ctx.route((u) => u.origin !== base, (r) => r.abort());
@@ -151,6 +185,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
+  if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
   await ctx.close();
 }
 

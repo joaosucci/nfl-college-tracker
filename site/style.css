@@ -88,7 +88,8 @@ h3 { font-size: 15px; font-weight: 700; margin: 0 0 8px; color: var(--muted); le
 
 /* Preferências: nome da opção de um lado, escolha do outro. No celular a escolha ocupa a linha toda. */
 #prefs-btn { display: grid; place-items: center; align-self: stretch; padding: 0; }
-#prefs-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pull, .top-search, .avatar { display: none; } /* só no celular (ios.css) */
+#prefs-btn > svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .card.prefs { max-width: 640px; margin-top: 12px; padding: 0 14px; }
 .pref { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 0; }
 .pref + .pref { border-top: 1px solid var(--line); }

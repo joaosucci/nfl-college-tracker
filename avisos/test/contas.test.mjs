@@ -70,6 +70,18 @@ test("login: só vale com o documento certo, o segredo do aparelho e o código",
   assert.equal((await post("/pegar", { secret: two.secret, code: right }))[0], 403);
 });
 
+test("foto do Google: vem no login, só do endereço do Google, e muda no login seguinte", async (t) => {
+  const { post, back, begin } = await start(t);
+  const enter = async (picture) => {
+    const { secret, state } = begin();
+    return (await post("/pegar", { secret, code: await back({ state, id_token: idToken({ sub: "1", nonce: state, email: "a@x.com", name: "Ana", picture }) }) }))[1];
+  };
+  const a = "https://lh3.googleusercontent.com/a/abc=s96-c", first = await enter(a);
+  assert.equal(first.user.pic, a);
+  assert.equal((await post("/dados", { token: first.token }))[1].user.pic, a);
+  for (const bad of ["https://x.com/a.png", "javascript:alert(1)", undefined]) assert.equal("pic" in (await enter(bad)).user, false);
+});
+
 test("dados iguais nos aparelhos da conta e separados entre contas", async (t) => {
   const { post, enter } = await start(t);
   const phone = await enter("ana"), mac = await enter("ana"), other = await enter("bia");
