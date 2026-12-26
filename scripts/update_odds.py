@@ -64,16 +64,22 @@ def stamp(iso):
     return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
 
 
+# o que não distingue um clube: siglas do nome oficial e estado ("CR Flamengo RJ")
+NOISE = set("fc cf ac sc fk afc club de the cr ec se ca aa cs cn fr fe fb ser acd ae "
+            "al am ap ba ce df es go ma mg ms mt pa pb pe pi pr rj rn ro rr rs sp to".split())
+
+
 def words(name):
     s = unicodedata.normalize("NFKD", name.replace("ø", "o").replace("ı", "i")).encode("ascii", "ignore").decode().lower()
-    return [w for w in re.findall(r"[a-z0-9]+", s) if w not in ("fc", "cf", "ac", "sc", "fk", "afc", "club", "de", "the")]
+    return [w for w in re.findall(r"[a-z0-9]+", s) if w not in NOISE]
 
 
 def alike(a, b):
     a, b = words(a), words(b)
     if not a or not b:
         return 0
-    return max(2 * len(set(a) & set(b)) / (len(set(a)) + len(set(b))), 0.9 * difflib.SequenceMatcher(None, "".join(a), "".join(b)).ratio())
+    part = 0.8 if set(a) <= set(b) or set(b) <= set(a) else 0  # "Portuguesa" e "Associacao Portuguesa de Desportos"
+    return max(part, 2 * len(set(a) & set(b)) / (len(set(a)) + len(set(b))), 0.9 * difflib.SequenceMatcher(None, "".join(a), "".join(b)).ratio())
 
 
 def find(ev, games, teams):
