@@ -1,9 +1,7 @@
-import sys
+import sys, json
 sys.path.insert(0, "scripts")
 import update_odds as u
-s, left = u.call("/", all="true")
-print("Z1 restam", left, [(x["key"], x["active"]) for x in s if "brazil" in x["key"] or "conmebol" in x["key"]])
-for t in u.papi("tournaments", sportId=10):
-    if t["categoryName"] in ("Brazil", "International Clubs", "South America") or t["tournamentId"] in (390, 373, 480, 372, 92, 377, 379):
-        print("Z2", t["tournamentId"], t["categoryName"], "|", t["tournamentName"], t.get("upcomingFixtures"), t.get("futureFixtures"))
-a = u.papi("account")["subscriptions"][0]; print("Z3", a["request_limit"], a["request_count"])
+T = {373: "cdb", 372: "pau", 92: "car", 377: "gau", 379: "min"}
+ev = u.papi("odds-by-tournaments", bookmaker="bet365", tournamentIds=",".join(map(str, T)), verbosity=3)
+print("Z1", len(ev))
+for f in ev: print("Z2", json.dumps([T.get(f["tournamentId"]), f["startTime"], f["participant1Name"], f["participant2Name"], len(((f.get("bookmakerOdds") or {}).get("bet365") or {}).get("markets") or {})]))

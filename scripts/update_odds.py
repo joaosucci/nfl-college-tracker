@@ -26,13 +26,15 @@ API = "https://api.the-odds-api.com/v4/sports"
 # até 10 casas contam como uma região só, sem as que só existem nos EUA; os nomes que aparecem no site ficam em BET_BOOKS (site/odds.js)
 BOOKS = ["betmgm", "pinnacle", "betano_uk", "betfair_sb_uk", "betsson", "onexbet", "williamhill", "sport888"]
 SPORTS = {"americanfootball_nfl": "nfl", "americanfootball_ncaaf": "cfb", "basketball_nba": "nba", "soccer_epl": "eng", "soccer_brazil_campeonato": "bra",
-          "soccer_conmebol_copa_libertadores": "lib", "soccer_uefa_champs_league": "ucl", "mma_mixed_martial_arts": "ufc"}
+          "soccer_brazil_serie_b": "brb", "soccer_conmebol_copa_libertadores": "lib", "soccer_conmebol_copa_sudamericana": "sul", "soccer_uefa_champs_league": "ucl", "mma_mixed_martial_arts": "ufc"}
 SOLO = ("ufc", "ten")  # sem jogo entre dois times: o site acha pelo nome dos dois
 HOUR, DAY = 3600, 86400
 PAPI = "https://api.oddspapi.io/v4"
 PAPI_BOOKS = ["bet365", "sportingbet", "kto", "estrelabet"]  # em ordem de importância
-PAPI_LEAGUES = {"nfl": 31, "cfb": 27653, "nba": 132, "eng": 17, "ucl": 7, "bra": 325, "lib": 384}  # UFC e tênis: um torneio por evento
-CFB_POST = 27625  # bowls e playoff
+# em ordem de importância, porque só cabem 10 torneios por dia no limite. UFC e tênis têm um torneio por evento e entram antes dos PAPI_LAST
+PAPI_LEAGUES = {"nfl": 31, "cfb": 27653, "nba": 132, "eng": 17, "ucl": 7, "bra": 325, "lib": 384, "cdb": 373, "pau": 372, "brb": 390, "sul": 480}
+PAPI_LAST = {"car": 92, "gau": 377, "min": 379}
+PAPI_PHASE = {"cfb": ((12, 1), 27625), "lib": ((2, 3), 53382), "sul": ((2, 3), 53384)}  # nestes meses o torneio é outro: bowls e playoff, fase prévia
 WINNER = {10: 101, 11: 111, 12: 121, 14: 141, 20: 201}  # esporte deles -> mercado de quem vence; os resultados são m e m+1 (futebol: m, empate m+1, m+2)
 
 # {esporte deles: {tipo: {mercado: linha}}}; cada linha ("mais de 2,5", "mais de 3") é um mercado, com resultados m, m+1...
@@ -174,7 +176,10 @@ def papi(path, **params):
 
 def near(lg, now):
     """Eventos da liga que começam nos próximos dias (torneio de tênis: também os que estão em andamento)."""
-    with open(os.path.join(DATA, f"schedule-{lg}.json")) as f:
+    path = os.path.join(DATA, f"schedule-{lg}.json")
+    if not os.path.exists(path):  # liga que ainda não entrou no site
+        return []
+    with open(path) as f:
         s = json.load(f)
     gs = [g for w in s["weeks"] for g in w["games"]] + (s.get("next") or {}).get("games", [])
     return [g for g in gs if g.get("st") != "post" and now - (0 if lg != "ten" else 14 * DAY) < stamp(g["d"]) < now + (10 if lg == "ufc" else 3) * DAY
@@ -193,15 +198,17 @@ def tournaments(data, sport, now, days):
 
 def papi_leagues(data, now):
     """{torneio da OddsPapi: liga do site}, só do que tem jogo perto, no máximo 10."""
-    out = {}
+    out, month = {}, dt.datetime.now(dt.timezone.utc).month
     for lg, tid in PAPI_LEAGUES.items():
         if near(lg, now):
-            out[tid if lg != "cfb" or dt.datetime.now(dt.timezone.utc).month not in (12, 1) else CFB_POST] = lg
+            months, other = PAPI_PHASE.get(lg, ((), tid))
+            out[other if month in months else tid] = lg
     if fights := near("ufc", now):
         ts = tournaments(data, 20, now, 7)
         out.update({max(ts, key=lambda t: alike(t[2], g["n"]))[0]: "ufc" for g in fights[:2] if ts})
     if near("ten", now):
         out.update({t[0]: "ten" for t in tournaments(data, 12, now, 3)})
+    out.update({tid: lg for lg, tid in PAPI_LAST.items() if near(lg, now)})
     return dict(list(out.items())[:10])
 
 
