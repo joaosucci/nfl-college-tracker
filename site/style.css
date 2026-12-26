@@ -652,6 +652,16 @@ table.odds-tbl.power th.fpi { white-space: normal; min-width: 64px; }
 .fix-head-safe { position: fixed; top: 0; width: 0; height: env(safe-area-inset-top); visibility: hidden; }
 table.odds-tbl td.odds { background: linear-gradient(var(--accent), var(--accent)) no-repeat 8px calc(100% - 3px) / calc((100% - 16px) * var(--p) / 100) 3px; min-width: 64px; }
 table.odds-tbl tr.out { opacity: .5; }
+table.odds-tbl.bets { margin: 0; }
+table.odds-tbl.bets td:not(.l) { font-weight: 500; }
+table.odds-tbl.bets td.best { font-weight: 700; color: #2e7d32; }
+[data-theme="dark"] table.odds-tbl.bets td.best { color: #7bc77f; }
+.bets + .muted { margin: 6px 8px; }
+.mf-body .bets, .tn-b .bets { margin-top: 10px; border-top: 1px solid var(--line); }
+table.odds-tbl.bets tr:last-child td { border-bottom: 0; }
+.pref-odds > summary { font-weight: 600; }
+.pref-odds .pref { padding-left: 12px; }
+.pref-odds .pref > :first-child { font-weight: 400; }
 table.odds-tbl .nowrap { white-space: nowrap; }
 .odds-line { font-size: 14px; color: var(--muted); margin-top: 6px; }
 .odds-line b { color: var(--text); }

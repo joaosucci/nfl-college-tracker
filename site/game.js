@@ -180,6 +180,8 @@ async function renderGame(lg, id, sim = null) {
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
   const pv = pre && !K.preview ? previewHTML(d, lg, home, away) : null;
+  const odds = pre && !sim ? gameOddsHTML(lg, await gameOdds(d, lg, id), home, away) : "";
+  if (location.hash !== here) return;
   const box = pre || sim ? "" : (K.box || boxScoreHTML)(d, lg);
   const drives = fa ? drivesHTML(d, lg, home, away) : "";
   const teams = K.lineups ? K.lineups(d, lg, home, away) : sim || !fa ? "" : lineupsHTML(lg, away, home);
@@ -194,6 +196,7 @@ async function renderGame(lg, id, sim = null) {
       ${pv ? pv.main : pre ? K.preview(d, lg, home, away) : ""}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
     ["confrontos", "Confrontos", pv ? pv.h2h : K.h2h ? K.h2h(d, lg, home, away, id) : ""],
+    ["odds", "Odds", odds],
     ["jogadas", "Jogadas", drives ? replay + drives : ""],
     ["estatisticas", "Estatísticas", box],
     ["times", K.lineups ? "Escalações" : "Times", (pv ? pv.injuries : "") + teams],
@@ -212,7 +215,7 @@ async function renderGame(lg, id, sim = null) {
     <p class="lede">${note ? esc(note.replace(/ Presented by .*/, "")) + " · " : ""}${esc(when)}${venue ? " · " + esc(venue) : ""}${tv && !K.soccer ? " · TV nos EUA: " + esc(tv) : ""}${gi.attendance ? ` · público ${num(gi.attendance)}` : ""}</p>
     <div class="card bowl-head${comp.date && isXmas(xg) ? " xmas" : ""}">${comp.date ? xmasDeco(xg) : ""}${teamBlock(one)}${teamBlock(two)}
       <div class="status">${live ? '<span class="live">AO VIVO</span> ' : ""}${pre && comp.date ? `Começa ${esc(new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))} (Brasília)` : esc(stText)}${live && sim ? ' <span class="muted small">· simulação</span>' : ""}</div>${sitHTML}${lineScore}</div>
-    ${tabsHTML((K.lineups ? ["resumo", "times", "estatisticas", "confrontos"] : ["resumo", "confrontos", "jogadas", "estatisticas", "times"]).map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
+    ${tabsHTML((K.lineups ? ["resumo", "odds", "times", "estatisticas", "confrontos"] : ["resumo", "odds", "confrontos", "jogadas", "estatisticas", "times"]).map((k) => tabs.find((t) => t[0] === k) || [k]), cur)}</div>`);
   bindTabs(state.gameTab);
   if (live && fa) mountPlayField(d, lg, sim?.jump);
   else if (reel) mountHighlights(d, lg);
