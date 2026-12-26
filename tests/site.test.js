@@ -294,6 +294,27 @@ async function checkTop(ctx, base) {
   await page.close();
 }
 
+// a linha da chance de vitória nunca volta no tempo, mesmo com jogada fora de ordem, e mostra o valor onde está o mouse ou o dedo
+async function checkWinProb(ctx, base, name) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`${name} chance de vitória: ${t}`);
+  page.on("pageerror", (e) => fail(e.message));
+  await page.goto(`${base}/#/regras`);
+  await page.waitForFunction(() => typeof winProbSVG === "function" && document.getElementById("app").innerText.length > 50);
+  const r = await page.evaluate(() => {
+    // timeout do 2º quarto marcado como 1º, e uma jogada do fim no meio da lista
+    const rows = [[1, "15:00", 0.5], [1, "5:00", 0.6], [1, "0:00", 0.6], [1, "10:32", 0.9], [2, "10:00", 0.7], [2, "0:16", 0.2], [2, "2:00", 0.7], [2, "0:58", 0.8]];
+    const plays = rows.map(([q, c], i) => ({ id: String(i), period: { number: q }, clock: { displayValue: c } }));
+    const d = { drives: { previous: [{ plays }] }, winprobability: [...rows.map((x, i) => ({ playId: String(i), homeWinPercentage: x[2] })), { playId: "x", homeWinPercentage: 0.4 }] };
+    const app = document.getElementById("app");
+    app.innerHTML = `<div class="game-page">${winProbSVG(d, { team: { abbreviation: "CASA" } }, { team: { abbreviation: "FORA" } }, "nfl")}</div>`;
+    const b = app.querySelector("svg.wp").getBoundingClientRect(), tip = app.querySelector(".wp-scrub");
+    const at = (type, t) => { app.querySelector("svg.wp").dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX: b.left + (t / 3600) * b.width, clientY: b.top + 20 })); return tip.hidden ? "" : tip.innerText.trim(); };
+    return [winProbPoints(d).map((x) => x.id).join(""), at("pointerdown", 300), at("pointermove", 3000), at("pointerup", 3000)].join("|");
+  });
+  if (r !== "012467x|CASA 55% 1º Q 10:00|FORA 60% 2º Q 0:58|") fail(r);
+  await page.close();
+}
+
 async function checkSize(browser, base, name, [width, height]) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
   await ctx.route((u) => u.origin !== base, (r) => r.abort());
@@ -328,7 +349,7 @@ async function checkSize(browser, base, name, [width, height]) {
   await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 10, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
-  if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
+  if (!process.env.SO_DADOS) { await checkActions(ctx, base, name); await checkWinProb(ctx, base, name); }
   if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }
