@@ -232,13 +232,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) await checkActions(ctx, base, name);
-<<<<<<< Updated upstream
-  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); }
-=======
-  if (!process.env.SO_DADOS && name === "celular") await checkTop(ctx, base);
-  if (!process.env.SO_DADOS && name === "celular") await checkFicha(ctx, base);
-  if (!process.env.SO_DADOS && name === "celular") await checkFighterLinks(ctx, base);
->>>>>>> Stashed changes
+  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }
 

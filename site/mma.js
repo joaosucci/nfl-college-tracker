@@ -409,16 +409,10 @@ async function renderMmaFighter(lg, id) {
   mmaCardNow = { name, link, rows: [
     ["rank", "Ranking", t ? esc(mmaRankLong(id) || "") : ""], ["rec", "Cartel", Number.isFinite(w) ? `${w}-${l}${d ? `-${d}` : ""}` : ""], ["ufc", "Cartel no UFC", num.ufc], ["title", "Disputas de cinturão", num.title],
     ["streak", "Sequência", num.streak], ["last5", "Últimas 5 lutas", num.last5], ["finish", "Vitórias sem decisão", num.finish], ["first", "Vitórias no 1º round", num.first], ["time", "Tempo médio de luta no UFC", num.time],
-<<<<<<< Updated upstream
     ...career.rates,
-    ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
-    ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
-    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]), ["arte", "Arte marcial", esc(career.style)],
-=======
     ["last", "Última luta", last && (last.ufc ? versus(gameHref(lg, last.id), last.op?.id, last.op?.displayName, mmaShort(last.n), when(last)) : esc(`${last.op?.displayName || ""} · ${when(last)}`))],
     ["next", "Próxima luta", next && versus(gameHref(lg, next.g.id), next.op.id, next.op.n, mmaShort(next.g.name), shortDay(dayOf(next.g.date)))],
-    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]),
->>>>>>> Stashed changes
+    ...["Idade", "Altura", "Peso", "Envergadura", "Base", "Equipe", "País"].map((x) => [x.toLowerCase(), x, esc(inBio[x] || "")]), ["arte", "Arte marcial", esc(career.style)],
   ].filter(([, , v]) => v) };
   app.innerHTML = `<div class="team-head mma-head">${mmaPic(id, name, "player-photo")}<div><h1>${esc(name)}</h1>
       <div class="muted">${[a.nickname ? `“${esc(a.nickname)}”` : "", mmaFlag(cc) + esc(where)].filter(Boolean).join(" · ")}</div>
