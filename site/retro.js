@@ -162,7 +162,7 @@ function fillRetro(lg, id) {
   loadPlayers(lg).then((ps) => {
     const h = teamHighlights(ps, id);
     const rows = [...h.offense, ...h.defense, h.special].filter(Boolean).map((p) => `<a class="retro-pl" href="${playerHref(lg, p.id)}"><img src="${headshot(lg, esc(p.id))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-      <span><b>${esc(p.n)}</b> <span class="muted small">${esc(p.p || "")}</span><span class="retro-line">${esc(statLine(p))}</span></span></a>`).join("");
+      <span><b>${esc(p.n)}</b> <span class="muted small">${esc(p.p || "")}</span><span class="retro-line">${marksHTML(lg, p) || esc(statLine(p))}</span></span></a>`).join("");
     put("retro-stars", rows || '<p class="retro-note muted">Estatísticas indisponíveis.</p>');
   }).catch(() => put("retro-stars", '<p class="retro-note muted">Estatísticas indisponíveis.</p>'));
 }

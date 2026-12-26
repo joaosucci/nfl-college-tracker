@@ -98,7 +98,7 @@ async function renderFavorites() {
     let players = [];
     try { players = await loadPlayers(lg); } catch (e) { /* ok */ }
     const best = kit(lg).highlights(players, id).filter(([name]) => name !== "Special teams");
-    const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span>` : "—");
+    const star = (p) => (p ? `${esc(p.n)} <span class="muted">(${esc(p.p || "")})</span><span class="star-marks">${marksHTML(lg, p, 2)}</span>` : "—");
     const pos = kit(lg).place ? kit(lg).place(t, lg) : t.division ? `${t.divRank}º na ${esc(t.division)}${t.seed && +t.seed <= 7 ? ` · seed ${esc(t.seed)}` : ""}` : `${t.divRank}º na ${esc(t.conference)}`;
     cards.push(`<div class="card fav-card">
       <a class="top" href="#/time/${lg}/${esc(id)}">${img(t.logo)}<span><b>${esc(t.name)}</b><span class="muted small">${LG_NAME[lg]} · ${esc(recText(lg, teamRecord(lg, t)))}</span></span></a>

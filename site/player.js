@@ -44,7 +44,7 @@ function teamHighlights(players, teamId) {
   const returners = roster.filter((p) => (p.krtd || 0) + (p.prtd || 0) > 0).sort((a, b) => (b.krtd || 0) + (b.prtd || 0) - ((a.krtd || 0) + (a.prtd || 0)));
   const kickers = roster.filter((p) => (p.fga || 0) >= 10 && p.fgm / p.fga >= 0.85).sort((a, b) => b.fgm / b.fga - a.fgm / a.fga || b.fgm - a.fgm);
   const punters = roster.filter((p) => (p.punts || 0) >= 20 && (p.pavg || 0) >= 48);
-  if (returners.length) special = { ...returners[0], why: "Retornador com touchdown" };
+  if (returners.length) special = { ...returners[0], returner: true, why: "Retornador com touchdown" };
   else if (kickers.length) special = { ...kickers[0], why: `Kicker com ${Math.round((kickers[0].fgm / kickers[0].fga) * 100)}% nos field goals` };
   else if (punters.length) special = { ...punters[0], why: "Punter com média alta" };
   return { offense, defense, special };
@@ -56,7 +56,7 @@ function playerCard(lg, p, label) {
     <img class="shot" src="${headshot(lg, esc(p.id))}" alt="" data-n="${esc(p.n)}" loading="lazy" onerror="photoFail(this)">
     <div><div class="cat">${esc(label)}</div>
     <div class="name"><a href="${playerHref(lg, p.id)}">${esc(p.n)}</a> ${kit(lg).soccer ? "" : `<span class="muted small">${esc(p.p || "")}</span>`}</div>
-    <div class="line">${esc(kit(lg).line(p))}</div></div></div></div>`;
+    <div class="line">${marksHTML(lg, p) || esc(kit(lg).line(p))}</div></div></div></div>`;
 }
 
 // ------------------------------------------------------------------ Página do jogador

@@ -175,6 +175,7 @@ async function renderGame(lg, id, sim = null) {
   const first = !app.querySelector(".game-page");
   if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
   let d;
+  const players = sim ? null : loadPlayers(lg).catch(() => []); // para os destaques
   try {
     d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}${LEAGUES[lg].lang || ""}`);
   } catch (e) {
@@ -182,7 +183,8 @@ async function renderGame(lg, id, sim = null) {
     return;
   }
   // o futebol usa a rodada, os últimos jogos e o artilheiro, que vêm dos dados do site
-  if (kit(lg).soccer) await Promise.all([loadSchedule([lg]), loadPlayers(lg).catch(() => [])]);
+  if (kit(lg).soccer) await loadSchedule([lg]);
+  await players;
   if (location.hash !== here) return;
   const comp = d.header?.competitions?.[0] || {};
   const status = comp.status?.type || {};
@@ -228,11 +230,12 @@ async function renderGame(lg, id, sim = null) {
   const stText = K.soccer ? scStatus(live && status.name !== "STATUS_HALFTIME" ? comp.status?.displayClock || status.shortDetail : { STATUS_HALFTIME: "HT", STATUS_POSTPONED: "Postponed", STATUS_ABANDONED: "Abandoned" }[status.name] || status.shortDetail) : status.shortDetail || status.detail || "";
   const replay = status.state === "post" && d.drives?.previous?.length ? `<p class="sim-link"><a class="btn small" href="#/simular/${lg}/${esc(id)}">▶ Rever as jogadas no campo animado</a></p>` : "";
   const reel = fa && status.state === "post" && pickHighlights(d, pfPlays(d).filter(pfAnimatable), lg).length > 0;
+  const stars = sim ? "" : starsHTML(d, lg, sides(lg, away, home).map((c) => c.team), pre);
   // só entram as abas que têm conteúdo
   const tabs = [
     ["resumo", pre ? "Prévia" : "Resumo", `${sim ? sim.panel : ""}${reel ? '<details class="sec" open><summary><h2>Melhores momentos</h2></summary><div id="hl-host"></div></details>' : fa ? '<div id="pf-host"></div>' : ""}
       ${status.state !== "post" && !sim ? brTVHTML(lg, { date: comp.date, note, teams: [away, home].map((c) => ({ id: c.team.id })) }, true) : ""}
-      ${pv ? pv.main : pre ? K.preview(d, lg, home, away) : ""}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}
+      ${pv ? pv.main : pre ? K.preview(d, lg, home, away) : ""}${K.soccer ? "" : stars}${fa ? winProbSVG(d, home, away, lg) : pre ? "" : K.flow(d, lg, home, away)}${K.soccer ? stars : ""}
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
     ["confrontos", "Confrontos", pv ? pv.h2h : K.h2h ? K.h2h(d, lg, home, away, id) : ""],
     ["odds", "Odds", odds],
@@ -315,16 +318,6 @@ function previewHTML(d, lg, home, away) {
       return `<tr><td>${teamFmt(k, o[k])} <span class="rk">${ro}º</span></td><td class="l muted small">${label}</td><td>${teamFmt(k, df[k])} <span class="rk">${rd}º</span></td></tr>`;
     }).join("")}</tbody></table></div>`;
   };
-  // líderes de cada lado
-  const L = Object.fromEntries((d.leaders || []).map((l) => [l.team?.id, l.leaders || []]));
-  const cats = kit(lg).gameLeaders;
-  const leaderCell = (tid, cat) => {
-    const x = (L[tid] || []).find((y) => y.name === cat)?.leaders?.[0];
-    if (!x) return "<td>—</td>";
-    return `<td><a href="${playerHref(lg, x.athlete?.id)}"><b>${esc(x.athlete?.displayName || "")}</b></a><div class="muted small">${esc(brNum(x.displayValue))}</div></td>`;
-  };
-  const leaders = Object.keys(L).length ? `<div class="card scroll"><h3>Destaques de cada time na temporada</h3><table class="cmp lead"><thead><tr><th>${esc(A.abbreviation)}</th><th></th><th>${esc(H.abbreviation)}</th></tr></thead><tbody>
-    ${cats.map(([k, label]) => `<tr>${leaderCell(A.id, k)}<td class="muted small">${label}</td>${leaderCell(H.id, k)}</tr>`).join("")}</tbody></table></div>` : "";
   // últimos 5 jogos
   const l5 = Object.fromEntries((d.lastFiveGames || []).map((x) => [x.team?.id, x.events || []]));
   const form = (t) => `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4><div class="form">${(l5[t.id] || []).slice().reverse().map((e) => `<span class="fg ${e.gameResult === "W" ? "w" : e.gameResult === "L" ? "l" : ""}" title="${esc(e.atVs)} ${esc(e.opponent?.displayName || "")}"><b>${esc(e.gameResult || "")}</b> ${esc(e.atVs)} ${esc(e.opponent?.abbreviation || "")} <span class="muted">${esc(e.score || "")}</span></span>`).join("") || '<span class="muted small">—</span>'}</div></div>`;
@@ -335,7 +328,7 @@ function previewHTML(d, lg, home, away) {
     return `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4>${xs.length ? `<ul class="inj-mini">${xs.map((i) => `<li><a href="${playerHref(lg, i.athlete?.id)}">${esc(i.athlete?.displayName || "")}</a> <span class="muted small">${esc(i.athlete?.position?.abbreviation || "")}</span> <span class="inj-st">${esc(INJ_STATUS[i.status]?.[0] || i.status)}</span></li>`).join("")}</ul>` : '<p class="muted small">Ninguém de fora.</p>'}</div>`;
   };
   return {
-    main: `<div class="pv">${probBar}<div class="grid two">${duel(A, H)}${duel(H, A)}</div>${leaders}</div>`,
+    main: `<div class="pv">${probBar}<div class="grid two">${duel(A, H)}${duel(H, A)}</div></div>`,
     h2h: `<div class="pv"><h3>Últimos 5 jogos</h3><div class="grid two">${form(A)}${form(H)}</div>
       <h3>Retrospecto entre eles</h3><div id="h2h"><p class="muted small">Buscando os últimos encontros…</p></div></div>`,
     injuries: `<div class="pv"><h3>Lesões</h3><div class="grid two">${injList(A)}${injList(H)}</div></div>`,

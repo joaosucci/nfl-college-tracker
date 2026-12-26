@@ -25,18 +25,13 @@ async function renderCompare(lg, mode, a, b) {
     const opts = ps.slice().sort((x, y) => x.n.localeCompare(y.n)).map((p) => `<option value="${esc(label(p))}">`).join("");
     const P = [byId[a], byId[b]];
     const keys = K.boards.map((g) => ({ g: g.g, items: g.items.filter((it) => P.some((p) => p && p[it.k])) })).filter((g) => g.items.length);
-    // posição só entre quem tem o mínimo de jogos ou tentativas, como na aba Estatísticas
-    const rankOf = (it, p) => {
-      const ok = boardOk(it, lg), v = p[it.k];
-      return ok(p) ? ps.filter((q) => ok(q) && (K.lower.has(it.k) ? q[it.k] < v : q[it.k] > v)).length + 1 : null;
-    };
     const fmt = (it, v) => (v == null ? "—" : K.val(it, v));
     const head = (p) => (p ? `<a class="cmp-head" href="${playerHref(lg, p.id)}"><img class="rep-pic" src="${headshot(lg, p.id)}" alt="" data-n="${esc(p.n)}" onerror="photoFail(this)"><span><b>${esc(p.n)}</b><span class="muted small">${esc(p.p || "")} · ${esc(tm[p.t]?.short || "")} · ${p.gp || 0} jogos</span></span></a>` : '<span class="muted">Escolha um jogador</span>');
     const table = P[0] && P[1] ? keys.map((g) => `<h3>${esc(g.g)}</h3><table class="cmp2"><tbody>${g.items.map((it) => {
       const [x, y] = P.map((p) => p[it.k] ?? null);
       const better = x == null || y == null || x === y ? 0 : (K.lower.has(it.k) ? x < y : x > y) ? 1 : 2;
       const tot = Math.abs(x || 0) + Math.abs(y || 0) || 1;
-      const rk = (p) => { const r = rankOf(it, p); return r ? `<span class="rk">${r}º</span>` : ""; };
+      const rk = (p) => { const r = leagueRank(lg, p, it.k); return r ? `<span class="rk">${r}º</span>` : ""; };
       return `<tr><td class="${better === 1 ? "win" : ""}">${fmt(it, x)} ${rk(P[0])}</td><td class="mid"><div class="cmp-lab">${esc(it.label)}</div><div class="cmp-bar"><span style="width:${(Math.abs(x || 0) / tot) * 100}%"></span><span style="width:${(Math.abs(y || 0) / tot) * 100}%"></span></div></td><td class="${better === 2 ? "win" : ""}">${fmt(it, y)} ${rk(P[1])}</td></tr>`;
     }).join("")}</tbody></table>`).join("") : '<p class="muted">Escolha os dois jogadores para ver a comparação.</p>';
     app.innerHTML = `${seg}
