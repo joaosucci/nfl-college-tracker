@@ -1,0 +1,19 @@
+{
+  "points": {
+    "passYard": 0.04, "passTD": 4, "interception": -2,
+    "rushYard": 0.1, "rushTD": 6,
+    "reception": 0.5, "recYard": 0.1, "recTD": 6,
+    "fumbleLost": -2, "twoPoint": 2,
+    "fg": [[39, 3], [49, 4], [99, 5]], "fgMissed": -1, "xp": 1, "xpMissed": -1,
+    "sack": 1, "takeaway": 2, "safety": 2, "defTD": 6,
+    "allowed": [[0, 10], [6, 7], [13, 4], [20, 1], [27, 0], [34, -1], [999, -4]]
+  },
+  "budget": 100,
+  "minBudget": 100,
+  "captain": 1.5,
+  "slots": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"],
+  "price": {
+    "step": 0.1, "min": 1, "new": 3,
+    "seedMean": 4, "seedGames": 3
+  }
+}
