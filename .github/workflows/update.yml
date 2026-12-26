@@ -46,6 +46,7 @@ jobs:
           # traduz as notícias na cota grátis do Workers AI
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           LIGAS: ${{ inputs.ligas }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
@@ -64,6 +65,7 @@ jobs:
           python scripts/update_transfers.py || true
           python scripts/update_draft.py || true
           python scripts/update_rates.py || true
+          python scripts/update_odds.py || true
           python scripts/update_contracts.py --check || (pip install -q pyarrow && python scripts/update_contracts.py) || true
       - name: Salvar dados no repositório
         id: commit

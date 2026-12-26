@@ -131,7 +131,13 @@ function mmaFightBody(f) {
   const c = f.state === "pre" && mmaChance(f);
   const tale = [["Cartel", a.r, b.r], ["Idade", a.age, b.age], ["Altura", fmtHeight(a.h), fmtHeight(b.h)], ["Peso", fmtWeight(a.w), fmtWeight(b.w)], ["Envergadura", mmaReach(a.reach), mmaReach(b.reach)], ["Base", MMA_BASE[a.st], MMA_BASE[b.st]]]
     .filter(([, x, y]) => x || y).map(([name, x, y]) => mmaLine(name, esc(x || "—"), esc(y || "—"), 0, 0)).join("");
-  return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}</div>`;
+  let bets = "";
+  if (f.state === "pre") {
+    const x = duelOdds(oddsNow, "ufc", a.n, b.n, f.d);
+    if (+a.ml && +b.ml) x.o = { ...x.o, draftkings: [+a.ml, +b.ml] };
+    bets = oddsTable("ufc", x, [[esc(a.n.split(" ").at(-1)), 0], [esc(b.n.split(" ").at(-1)), 1]]);
+  }
+  return `<div class="mf-body"><div class="mf-names">${link(a)}${link(b)}</div>${c ? `<div class="mf-stats">${mmaLine("Chance de vitória", `${c[0]}%`, `${c[1]}%`, c[0], c[1])}</div>` : ""}${stats}${tale ? `<div class="mf-tale">${tale}</div>` : ""}${bets}</div>`;
 }
 const mmaReach = (r) => { const n = parseFloat(r); return !n ? "" : prefs.units === "metric" ? `${(n * 0.0254).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m` : r; };
 // past: evento de outro ano, em que o ranking de hoje não vale
@@ -150,7 +156,7 @@ function mmaFight(f, open = false, past = false) {
 async function renderMmaEvent(lg, id) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando evento…</p>';
-  const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg])]);
+  const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const known = () => leagueGames(lg).find((g) => g.id === id);
   const past = known() ? null : Object.values(years).flat().find((e) => e.i === id);
@@ -198,7 +204,7 @@ const mmaPerson = (n, id, name, sub, value = "") => { const x = `<span class="to
 async function renderMmaHome(lg) {
   const here = location.hash;
   if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
-  const [rep, cards, ranks] = await Promise.all([loadReport(), mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg])]);
+  const [rep, cards, ranks] = await Promise.all([loadReport(), mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const games = leagueGames(lg).filter((g) => !g.status), next = games.filter((g) => g.state !== "post"), last = games.filter((g) => g.completed).at(-1), show = next.find((g) => cards.events?.[g.id]?.length);
   if (show && isOn(show)) { // evento em andamento: os resultados saem luta a luta
