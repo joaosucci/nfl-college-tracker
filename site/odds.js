@@ -1,8 +1,8 @@
 /* Odds das casas de apostas, antes do jogo: a tabela da página do jogo, da luta e da partida de tênis, e o formato escolhido nas Preferências.
-   Vêm de data/odds.json (scripts/update_odds.py) e da ESPN, que traz uma ou duas casas. Dentro do site toda odd é americana; quem muda é fmtOdd. */
+   Vêm de data/odds.json (scripts/update_odds.py, que junta duas fontes) e da ESPN, que traz uma ou duas casas. Dentro do site toda odd é americana; quem muda é fmtOdd. */
 "use strict";
 
-const BET_BOOKS = { bet365: "Bet365", betano_uk: "Betano", betfair_sb_uk: "Betfair", betmgm: "BetMGM", betsson: "Betsson", draftkings: "DraftKings", fanduel: "FanDuel", onexbet: "1xBet", pinnacle: "Pinnacle", sport888: "888", williamhill: "William Hill" };
+const BET_BOOKS = { bet365: "Bet365", betano_uk: "Betano", betfair_sb_uk: "Betfair", betmgm: "BetMGM", betsson: "Betsson", draftkings: "DraftKings", estrelabet: "EstrelaBet", fanduel: "FanDuel", kto: "KTO", onexbet: "1xBet", pinnacle: "Pinnacle", sport888: "888", sportingbet: "Sportingbet", williamhill: "William Hill" };
 const ODD_SPORTS = SPORTS.filter((s) => s.id !== "auto"); // não há odds da Fórmula 1
 
 const oddDec = (a) => (a > 0 ? 1 + a / 100 : 1 - 100 / a);
@@ -27,22 +27,24 @@ function espnBooks(items) {
   });
   return out;
 }
+const oddsAge = (...xs) => { const t = xs.filter(Boolean); return t.length ? Math.min(...t) : 0; }; // a hora mostrada é a da fonte mais antiga
 // jogo entre dois times. Com região Brasil, que é como o futebol é pedido, a ESPN tira as odds do resumo: elas vêm de outro endereço
 async function gameOdds(d, lg, id) {
   const extra = kit(lg).soccer && espn(`https://sports.core.api.espn.com/v2/sports/${LEAGUES[lg].path.replace("/", "/leagues/")}/events/${encodeURIComponent(id)}/competitions/${encodeURIComponent(id)}/odds`).catch(() => null);
   const [file, more] = await Promise.all([loadOdds(), extra]), g = file.games?.[`${lg}:${id}`];
-  return { u: g?.u, o: { ...g?.o, ...espnBooks(more?.items || d.pickcenter) } };
+  return { u: oddsAge(g?.u, g?.v), o: { ...g?.o, ...g?.p, ...espnBooks(more?.items || d.pickcenter) } };
 }
 // luta ou partida, pelos nomes dos dois; day = data dela, porque os mesmos dois podem se enfrentar de novo
 const oddName = (s) => s.normalize("NFD").replace(/[^\p{L}\s-]/gu, "").toLowerCase().split(/[\s-]+/).filter((w) => w && !/^(jr|sr|ii|iii|iv)$/.test(w));
 const oddSame = (a, b) => { const [x, y] = [oddName(a), oddName(b)]; return x.join() === y.join() || (x.length > 1 && y.length > 1 && x.at(-1) === y.at(-1) && x[0][0] === y[0][0]); };
 function duelOdds(file, lg, a, b, day) {
+  const out = { u: 0, o: {} }, add = (x, o) => { out.u = oddsAge(out.u, x.u); Object.assign(out.o, o); };
   for (const x of file.duels?.[lg] || []) {
     if (Math.abs(new Date(x.d) - new Date(day)) > 2 * 864e5) continue;
-    if (oddSame(x.n[0], a) && oddSame(x.n[1], b)) return { u: x.u, o: x.o };
-    if (oddSame(x.n[0], b) && oddSame(x.n[1], a)) return { u: x.u, o: Object.fromEntries(Object.entries(x.o).map(([k, p]) => [k, [p[1], p[0]]])) };
+    if (oddSame(x.n[0], a) && oddSame(x.n[1], b)) add(x, x.o);
+    else if (oddSame(x.n[0], b) && oddSame(x.n[1], a)) add(x, Object.fromEntries(Object.entries(x.o).map(([k, p]) => [k, [p[1], p[0]]])));
   }
-  return { o: {} };
+  return out;
 }
 // cols = [[nome da coluna, posição na odd]]; a maior de cada coluna fica em destaque
 function oddsTable(lg, { u, o }, cols) {

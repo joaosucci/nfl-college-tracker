@@ -3,35 +3,19 @@ on:
   push:
     branches: [claude/project-thread-yu94rd]
     paths: [".github/workflows/odds-teste.yml"]
+permissions:
+  contents: write
 jobs:
   odds:
     runs-on: ubuntu-latest
     steps:
-      - shell: python
+      - uses: actions/checkout@v4
+      - run: python3 scripts/update_odds.py
         env:
-          K: ${{ secrets.ODDSPAPI_KEY }}
-        run: |
-          import json,os,time,urllib.request,urllib.parse,urllib.error
-          def get(p,**q):
-              time.sleep(1.2)
-              try:
-                  return json.load(urllib.request.urlopen(urllib.request.Request("https://api.oddspapi.io/v4/"+p+"?"+urllib.parse.urlencode({**q,"apiKey":os.environ["K"].strip()}),headers={"User-Agent":"sport-stats"}),timeout=60))
-              except urllib.error.HTTPError as e:
-                  return {"ERR":e.code,"b":e.read(300).decode().replace(os.environ["K"].strip(),"***")}
-          a=get("account"); subs=a.get("subscriptions"); x=subs[0] if isinstance(subs,list) else subs
-          print("account keys", {k:v for k,v in x.items() if isinstance(v,(int,str,bool)) and "id" not in k.lower() and "mail" not in k and "key" not in k} if isinstance(x,dict) else type(x))
-          m=get("markets")
-          if isinstance(m,list):
-              print("ex",json.dumps(m[0])[:600])
-              for q in m:
-                  if q.get("sportId") in (10,11,12,14,20) and not q.get("handicap") and any(w in q["marketName"].lower() for w in ("winner","full time result","1x2","moneyline","money line","home/away")) and not q.get("playerProp"): print(q["sportId"],q["marketId"],q["marketName"],q.get("period"),q.get("marketType"),[(o["outcomeId"],o["outcomeName"]) for o in q["outcomes"]])
-          else: print(m)
-          t=get("tournaments",sportId=14); print([(x["tournamentId"],x["tournamentName"]) for x in t if "NCAA" in x["tournamentName"] or "FBS" in x["tournamentName"]])
-          for b in ("kto","estrelabet","bet365"):
-              o=get("odds-by-tournaments",bookmaker=b,tournamentIds="17,31,27625,132,54174",verbosity=3)
-              if isinstance(o,dict): print(b,o); continue
-              from collections import Counter
-              print(b,Counter(f["tournamentId"] for f in o if f.get("bookmakerOdds")))
-              for f in o:
-                  mk=(f.get("bookmakerOdds") or {}).get(b,{}).get("markets",{})
-                  if f["sportId"]==20 or f is o[0]: print(f["participant1Name"],f["participant2Name"],f["startTime"],f["tournamentName"],{k:[p.get("price") for y in v["outcomes"].values() for p in y["players"].values()] for k,v in mk.items() if len(v["outcomes"])<4 and len(k)<4})
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/odds.json
+          git diff --cached --quiet || (git commit -m "Odds de teste" && git push)
