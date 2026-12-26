@@ -23,10 +23,14 @@ export const LEAGUES = {
   // soccer: mandante primeiro, dois tempos e o relógio que sobe
   bra: { url: `${ESPN}/soccer/bra.1/scoreboard`, score: soccerScore, soccer: true },
   eng: { url: `${ESPN}/soccer/eng.1/scoreboard`, score: soccerScore, soccer: true },
-  // cup: jogos de ida e volta; empate no agregado vai direto para os pênaltis, menos na final e nas de "extra"
+  // cup: mata-mata, em jogo único ou em ida e volta; empate vai direto para os pênaltis, menos na final e nas de "extra"
   lib: { url: `${ESPN}/soccer/conmebol.libertadores/scoreboard`, score: soccerScore, soccer: true, cup: true },
   // extra: o empate no agregado tem prorrogação antes dos pênaltis
   ucl: { url: `${ESPN}/soccer/uefa.champions/scoreboard`, score: soccerScore, soccer: true, cup: true, extra: true },
+  sul: { url: `${ESPN}/soccer/conmebol.sudamericana/scoreboard`, score: soccerScore, soccer: true, cup: true },
+  // noExtra: nem a final tem prorrogação (brb = playoffs de acesso da Série B)
+  ...Object.fromEntries([["brb", "bra.2"], ["cdb", "bra.copa_do_brazil"], ["pau", "bra.camp.paulista"], ["car", "bra.camp.carioca"], ["gau", "bra.camp.gaucho"], ["min", "bra.camp.mineiro"]]
+    .map(([lg, path]) => [lg, { url: `${ESPN}/soccer/${path}/scoreboard`, score: soccerScore, soccer: true, cup: true, noExtra: true }])),
   ufc: { url: `${ESPN}/mma/ufc/scoreboard`, read: readUfc, diff: diffUfc, line: ufcLine },
   f1: { url: `${ESPN}/racing/f1/scoreboard`, read: readF1, diff: diffF1, line: f1Line },
   ten: { url: "https://site.api.espn.com/apis/v2/scoreboard/header?sport=tennis", urls: tennisUrls, events: tennisEvents, read: readTennis, diff: diffTennis, line: tennisLine },

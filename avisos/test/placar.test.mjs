@@ -134,6 +134,15 @@ test("copa: quem se classifica, pênaltis e campeão", () => {
   assert.deepEqual(over({ lg: "ucl", leg: 2, agg: [1, 1], period: 4 }), ["Disputa de pênaltis"]);
   assert.deepEqual(over({ lg: "ucl", leg: 2, agg: [1, 2], period: 4 }), []);
   assert.deepEqual(over({ lg: "ucl", leg: 1, agg: [0, 1] }), []);
+  // Copa do Brasil e estaduais: jogo único vai direto aos pênaltis, a final pode ser em ida e volta e a taça de quem caiu cedo não dá título
+  assert.deepEqual(over({ lg: "cdb", slug: "first-round" }), []);
+  assert.deepEqual(titles(g("in", 1, 1, { lg: "cdb", slug: "first-round" }), g("in", 1, 1, { lg: "cdb", slug: "first-round", name: "STATUS_END_PERIOD" })), ["Disputa de pênaltis"]);
+  assert.deepEqual(end(1, 1, { lg: "cdb", slug: "first-round", pens: [5, 3] }), [`${a.name} se classifica`, "5 a 3 nos pênaltis"]);
+  assert.equal(end(0, 1, { lg: "min", slug: "mineiro-2026---final", leg: 1, agg: [0, 1] })[0], `Final: vitória de ${h.name}`);
+  assert.equal(end(0, 1, { lg: "min", slug: "mineiro-2026---final", leg: 2, agg: [3, 1] })[0], `${a.name} é campeão`);
+  assert.deepEqual(over({ lg: "min", slug: "final", leg: 2, agg: [1, 1] }), ["Disputa de pênaltis"]);
+  assert.equal(end(0, 1, { lg: "car", slug: "taca-rio-final" })[0], `Final: vitória de ${h.name}`);
+  assert.equal(end(0, 1, { lg: "sul", slug: "semifinals", leg: 2, agg: [0, 2] })[0], `${h.name} se classifica`);
 });
 
 test("transferências do futebol", () => {

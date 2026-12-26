@@ -33,6 +33,14 @@ PAGES.push("#/f1", "#/f1/construtores", "#/f1/evolucao", "#/f1/resumo", "#/f1/jo
 const ten = read("ten.json"), tenPlan = read("schedule-ten.json").weeks.flatMap((w) => w.games), tenDone = tenPlan.filter((g) => g.w), [tenM, tenW] = ten.conferences.map((c) => c.teams[0].id);
 PAGES.push("#/ten", "#/ten/resumo", "#/ten/jogos", "#/ten/campeoes", "#/ten/numeros", "#/ten/tenistas", "#/temporadas/ten/2007", "#/temporadas/ten/2025", `#/jogador/ten/${tenM}`, `#/time/ten/${tenW}`, "#/jogador/ten/425",
   ...(tenDone.length ? [`#/jogo/ten/${tenDone[0].i}`, `#/jogo/ten/${tenDone.at(-1).i}~${Object.keys(tenDone.at(-1).y).at(-1)}`] : []), `#/jogo/ten/${tenPlan.at(-1).i}`);
+// as outras ligas do Brasil e a Sul-Americana dividem as telas do futebol: as abas, uma temporada antiga, um time, um jogador e um jogo de cada
+const BRASIL = ["brb", "cdb", "sul", "pau", "car", "gau", "min"];
+for (const lg of BRASIL) {
+  const d = read(`${lg}.json`), team = [...d.conferences.flatMap((c) => c.teams), ...(d.others || [])][0], plan = read(`schedule-${lg}.json`).weeks.flatMap((w) => w.games);
+  const old = lg === "brb" ? ["2011"] : Object.keys(read(`cup-${lg}.json`).seasons), who = read(`players-${lg}.json`).find((p) => p.g > 3);
+  PAGES.push(...["", "/resumo", "/jogos", "/mais", ...(lg === "brb" ? [] : ["/playoffs"])].map((x) => `#/${lg}${x}`), `#/temporadas/${lg}/${old[0]}`, `#/tecnicos/${lg}`, `#/estatisticas/${lg}`,
+    `#/time/${lg}/${team.id}`, `#/jogo/${lg}/${plan[0].i}`, `#/jogo/${lg}/${plan.at(-1).i}`, ...(who ? [`#/jogador/${lg}/${who.id}`] : []));
+}
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];
@@ -134,7 +142,7 @@ async function checkOrder(ctx, base, name) {
 async function checkActions(ctx, base, name) {
   // o placar que chega depois aparece no resumo da liga, e a aba escolhida em Líderes continua aberta
   const home = await ctx.newPage();
-  for (const lg of ["nfl", "cfb", "nba", "bra", "eng"]) {
+  for (const lg of ["nfl", "cfb", "nba", "bra", "eng", "cdb", "min"]) {
     await home.goto("about:blank");
     await home.goto(`${base}/#/${lg}/resumo`);
     await home.waitForSelector(".gl.card", { timeout: 15000 }).catch(() => problems.push(`${name} resumo ${lg}: não carregou`));
@@ -154,7 +162,7 @@ async function checkActions(ctx, base, name) {
     if (r) problems.push(`${name} resumo ${lg}: ${r}`);
   }
   // toda liga abre com os próximos jogos; o botão mostra todos ali mesmo, sem passar da tela, e fecha de novo
-  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "ucl", "ufc", "f1", "ten"]) {
+  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "ucl", "ufc", "f1", "ten", ...BRASIL]) {
     await home.goto("about:blank");
     await home.goto(`${base}/#/${lg}/resumo`);
     await home.waitForSelector(".nx", { timeout: 15000 }).catch(() => problems.push(`${name} próximos ${lg}: não apareceu`));

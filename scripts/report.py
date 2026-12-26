@@ -242,13 +242,15 @@ def news(get_json, lg, n=8):
         d = get_json(f"{SITE}/{SLUG[lg]}/news?limit=60{'&' + PT if lg in NATIVE else ''}")
     except Exception:  # noqa: BLE001
         return []
-    out = []
+    out, about = [], futebol.LEAGUES.get(lg, {}).get("words")
     for a in d.get("articles", []):
         url = ((a.get("links") or {}).get("web") or {}).get("href", "")
         if not a.get("headline") or not url or "/betting/" in url or "/fantasy/" in url:
             continue
         if lg in NATIVE and a.get("type") == "Media":
             continue  # vídeo
+        if about and not re.search(rf"\b({about})\b", f"{a['headline']} {a.get('description') or ''}"):
+            continue
         out.append({"headline": a["headline"], "desc": _short(a.get("description")), "url": url.replace("http://", "https://"),
                     "published": a.get("published"), "kind": (_news_kind_pt if lg in NATIVE else _news_kind)(a)})
     # até n de cada tipo
@@ -447,9 +449,11 @@ def nba_report(get_json, nba, prev):
 
 def cup_items(lg, week, teams):
     """Mata-mata: quem passou de fase, quem caiu e o campeão. teams = {id: [sigla, nome, escudo]}."""
-    out, final = [], week["k"] == "fin"
+    out, final = [], week["k"] in ("fin", "cfin")
+    cup = week["n"].split(" · ")[0] if week["k"] == "cfin" else futebol.LEAGUES[lg]["name"]
+    of = "do" if cup.startswith("Troféu") else "da" if week["k"] == "cfin" else futebol.LEAGUES[lg].get("of", "da")
     for g in week["games"]:
-        if not g.get("c") or week["k"].startswith("r-") or (not final and g.get("e") != 2 and not g.get("pk")):
+        if not g.get("c") or week["k"].startswith("r-") or week["k"] in ("reb", "x") or g.get("e") == 1:
             continue
         total = [int(a) + int(b) for a, b in zip(g["s"], g.get("f") or ("0", "0"))]
         score = total if total[0] != total[1] else g.get("pk") or total
@@ -458,7 +462,7 @@ def cup_items(lg, week, teams):
         w = 0 if score[0] > score[1] else 1
         win, lose = teams[g["t"][w]], teams[g["t"][1 - w]]
         line = f"{total[w]} a {total[1 - w]}{' no agregado' if g.get('f') else ''}" + (f", {g['pk'][w]} a {g['pk'][1 - w]} nos pênaltis" if g.get("pk") else "")
-        title = f"{win[1]} é campeão da {futebol.LEAGUES[lg]['name']}" if final else f"{win[1]} eliminou {lose[1]}"
+        title = f"{win[1]} é campeão {of} {cup}" if final else f"{win[1]} eliminou {lose[1]}"
         out.append({"kind": "team", "lg": lg, "id": g["t"][w], "name": win[1], "game": f"{win[0]} x {lose[0]}", "event": g["i"], "cat": "champion" if final else "advance",
                     "score": 60 if final else 16 + (4 if g.get("pk") else 0), "title": title, "line": line})
     return out

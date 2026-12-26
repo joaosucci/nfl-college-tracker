@@ -62,11 +62,12 @@ function reportTopHTML(on, rep) {
   // a mais recente que não seja opinião, lista ("The 26 best...", "Top five...") nem o resumo de um jogo
   const news = mix(lgs.length === 1 ? 2 : 1, (r) => (r.news || []).filter((n) => (n.kind || "other") !== "other" && !/^(the \d+|\d+|top) /i.test(n.headline) && !(r.recaps || []).some((x) => x.headline === n.headline))
     .sort((a, b) => String(b.published).localeCompare(String(a.published))));
+  const seen = new Set(), own = news.filter(([, n]) => !seen.has(n.url) && seen.add(n.url)); // a ESPN repete a mesma notícia nas ligas do clube
   if (!items.length && !games.length && !news.length) return "";
   return `<h2>Principais</h2>
     <div class="rep-top">${items.map(([lg, it]) => reportItemHTML(lg, it, true)).join("")}</div>
     <div class="rep-games">${games.map(([lg, r]) => reportGameHTML(lg, r)).join("")}</div>
-    <div class="rep-top">${news.map(([lg, n]) => `<div class="rep-newsrow tr"><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${lgMark(lg)}<span>${inBoth(n, "headline")}</span></a>${trBtn(n)}</div>`).join("")}</div>`;
+    <div class="rep-top">${own.map(([lg, n]) => `<div class="rep-newsrow tr"><a href="${safeUrl(n.url)}" target="_blank" rel="noopener">${lgMark(lg)}<span>${inBoth(n, "headline")}</span></a>${trBtn(n)}</div>`).join("")}</div>`;
 }
 // Cada parte do report, com um dropdown por liga
 const REPORT_PARTS = [

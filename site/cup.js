@@ -1,14 +1,16 @@
 /* Copas de futebol: mata-mata (chave e lista de confrontos), o resumo da fase atual e as temporadas passadas. Serve para toda liga com "cup" em LEAGUES.
-   Os jogos vêm de data/schedule-<liga>.json com a fase em "k" (scripts/futebol.py): f1, f2, f3 e po = fases preliminares, r-1... = grupos ou fase de liga, kp = playoffs antes das oitavas
-   (Champions), e as de CUP_KO.
+   Os jogos vêm de data/schedule-<liga>.json com a fase em "k" (scripts/futebol.py): f1 a f5 e po = fases preliminares, r-1... = grupos ou fase de liga, kp = playoffs antes das oitavas
+   (Champions e Sul-Americana), as de CUP_KO, csf e cfin = taça dos que caem cedo no estadual, reb = rebaixamento, ac = playoffs de acesso (Série B).
    Um confronto junta os jogos dos mesmos dois times na mesma fase: cupTies() diz o agregado e quem passou. */
 "use strict";
 
 const CUP_KO = ["r16", "qf", "sf", "fin"];
-const CUP_CHAIN = ["kp", ...CUP_KO];
-const CUP_NAMES = { f1: "1ª fase", f2: "2ª fase", f3: "3ª fase", po: "Fase preliminar", kp: "Playoffs", r16: "Oitavas", qf: "Quartas", sf: "Semifinais", fin: "Final" };
-const CUP_OUT = { f1: "Caiu na 1ª fase", f2: "Caiu na 2ª fase", f3: "Caiu na 3ª fase", po: "Caiu na fase preliminar", kp: "Caiu nos playoffs", r16: "Caiu nas oitavas", qf: "Caiu nas quartas", sf: "Caiu na semifinal", fin: "Vice-campeão" };
+const CUP_CHAINS = [["f1", "f2", "f3", "f4", "f5", "po", "kp", ...CUP_KO], ["csf", "cfin"]];
+const CUP_NAMES = { ac: "Playoffs de acesso", csf: "Semifinais", cfin: "Final", f1: "1ª fase", f2: "2ª fase", f3: "3ª fase", f4: "4ª fase", f5: "5ª fase", po: "Fase preliminar", kp: "Playoffs", r16: "Oitavas", qf: "Quartas", sf: "Semifinais", fin: "Final" };
+const CUP_OUT = { f1: "Caiu na 1ª fase", f2: "Caiu na 2ª fase", f3: "Caiu na 3ª fase", f4: "Caiu na 4ª fase", f5: "Caiu na 5ª fase", po: "Caiu na fase preliminar", kp: "Caiu nos playoffs", r16: "Caiu nas oitavas", qf: "Caiu nas quartas", sf: "Caiu na semifinal", fin: "Vice-campeão" };
 const isCup = (lg) => !!LEAGUES[lg].cup;
+const cupName = (lg, k) => `${/^c/.test(k) ? `${LEAGUES[lg].cup.side} · ` : ""}${CUP_NAMES[k]}`;
+const isSide = (k) => /^(csf|cfin|reb|x)$/.test(k || ""); // fora do caminho do título
 const oneTable = (lg) => scGroups(lg).length === 1; // fase de liga: uma tabela só, no lugar dos grupos
 const scGroupName = (name) => { const m = /group (\w+)$/i.exec(name || ""); return m ? `Grupo ${m[1].toUpperCase()}` : name; }; // igual a group_name, em scripts/futebol.py
 
@@ -42,9 +44,12 @@ function cupWeek(lg, g) {
 
 // ------------------------------------------------------------------ confrontos
 /* [{ k, teams: [mandante da ida, visitante], legs: [jogos], goals: [[gols de cada um] por jogo], agg, pens, w: id de quem passou, over }], na ordem das datas.
-   Quem passou: primeiro, quem aparece na fase seguinte; depois agregado, pênaltis e gols fora (regra até 2021). O "winner" da ESPN vem errado às vezes. */
-function cupTies(games) {
+   Quem passou: primeiro, quem aparece na fase seguinte; depois agregado, pênaltis e o desempate da liga: melhor campanha ou gols fora (regra até 2021).
+   O "winner" da ESPN vem errado às vezes. */
+function cupTies(games, lg) {
+  const { campaign } = LEAGUES[lg].cup || {}, seeds = (id) => { const t = teamMap(lg)[id]; return t && +t.gp ? +t.seed || 0 : 0; };
   const byKey = new Map(), fresh = (id, k) => games.some((g) => g.k === k && g.teams.some((t) => t.id === id));
+  const played = new Set(games.map((g) => g.k)), after = (k) => { const c = CUP_CHAINS.find((x) => x.includes(k)) || []; return c.slice(c.indexOf(k) + 1).find((x) => played.has(x)); };
   games.filter((g) => CUP_NAMES[g.k] && g.teams.every(isKnown)).forEach((g) => {
     const key = `${g.k}|${g.teams.map((t) => t.id).sort()}`;
     if (!byKey.has(key)) byKey.set(key, { k: g.k, legs: [] });
@@ -56,31 +61,34 @@ function cupTies(games) {
     t.teams = [home, t.legs[0].teams.find((x) => x !== home)];
     const of = (g, f) => ids.map((id) => f(g.teams.find((x) => x.id === id), g));
     t.goals = t.legs.map((g) => (g.state === "pre" ? null : of(g, (x) => +x.score)));
-    const played = t.goals.filter(Boolean), last = t.legs.at(-1);
-    t.agg = played.length ? [0, 1].map((i) => played.reduce((a, x) => a + x[i], 0)) : null;
+    const scores = t.goals.filter(Boolean), last = t.legs.at(-1);
+    t.agg = scores.length ? [0, 1].map((i) => scores.reduce((a, x) => a + x[i], 0)) : null;
     t.pens = last.pens ? of(last, (x, g) => g.pens[g.teams.indexOf(x)]) : null;
     t.live = t.legs.some(isLiveNow);
-    const next = CUP_CHAIN[CUP_CHAIN.indexOf(t.k) + 1], went = CUP_CHAIN.includes(t.k) && next ? ids.filter((id) => fresh(id, next)) : [];
+    const next = after(t.k), went = next ? ids.filter((id) => fresh(id, next)) : [];
     t.won = last.won; // desistência
     t.why = t.legs.map((g) => g.why).filter(Boolean).join(" · ");
     t.over = !!t.won || went.length === 1 || (t.legs.every((g) => g.completed) && last.leg !== 1); // passou de fase, mesmo com o jogo suspenso
     const away = () => t.legs.reduce((a, g) => of(g, (x) => (x.homeAway === "away" ? +x.score : 0)).map((v, i) => v + a[i]), [0, 0]);
+    const best = () => { const [a, b] = ids.map(seeds); return a && b ? [b, a] : [0, 0]; }; // menor posição na tabela = melhor campanha
     const more = ([a, b]) => (a > b ? ids[0] : b > a ? ids[1] : null);
-    t.w = !t.over ? null : t.won ? t.won : went.length === 1 ? went[0] : more(t.agg) || (t.pens ? more(t.pens) : more(away()));
-    if (t.w && !t.why && !t.pens && t.agg && t.agg[0] === t.agg[1]) t.why = "Gols fora de casa";
+    t.w = !t.over ? null : t.won ? t.won : went.length === 1 ? went[0] : more(t.agg) || (t.pens ? more(t.pens) : more(campaign ? best() : away()));
+    if (t.w && !t.why && !t.pens && t.agg && t.agg[0] === t.agg[1]) t.why = campaign ? "Melhor campanha" : "Gols fora de casa";
     return t;
   });
 }
 const cupHas = (t, id) => t.teams.some((x) => x.id === id);
 
 // ------------------------------------------------------------------ chave
-// order = pares das oitavas na ordem da chave (data/<liga>.json); sem ela, a ordem sai de quem enfrentou quem depois
+// Começa na primeira fase de CUP_KO que a copa teve: oitavas, quartas ou semifinais.
+// order = pares das oitavas na ordem da chave (data/<liga>.json); sem ela, a ordem sai de quem enfrentou quem depois, e a chave só aparece com as semifinais definidas
 function cupBracketHTML(lg, ties, order, key) {
-  const at = CUP_KO.map((k) => ties.filter((t) => t.k === k));
-  if (!at[0].length) return "";
+  const keys = CUP_KO.slice(Math.max(0, CUP_KO.findIndex((k) => ties.some((t) => t.k === k)))), at = keys.map((k) => ties.filter((t) => t.k === k)), last = keys.length - 1;
+  if (last < 1 || !at[0].length || at.some((ts, i) => ts.length > 2 ** (last - i))) return "";
   let top = [];
-  if (order?.length === 8) top = order.map(([a, b]) => at[0].find((t) => cupHas(t, a) && cupHas(t, b)) || null);
+  if (order?.length === 8 && last === 3) top = order.map(([a, b]) => at[0].find((t) => cupHas(t, a) && cupHas(t, b)) || null);
   if (top.filter(Boolean).length !== at[0].length) {
+    if (at[last - 1].length < 2) return "";
     const seen = new Set(), walk = (t, level) => {
       if (seen.has(t)) return;
       seen.add(t);
@@ -88,7 +96,7 @@ function cupBracketHTML(lg, ties, order, key) {
       t.teams.forEach((x) => { const from = at[level - 1].find((y) => cupHas(y, x.id)); if (from) walk(from, level - 1); });
     };
     top = [];
-    for (let level = 3; level >= 0; level--) at[level].forEach((t) => walk(t, level));
+    for (let level = last; level >= 0; level--) at[level].forEach((t) => walk(t, level));
   }
   const side = (t, i) => {
     const x = t.teams[i], now = teamMap(lg)[x.id];
@@ -112,10 +120,10 @@ function cupBracketHTML(lg, ties, order, key) {
     return { ids: t.w ? [t.w] : t.teams.map((x) => x.id), w: t.w && side(t, t.teams.findIndex((x) => x.id === t.w)), match: { a: side(t, a), b: side(t, b), href: href(t), cap: cap(t), live: t.live }, kids };
   };
   const slot = (kid) => (kid?.w ? { team: kid.w.team, score: "" } : { fallback: "A definir" });
-  const [left, right] = [build(2, 0), build(2, 1)];
-  const f = at[3][0], flip = f && (left.ids.includes(f.teams[1].id) || right.ids.includes(f.teams[0].id));
+  const [left, right] = [build(last - 1, 0), build(last - 1, 1)];
+  const f = at[last][0], flip = f && (left.ids.includes(f.teams[1].id) || right.ids.includes(f.teams[0].id));
   const match = f ? { a: side(f, flip ? 1 : 0), b: side(f, flip ? 0 : 1), href: href(f), cap: cap(f), live: f.live } : { a: slot(left), b: slot(right), cap: "" };
-  return bracketHTML({ key, plain: true, left, right, final: { match }, heads: ["Oitavas", "Quartas", "Semifinal"], finalTitle: "Final" });
+  return bracketHTML({ key, plain: true, left, right, final: { match }, heads: ["Oitavas", "Quartas", "Semifinal"].slice(3 - last), finalTitle: "Final" });
 }
 
 // ------------------------------------------------------------------ lista de confrontos
@@ -135,7 +143,7 @@ const cupPhaseHTML = (lg, ties) => `<div class="card ct-list">${ties.some((t) =>
 // as fases que já têm confronto definido, da mais nova para a mais velha
 function cupListHTML(lg, ties) {
   const phases = [...new Set(ties.map((t) => t.k))].reverse();
-  return phases.map((k) => `<h2>${CUP_NAMES[k]}</h2>${cupPhaseHTML(lg, ties.filter((t) => t.k === k))}`).join("");
+  return phases.map((k) => `<h2>${cupName(lg, k)}</h2>${cupPhaseHTML(lg, ties.filter((t) => t.k === k))}`).join("");
 }
 /* Fase de liga em andamento: como ficaria o mata-mata com a tabela de agora. Pelo regulamento da UEFA, 9º ou 10º pega 23º ou 24º, e assim por diante até
    15º e 16º contra 17º e 18º; o sorteio decide qual dos dois. Quem passa enfrenta a dupla já classificada do outro lado da chave: 7º e 8º, até 1º e 2º. */
@@ -149,7 +157,7 @@ function cupForecastHTML(lg) {
 async function renderCup(lg) {
   const here = location.hash;
   if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; }
-  const ties = cupTies(leagueGames(lg));
+  const ties = cupTies(leagueGames(lg), lg);
   const html = ties.length ? `${cupBracketHTML(lg, ties, state[lg].bracket, lg)}${cupListHTML(lg, ties)}` : cupForecastHTML(lg) || '<p class="muted">Os confrontos ainda não foram definidos.</p>';
   if (app.dataset.view === here && renderCup.html === html) return; // atualização automática sem novidade
   app.innerHTML = renderCup.html = html;
@@ -160,19 +168,19 @@ async function renderCup(lg) {
 // ------------------------------------------------------------------ resumo da liga e do time
 // o quadro da fase em que a copa está: os confrontos dela ou, nos grupos, o grupo dos seus times (ou o do próximo jogo)
 function cupHomeCard(lg, card) {
-  const games = leagueGames(lg), now = games.find((g) => g.state !== "post") || games.at(-1);
+  const games = leagueGames(lg).filter((g) => !isSide(g.k)), now = games.find((g) => g.state !== "post") || games.at(-1);
   if (!now) return "";
   if (/^r-/.test(now.k || "")) {
     if (oneTable(lg)) return ""; // o resumo já mostra a classificação
     const groups = scGroups(lg), mine = groups.filter((c) => c.teams.some((t) => favs.has(lg, t.id))), next = groups.filter((c) => c.teams.some((t) => now.teams.some((x) => x.id === t.id)));
     return card("Grupos", `#/${lg}`, "Todos os grupos", (mine.length ? mine : next).slice(0, 2).map((c) => `<h3 class="ct-group">${esc(c.name)}</h3>${scMiniRows(lg, c.teams)}`).join(""));
   }
-  const ties = cupTies(games).filter((t) => t.k === now.k);
+  const ties = cupTies(games, lg).filter((t) => t.k === now.k);
   return card(CUP_NAMES[now.k] || "Mata-mata", `#/${lg}/playoffs`, "Mata-mata", ties.length ? `<div class="gl-pad">${ties.slice(0, 8).map((t) => cupTieHTML(lg, t)).join("")}</div>` : "");
 }
 // até onde o time foi: "Campeão", "Caiu nas quartas" ou ""
 function cupRun(lg, id) {
-  const ties = cupTies(leagueGames(lg)).filter((t) => cupHas(t, id)), last = ties.at(-1);
+  const ties = cupTies(leagueGames(lg), lg).filter((t) => cupHas(t, id) && !isSide(t.k)), last = ties.at(-1);
   if (!last?.w) return "";
   if (last.w === id) return last.k === "fin" ? "Campeão" : "";
   return CUP_OUT[last.k];
@@ -209,18 +217,22 @@ function cupShootoutHTML(d, home, away) {
 async function renderCupSeason(lg, year) {
   const here = location.hash;
   app.innerHTML = `<p class="muted">Carregando a temporada ${seasonName(lg, year)}…</p>`;
-  const espnYear = year <= LEAGUES[lg].cup.shift ? year - 1 : year; // até ali, a ESPN chama a temporada pelo ano anterior
-  const [past, table] = await settle([load(`cup-${lg}`), espn(`${espnStand(lg)}/standings?season=${espnYear}`)]);
+  const { shift, tables } = LEAGUES[lg].cup, espnYear = tables?.[year] ?? (year <= shift ? year - 1 : year); // até "shift", a ESPN chama a temporada pelo ano anterior
+  const [past, table] = await settle([load(`cup-${lg}`), espnYear && espn(`${espnStand(lg)}/standings?season=${espnYear}`)]);
   if (location.hash !== here) return;
   const s = past?.seasons?.[year];
-  const groups = (table?.children || []).map((c) => ({ name: scGroupName(c.name), teams: c.standings.entries.map(scStandRow).sort((a, b) => a.seed - b.seed) }));
+  let groups = (table?.children || []).map((c) => ({ name: scGroupName(c.name), teams: c.standings.entries.map(scStandRow).sort((a, b) => a.seed - b.seed) }));
+  if (groups.some((c) => c.teams.some((t) => !+t.gp))) groups = []; // tabela que a ESPN não preencheu
+  if (new Set(groups.map((c) => c.name)).size < groups.length) groups.forEach((c, i) => { c.name = `Grupo ${"ABCDEFGHIJKL"[i]}`; });
   if (!s && !groups.length) { app.innerHTML = '<p class="muted">Não consegui carregar esta temporada agora.</p>'; return; }
-  const ties = s ? cupTies(scheduleGames({ teams: past.teams, weeks: s.weeks })) : [], fin = ties.find((t) => t.k === "fin");
+  const ties = s ? cupTies(scheduleGames({ teams: past.teams, weeks: s.weeks }), lg) : [], fin = ties.find((t) => t.k === "fin");
   const champ = fin?.teams.find((t) => t.id === fin.w), vice = fin?.teams.find((t) => t !== champ), now = teamMap(lg);
-  const flip = champ === fin?.teams[1], score = fin && (flip ? [...fin.agg].reverse() : fin.agg), pens = fin?.pens && (flip ? [...fin.pens].reverse() : fin.pens);
-  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${score[0]} a ${score[1]} ${pens ? `e ${pens[0]} a ${pens[1]} nos pênaltis ` : ""}contra ${esc(vice.name)}</div>${s.top ? `<div class="muted">Artilheiro: <b>${esc(s.top[0])}</b>, ${s.top[1]} gols</div>` : ""}</div></div>` : ""}
+  const flip = champ === fin?.teams[1], score = fin?.agg && (flip ? [...fin.agg].reverse() : fin.agg), pens = fin?.pens && (flip ? [...fin.pens].reverse() : fin.pens);
+  // a zona de cada um é a primeira fase do mata-mata que ele jogou
+  const FIRST = { kp: "kp", r16: "oit", qf: "qua", sf: "sem" }, zonesOf = (teams) => Object.fromEntries(teams.map((t, i) => [t.seed || i + 1, FIRST[Object.keys(FIRST).find((k) => ties.some((x) => x.k === k && cupHas(x, t.id)))]]).filter(([, z]) => z));
+  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${score ? `${score[0]} a ${score[1]} ${pens ? `e ${pens[0]} a ${pens[1]} nos pênaltis ` : ""}contra ${esc(vice.name)}${fin.why ? ` · ${esc(fin.why)}` : ""}` : esc(fin.why)}</div>${s.top ? `<div class="muted">Artilheiro: <b>${esc(s.top[0])}</b>, ${s.top[1]} gols</div>` : ""}</div></div>` : ""}
     ${cupBracketHTML(lg, ties, null, `${lg}-${year}`)}
-    ${groups.length ? `<h2>Fase de ${groups.length > 1 ? "grupos" : "liga"}</h2><div class="${groups.length > 1 ? "sc-groups" : ""}">${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams, { zones: groups.length > 1 ? { 1: "oit", 2: "oit" } : state[lg].zones }).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}</div>` : ""}
+    ${groups.length ? `<h2>${groups.length > 1 ? "Fase de grupos" : LEAGUES[lg].split ? "Fase de liga" : "1ª fase"}</h2><div class="${groups.length > 1 ? "sc-groups" : ""}">${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams, { zones: zonesOf(c.teams) }).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}</div>` : ""}
     ${ties.length ? cupListHTML(lg, ties) : ""}`;
   bindBrackets(app);
 }

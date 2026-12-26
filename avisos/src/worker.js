@@ -17,7 +17,8 @@ const LATE = 4 * 3600e3; // jogo atrasado: até quando insistir
 const GAP = 5 * 60e3; // sem consultar há mais que isso, pontos antigos não viram aviso
 const CONFIRM = 20e3; // placar que diminui só vale se continuar assim
 const MAX_SUBS = 40; // o João e umas poucas pessoas; o site é público, e isto impede um estranho de gastar o plano grátis
-const MAX_SENDS = 40; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
+const MAX_CALLS = 48; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
+const MAX_SENDS = 40;
 const TYPES = ["soon", "start", "score", "quarter", "close", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
 const TTL = { soon: 900, start: 600, quarter: 600, close: 300, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, test: 300 };
@@ -253,7 +254,7 @@ export class Vigia extends DurableObject {
   async flush() {
     const now = Date.now();
     const jobs = this.outbox.filter((j) => j.until > now && this.subs.some((s) => s.endpoint === j.sub.endpoint));
-    this.outbox = jobs.splice(MAX_SENDS);
+    this.outbox = jobs.splice(Math.max(1, Math.min(MAX_SENDS, MAX_CALLS - (this.calls || 0)))); // o resto vai na próxima, logo em seguida
     let logged = false;
     // em lotes de 6, o limite de conexões ao mesmo tempo
     for (let i = 0; i < jobs.length; i += 6) await Promise.all(jobs.slice(i, i + 6).map(async (j) => {
@@ -285,6 +286,7 @@ export class Vigia extends DurableObject {
     const now = Date.now();
     // marca a próxima antes de tudo: se algo falhar no meio, a vigia continua
     await this.ctx.storage.setAlarm(now + FAST);
+    this.calls = 0;
     const leagues = Object.keys(LEAGUES).filter((lg) => this.rotina.on || this.asked(lg, GAME_TYPES)); // a rotina vigia todos os jogos
     const feeds = FEEDS.filter((f) => this.asked(f.lg, [f.type])).map((f) => ({ ...f, every: this.env.FEED_MS || f.every })); // FEED_MS: só nos testes
     const live = new Set([...this.games.values()].filter((g) => (this.isOn(g, now) || this.isDue(g, now)) && this.watched(g)).map((g) => g.lg));
@@ -316,12 +318,14 @@ export class Vigia extends DurableObject {
     const due = this.subs.filter((s) => wantsMorning(s.hours) && nextMorning(s.hours, s.done, now) <= now);
     if (!due.length) return next();
     if (now < (this.morningRetry || 0)) return this.morningRetry;
+    if (this.calls > MAX_CALLS / 2) return now + FAST; // as consultas desta vez já foram muitas: o resumo sai na próxima
     const teams = new Map(due.map((s) => [s, new Set([...s.hours.times, ...Object.keys(s.rules).filter((k) => /:\d+$/.test(k))])]));
     const games = new Map(); // a etapa da F1 vem inteira: ficam só as sessões de ontem
     let failed = false;
     for (const lg of Object.keys(LEAGUES)) {
       if (![...teams.values()].some((t) => [...t].some((k) => k.startsWith(`${lg}:`)))) continue;
       try {
+        this.calls++;
         const r = await fetch(yesterdayUrl(lg, now), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         for (const e of eventsOf(lg, await r.json())) { try { for (const g of readEvent(lg, e)) if (now - Date.parse(g.date) < 34 * 3600e3) games.set(`${lg}:${g.id}`, g); } catch { /* jogo sem dados */ } }
@@ -350,6 +354,7 @@ export class Vigia extends DurableObject {
   async feed(f) {
     const now = this.feedTried[f.name] = Date.now();
     const load = async (url) => {
+      this.calls++;
       const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10e3) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
@@ -393,6 +398,7 @@ export class Vigia extends DurableObject {
     try {
       const own = this.env[`URL_${lg}`];
       events = (await Promise.all((own ? [own] : LEAGUES[lg].urls?.(t0) || [LEAGUES[lg].url]).map(async (url) => {
+        this.calls++;
         const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8e3) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return eventsOf(lg, await r.json());
