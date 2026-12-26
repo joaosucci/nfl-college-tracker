@@ -154,7 +154,7 @@ class Ids:
         self.by_name, self.found = {}, dict(old)
         for c in league.get("conferences", []):
             for t in c["teams"]:
-                self.by_name.setdefault(self.key(t["name"]), []).append((c["abbr"], t["id"]))
+                self.by_name.setdefault(self.key(t["name"]), []).append((c["k"], t["id"]))
 
     @staticmethod
     def key(name: str) -> str:
@@ -180,12 +180,13 @@ def main() -> int:
     if old.get("updated") and now - dt.datetime.fromisoformat(old["updated"]) < dt.timedelta(hours=HOURS) and "--force" not in sys.argv:
         print(f"UFC: ranking de menos de {HOURS} horas, nada a fazer")
         return 0
+    whole = True  # sem as duas páginas a data não muda, para tentar de novo na próxima rodada
     ids = Ids(load_saved("ufc.json"), old.get("ids", {}))
     text = article("UFC_rankings")
     got = ranking(text)
     if len(got) < 11 or sum(len(v) for v in got.values()) < 120:
         print(f"UFC: ranking com {len(got)} quadros, mantém o anterior")
-        got = old.get("ranks", {})
+        whole, got = False, old.get("ranks", {})
         released = old.get("released", "")
     else:
         released = day_of((re.search(r"Rankings released on ([^.]*?),? after", text) or ["", ""])[1])
@@ -196,13 +197,14 @@ def main() -> int:
     hist = champions(article("List_of_UFC_champions"))
     if len(hist) < 11:
         print(f"UFC: campeões de {len(hist)} categorias, mantém o anterior")
+        whole = False
     else:
         for k, rs in hist.items():
             for r in rs:
                 if "n" in r:
                     r["id"] = ids.get(r["n"], k)
         reigns = hist
-    write("rankings-ufc.json", {"updated": now.isoformat(timespec="seconds"), "released": released, "ranks": got, "ids": ids.found})
+    write("rankings-ufc.json", {"updated": now.isoformat(timespec="seconds") if whole else old.get("updated", ""), "released": released, "ranks": got, "ids": ids.found})
     write("champions-ufc.json", reigns)
     lost = sorted({r["n"] for rs in [*got.values(), *reigns.values()] for r in rs if r.get("n") and not r.get("id")})
     print(f"UFC: {sum(len(v) for v in got.values())} no ranking, {sum(len(v) for v in reigns.values())} reinados; sem id: {', '.join(lost) or 'ninguém'}")

@@ -59,7 +59,7 @@ jobs:
           python scripts/update_stadiums.py || true
           python scripts/update_depth.py || true
           python scripts/update_athletes.py || true
-          python scripts/update_ufc.py || true
+          python scripts/update_ufc.py || echo "::warning::update_ufc.py falhou: ranking e campeões do UFC não atualizaram"
           python scripts/update_portal.py || true
           python scripts/update_transfers.py || true
           python scripts/update_draft.py || true
