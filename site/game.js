@@ -35,10 +35,10 @@ function teamColor(lg, t) {
   const c = TEAM_COLORS[lg]?.[t?.id] || teamMap(lg)[t?.id]?.color || t?.color;
   return /^[0-9a-f]{6}$/i.test(c || "") ? `#${c}` : "var(--muted)";
 }
-function winProbSVG(d, home, away, lg) {
-  const wp = d.winprobability || [];
-  if (wp.length < 2) return "";
-  // tempo de jogo de cada jogada: o eixo já tem o tamanho dos 4 quartos e a linha avança conforme o jogo passa
+// chance de vitória com o tempo de jogo de cada ponto (segundos desde o kickoff), sempre em ordem.
+// No college a ESPN às vezes manda uma jogada no lugar errado da lista ou com o relógio de outro quarto (quase sempre timeout):
+// fica a maior sequência em que o relógio só avança, e o que sobra fora dela não entra
+function winProbPoints(d) {
   const when = {};
   (d.drives?.previous || []).concat(d.drives?.current ? [d.drives.current] : []).forEach((dr) => (dr.plays || []).forEach((p) => {
     const q = p.period?.number || 1;
@@ -46,31 +46,70 @@ function winProbSVG(d, home, away, lg) {
     if (left == null && p.clock?.displayValue) { const [m, s2] = p.clock.displayValue.split(":").map(Number); left = m * 60 + (s2 || 0); }
     when[p.id] = (q - 1) * 900 + (900 - Math.min(900, left ?? 900));
   }));
-  let lastT = 0;
-  const pts0 = wp.map((w) => { const t = when[w.playId]; if (t != null) lastT = Math.max(lastT, t); return { t: t ?? lastT, p: w.homeWinPercentage }; });
+  const all = (d.winprobability || []).map((w) => ({ id: w.playId, t: when[w.playId], p: w.homeWinPercentage }));
+  const timed = all.filter((x) => x.t != null), size = [], prev = [];
+  let end = -1;
+  timed.forEach((x, i) => {
+    size[i] = 1; prev[i] = -1;
+    for (let j = 0; j < i; j++) if (timed[j].t <= x.t && size[j] >= size[i]) { size[i] = size[j] + 1; prev[i] = j; }
+    if (end < 0 || size[i] >= size[end]) end = i;
+  });
+  const keep = new Set();
+  for (let i = end; i >= 0; i = prev[i]) keep.add(timed[i]);
+  let last = 0;
+  // ponto sem jogada (o mais recente, ou o do fim do jogo) fica no tempo do anterior
+  return all.filter((x) => x.t == null || keep.has(x)).map((x) => ({ ...x, t: (last = x.t ?? last) }));
+}
+const wpLead = (home, away, p) => (p >= 0.5 ? [home, Math.round(p * 100)] : [away, Math.round((1 - p) * 100)]);
+function winProbSVG(d, home, away, lg) {
+  const pts0 = winProbPoints(d);
+  if (pts0.length < 2) return "";
+  // o eixo já tem o tamanho dos 4 quartos e a linha avança conforme o jogo passa
+  const lastT = pts0[pts0.length - 1].t;
   const nQ = Math.max(4, Math.ceil(lastT / 900));
   const total = nQ * 900;
   const W = 1000, H = 220;
   const X = (t) => (t / total) * W, Y = (p) => H - p * H;
   const pts = pts0.map((x) => `${X(x.t).toFixed(1)},${Y(x.p).toFixed(1)}`);
   const line = `M${pts.join("L")}`;
-  const endX = X(pts0[pts0.length - 1].t).toFixed(1);
+  const endX = X(lastT).toFixed(1);
   const area = `${line}L${endX},${H / 2}L0,${H / 2}Z`;
   const hc = teamColor(lg, home.team), ac = teamColor(lg, away.team);
-  const lastWp = wp[wp.length - 1].homeWinPercentage;
-  const lead = lastWp >= 0.5 ? [home, lastWp] : [away, 1 - lastWp];
+  const lastWp = pts0[pts0.length - 1].p;
+  const [H1, A1] = [home.team.abbreviation, away.team.abbreviation], lead = wpLead(H1, A1, lastWp);
   const qs = Array.from({ length: nQ }, (_, i) => i);
   return `<details class="sec" open><summary><h2>Chance de vitória</h2></summary>
-    ${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<p class="muted small">Agora: <b>${esc(lead[0].team.abbreviation)} ${Math.round(lead[1] * 100)}%</b></p>` : ""}
-    <div class="wp-wrap"><div class="wp-lab top">${esc(home.team.abbreviation)} 100%</div><div class="wp-lab bot">${esc(away.team.abbreviation)} 100%</div>
+    ${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<p class="muted small">Agora: <b>${esc(lead[0])} ${lead[1]}%</b></p>` : ""}
+    <div class="wp-wrap" data-wp="${esc(JSON.stringify({ home: H1, away: A1, total, pts: pts0.map((x) => [Math.round(x.t), +x.p.toFixed(3)]) }))}"><div class="wp-lab top">${esc(home.team.abbreviation)} 100%</div><div class="wp-lab bot">${esc(away.team.abbreviation)} 100%</div>
     <svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       <defs><clipPath id="wp-top"><rect x="0" y="0" width="${W}" height="${H / 2}"/></clipPath><clipPath id="wp-bot"><rect x="0" y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
       <path d="${area}" fill="${hc}" opacity=".35" clip-path="url(#wp-top)"/><path d="${area}" fill="${ac}" opacity=".35" clip-path="url(#wp-bot)"/>
       <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/>
       ${qs.map((i) => `${i ? `<line x1="${X(i * 900)}" x2="${X(i * 900)}" y1="0" y2="${H}" class="q"/>` : ""}`).join("")}
       <path d="${line}" fill="none" class="ln" vector-effect="non-scaling-stroke"/>
-    </svg><div class="wp-over">${qs.map((i) => `<span style="left:${(i / nQ) * 100}%">${qLabel(i + 1)}</span>`).join("")}${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<i style="left:${(endX / W) * 100}%;top:${(Y(lastWp) / H) * 100}%"></i>` : ""}</div></div></details>`;
+    </svg><div class="wp-over">${qs.map((i) => `<span style="left:${(i / nQ) * 100}%">${qLabel(i + 1)}</span>`).join("")}${d.header?.competitions?.[0]?.status?.type?.state === "in" ? `<i style="left:${(endX / W) * 100}%;top:${(Y(lastWp) / H) * 100}%"></i>` : ""}</div><div class="wp-scrub" data-loaded="1" hidden><i></i><span></span></div></div></details>`;
 }
+// mouse em cima ou dedo no gráfico: linha no tempo com a chance daquele momento
+function wpScrub(e) {
+  const box = e.target.closest?.("[data-wp]"), on = box && !/^pointer(up|cancel)$/.test(e.type);
+  document.querySelectorAll(".wp-scrub:not([hidden])").forEach((x) => { if (!on || x.parentElement !== box) x.hidden = true; });
+  if (!on || (e.pointerType === "mouse" && e.type === "pointerdown")) return;
+  const { home, away, total, pts } = JSON.parse(box.dataset.wp), mark = box.querySelector(".wp-scrub"), r = box.querySelector("svg.wp").getBoundingClientRect();
+  const t = Math.max(pts[0][0], Math.min(pts[pts.length - 1][0], ((e.clientX - r.left) / r.width) * total));
+  // mesmo ponto da linha desenhada; com várias jogadas no mesmo tempo, vale a última
+  const i = pts.findIndex((x) => x[0] > t), b = pts[i], a = pts[(i < 0 ? pts.length : i) - 1];
+  const p = b ? a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]) : a[1];
+  const q = Math.min(total / 900, Math.floor(t / 900) + 1), left = Math.round(q * 900 - t), [who, pc] = wpLead(home, away, p);
+  mark.hidden = false;
+  mark.style.left = `${box.querySelector(".wp-over").offsetLeft + (t / total) * r.width}px`;
+  mark.firstChild.style.top = `${(1 - p) * 100}%`;
+  const tip = mark.lastChild;
+  tip.innerHTML = `<b>${esc(who)} ${pc}%</b> ${qLabel(q)} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  const w = tip.offsetWidth / 2, x = mark.offsetLeft; // o texto não passa da borda
+  tip.style.left = `${Math.max(w + 4, Math.min(box.clientWidth - w - 4, x)) - x}px`;
+}
+["pointermove", "pointerdown", "pointerup", "pointercancel"].forEach((k) => document.addEventListener(k, wpScrub));
+document.documentElement.addEventListener("pointerleave", wpScrub);
 function driveField(dr, isAway, color, res = "", defColor = "") {
   const s = dr.start?.yardLine, e = dr.end?.yardLine;
   if (s == null) return "";

@@ -9,7 +9,7 @@ const hlPlainKick = (p) => /kickoff/i.test(p.type?.text || "") && !p.scoringPlay
 
 // devolve [{ i, before, after }] em ordem de jogo; i é a posição em plays (as jogadas que o campo sabe animar)
 function pickHighlights(d, plays, lg) {
-  const wp = new Map((d.winprobability || []).map((w) => [w.playId, w.homeWinPercentage]));
+  const wp = new Map(winProbPoints(d).map((w) => [w.id, w.p]));
   const pos = new Map(plays.map((p, i) => [p.id, i]));
   const list = [];
   // na prorrogação do college a chance da ESPN pula de 0% para 47% entre uma jogada e outra: lá valem os lances que decidem
