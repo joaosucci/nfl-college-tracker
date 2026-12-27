@@ -52,7 +52,7 @@ function fourthDown(s) {
   const good = mean4(m4.beyond[i].map((b) => { const yl = s.yl - togo - b; return yl <= 0 ? wpTouchdown(s, 6) : wpFirst({ ...s, yl }, run); }));
   const fail = wpLost(s, Math.max(1, 100 - s.yl + Math.min(m4.short[i], togo - 1)), 6);
   const make = fgProb(s.yl), out = { go: conv * good + (1 - conv) * fail, conv, fg: null, make, punt: null };
-  if (make > 0.05) out.fg = make * wpLost(s, m4.kick, 6, s.sd + 3) + (1 - make) * wpLost(s, Math.min(80, Math.max(1, 100 - s.yl - 8)), 6);
+  if (make > 0.25) out.fg = make * wpLost(s, m4.kick, 6, s.sd + 3) + (1 - make) * wpLost(s, Math.min(80, Math.max(1, 100 - s.yl - 8)), 6);
   if (s.yl > 32) {
     const P = m4.punt, k = Math.max(0, Math.min(P.length - 1.001, (s.yl - P[0][0]) / 5)), a = P[Math.floor(k)][1], b = P[Math.floor(k) + 1][1], f = k % 1;
     out.punt = mean4(a.map((v, j) => wpLost(s, v + (b[j] - v) * f, 9)));
