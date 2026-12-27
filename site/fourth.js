@@ -80,8 +80,14 @@ function fourthGame(d, home, away) {
     const q = p.period?.number || 1, h = q > 2 ? 2 : 1, st = p.start || {}, id = st.team?.id, yl = toGoal4(st, [home, away].find((c) => c.team.id === id)?.team);
     if (h !== half) { half = h; used[H] = used[away.team.id] = 0; }
     const s = st.down === 4 && yl > 0 && q <= 4 && id in used ? at(id, q, p.clock?.displayValue, st.distance, yl) : null;
-    const t = /^\s*Timeout #(\d) by (\w+)/.exec(p.text || "");
-    if (t) { const abbr = { LA: "LAR", WAS: "WSH", BLT: "BAL", CLV: "CLE", HST: "HOU", ARZ: "ARI" }[t[2]] || t[2], who = [home, away].find((c) => c.team.abbreviation === abbr); if (who) used[who.team.id] = Math.min(3, +t[1]); }
+    if (s && p.scoringPlay) s.gs += 5; // nos pontos o relógio da ESPN é o do fim da jogada
+    // pedido de tempo, ou desafio perdido ("Washington challenged the ... (Timeout #1.)")
+    const t = /^\s*Timeout #(\d) by (\w+)/.exec(p.text || ""), ch = !t && /([\w. ]+) challenged the .*\(Timeout #(\d)/.exec(p.text || "");
+    if (t || ch) {
+      const abbr = t && ({ LA: "LAR", WAS: "WSH", BLT: "BAL", CLV: "CLE", HST: "HOU", ARZ: "ARI" }[t[2]] || t[2]);
+      const who = [home, away].find((c) => (t ? c.team.abbreviation === abbr : ch[1].endsWith(c.team.displayName) || ch[1].endsWith(c.team.location)));
+      if (who) used[who.team.id] = Math.min(3, +(t ? t[1] : ch[2]));
+    }
     hs = p.homeScore ?? hs; as = p.awayScore ?? as;
     return { p, s, id };
   });
@@ -115,7 +121,7 @@ function fourthList(d, home, away) {
       <div class="fourth-opts">${FOURTH_KINDS.filter(([k]) => o[k] != null).map(([k, name]) => `<span class="${k === did ? "did" : ""}">${name} <b>${pct4(o[k])}</b></span>`).join("")}</div></div>
       ${lost >= NEAR4 ? `<span class="fourth-lost">${signed(-lost * 100, 1)}</span>` : '<span class="fourth-ok" role="img" aria-label="Boa escolha">✓</span>'}</li>`;
   }).filter(Boolean).reverse();
-  return rows.length ? `<details class="sec" open><summary><h2>4ª descida <span class="muted small">· chance de vitória em cada escolha</span></h2></summary><ul class="card fourth-list">${rows.join("")}</ul></details>` : "";
+  return rows.length ? `<details class="sec" open><summary><h2>4ª descida <span class="muted small">· chance de vitória em cada escolha</span></h2></summary><ul class="card fourth-list">${rows.join("")}</ul><p class="muted small">Dados: ${NFLVERSE}.</p></details>` : "";
 }
 
 if (typeof module !== "undefined") module.exports = { fourthDown, toGoal4, set: (d) => { m4 = d; } };
