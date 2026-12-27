@@ -111,7 +111,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
 
   gone = true; // desinstalou: a inscrição some
   await post("/teste", { sub: phones.fan.sub });
-  const s = await (await mf.dispatchFetch("http://x/status")).json();
+  const s = await (await mf.dispatchFetch("http://x/status", { method: "POST", body: JSON.stringify({ code: "SEGREDO123" }) })).json();
   assert.equal(s.aparelhos, 2);
   assert.ok(!JSON.stringify(s).includes("push.apple.com") && !JSON.stringify(s).includes(code));
 });

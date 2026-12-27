@@ -1,0 +1,62 @@
+name: Recuperar dados
+
+on:
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: O que recuperar (o ensaio não mexe em nada de verdade)
+        type: choice
+        options: [ensaio, contas, avisos]
+        default: ensaio
+      quando:
+        description: "Hora de Brasília para onde voltar, ex. 2027-01-10 14:30 (até 30 dias)"
+        type: string
+      marca:
+        description: Ou o código "desfazer" de uma volta anterior
+        type: string
+      valer:
+        description: Voltar de verdade (sem marcar, só conta as linhas)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: avisos # nunca junto com uma publicação do serviço
+  cancel-in-progress: false
+
+jobs:
+  recuperar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ALVO: ${{ inputs.alvo }}
+      QUANDO: ${{ inputs.quando }}
+      MARCA: ${{ inputs.marca }}
+      VALER: ${{ inputs.valer }}
+    defaults:
+      run:
+        working-directory: avisos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Criar a chave de 20 minutos
+        run: |
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          CHAVE="$(date +%s)000.$(openssl rand -hex 32)"
+          echo "::add-mask::$CHAVE"
+          echo "CHAVE=$CHAVE" >> "$GITHUB_ENV"
+          printf '%s' "$CHAVE" | npx wrangler secret put RECUPERAR
+      - name: Recuperar
+        run: node recuperar.mjs
+      - name: Apagar a chave
+        if: always()
+        run: |
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          echo y | npx wrangler secret delete RECUPERAR

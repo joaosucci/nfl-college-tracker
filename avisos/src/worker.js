@@ -8,6 +8,7 @@ import { CORS, json } from "./http.js";
 import { accounts, accountOf, Contas } from "./contas.js";
 import { Rotina, GAME_EVERY } from "./rotina.js";
 import { toHours, inQuiet, wantsMorning, morningOf, nextMorning, morningText, yesterdayUrl, dayOf } from "./manha.js";
+import { Rewind, recover } from "./recuperar.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -34,8 +35,9 @@ export default {
     const vigia = env.VIGIA.get(env.VIGIA.idFromName("unico"));
     try {
       if (req.method === "GET" && path === "/chave") return json({ key: await vigia.key() });
-      if (req.method === "GET" && path === "/status") return json(await vigia.status());
-      if (req.method !== "POST" || !["/sync", "/sair", "/teste", "/simular", "/dono"].includes(path)) return json({ error: "não existe" }, 404);
+      if (req.method === "GET" && path === "/status") { await vigia.status(); return json({ ok: true }); } // acorda a vigia; os detalhes pedem o código do dono
+      if (req.method === "POST" && path === "/recuperar") return recover(req, env);
+      if (req.method !== "POST" || !["/sync", "/sair", "/teste", "/simular", "/dono", "/status"].includes(path)) return json({ error: "não existe" }, 404);
       const text = await req.text();
       if (text.length > 60e3) return json({ error: "grande demais" }, 413);
       let body;
@@ -50,7 +52,7 @@ export default {
   },
 };
 
-export class Vigia extends DurableObject {
+export class Vigia extends Rewind(DurableObject) {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -107,6 +109,8 @@ export class Vigia extends DurableObject {
     return { agora: new Date().toISOString(), aparelhos: this.subs.length, proxima: alarm && new Date(alarm).toISOString(), ligas: this.info, rotina: this.rotina.status(), avisos: this.log };
   }
 
+  forgetGames() { this.sql.exec("DELETE FROM games"); this.games.clear(); }
+
   // dono e uso do dia de um aparelho; "change" grava
   personKey(s) { return s.account ? `g:${s.account}` : s.code; }
   person(s, change) {
@@ -157,6 +161,10 @@ export class Vigia extends DurableObject {
 
   async post(path, b, ip, account) {
     if (path === "/simular") return this.simulate(b);
+    if (path === "/status") {
+      if (!this.allow(`dono:${ip}`, 10, 3600e3)) return [429, { error: "muitas tentativas" }];
+      return clean(b?.code) === clean(this.ownerCode) ? [200, await this.status()] : [403, { error: "código errado" }];
+    }
     const endpoint = b?.sub?.endpoint;
     if (typeof endpoint !== "string" || endpoint.length > 1000 || !pushHost(endpoint)) return [400, { error: "inscrição inválida" }];
     const old = this.subs.find((s) => s.endpoint === endpoint);

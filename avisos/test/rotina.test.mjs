@@ -82,7 +82,7 @@ test("no Worker: vigia o jogo mesmo sem ninguém inscrito e pede a atualização
   let now = event("in", 7, 0);
   const asked = [];
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { GITHUB_KEY: "chave\n", ROTINA_MS: 1000, SITE: "https://x/" },
+    modules: true, script: outputFiles[0].text, compatibilityDate: "2026-12-01", bindings: { GITHUB_KEY: "chave\n", ROTINA_MS: 1000, OWNER_CODE: "DONO1234", SITE: "https://x/" },
     durableObjects: { VIGIA: { className: "Vigia", useSQLite: true }, CONTAS: { className: "Contas", useSQLite: true } },
     async outboundService(req) {
       const u = new URL(req.url);
@@ -92,9 +92,11 @@ test("no Worker: vigia o jogo mesmo sem ninguém inscrito e pede a atualização
     },
   }));
   t.after(() => mf.dispose());
-  const status = async () => (await mf.dispatchFetch("http://x/status")).json();
+  const status = async (code = "dono-1234") => (await mf.dispatchFetch("http://x/status", { method: "POST", body: JSON.stringify({ code }) })).json();
   const until = async (f) => { for (let i = 0; i < 100; i++, await new Promise((r) => setTimeout(r, 200))) if (await f()) return; assert.fail("tempo esgotado"); };
-  await status(); // acorda
+  // aberto a todos: acorda a vigia e não conta nada; os detalhes, só com o código do dono
+  assert.deepEqual(await (await mf.dispatchFetch("http://x/status")).json(), { ok: true });
+  assert.deepEqual(await status("outro"), { error: "código errado" });
   await until(async () => (await status()).ligas.nfl?.aoVivo === 1);
   now = event("post", 7, 0);
   await until(() => asked.length > 0);

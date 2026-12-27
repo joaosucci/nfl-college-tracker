@@ -8,6 +8,7 @@
 // pessoa o digita no app. O segredo impede que um código visto por outra pessoa sirva para ela entrar.
 import { DurableObject } from "cloudflare:workers";
 import { json } from "./http.js";
+import { Rewind } from "./recuperar.js";
 import { seasonOf, maxAge, fetchWildCard, validPicks, cleanName } from "./bolao.js";
 import { loadFantasy, replay, refusal, hide } from "./fantasy.js";
 
@@ -103,7 +104,7 @@ async function readToken(token, clientId, nonce) {
   return { id: String(c.sub), email: String(c.email || ""), name: String(c.name || c.email || "").slice(0, 100), pic: PIC.test(c.picture) ? c.picture : null };
 }
 
-export class Contas extends DurableObject {
+export class Contas extends Rewind(DurableObject) {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
