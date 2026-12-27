@@ -156,7 +156,7 @@ function cupForecastHTML(lg) {
 }
 async function renderCup(lg) {
   const here = location.hash;
-  if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; }
+  if (!schedule.base[lg]) { app.innerHTML = waitHTML(); await loadSchedule([lg]); if (location.hash !== here) return; }
   const ties = cupTies(leagueGames(lg), lg);
   const html = ties.length ? `${cupBracketHTML(lg, ties, state[lg].bracket, lg)}${cupListHTML(lg, ties)}` : cupForecastHTML(lg) || '<p class="muted">Os confrontos ainda não foram definidos.</p>';
   if (app.dataset.view === here && renderCup.html === html) return; // atualização automática sem novidade
@@ -216,7 +216,7 @@ function cupShootoutHTML(d, home, away) {
 // ------------------------------------------------------------------ temporadas passadas
 async function renderCupSeason(lg, year) {
   const here = location.hash;
-  app.innerHTML = `<p class="muted">Carregando a temporada ${seasonName(lg, year)}…</p>`;
+  app.innerHTML = waitHTML();
   const { shift, tables } = LEAGUES[lg].cup, espnYear = tables?.[year] ?? (year <= shift ? year - 1 : year); // até "shift", a ESPN chama a temporada pelo ano anterior
   const [past, table] = await settle([load(`cup-${lg}`), espnYear && espn(`${espnStand(lg)}/standings?season=${espnYear}`)]);
   if (location.hash !== here) return;

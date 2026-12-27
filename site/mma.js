@@ -157,7 +157,7 @@ function mmaFight(f, open = false, past = false) {
 // ------------------------------------------------------------------ página do evento
 async function renderMmaEvent(lg, id) {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando evento…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const [cards, years] = await Promise.all([mmaFile("cards"), mmaFile("past"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const known = () => leagueGames(lg).find((g) => g.id === id);
@@ -205,7 +205,7 @@ const mmaBox = (title, href, more, body, cls = "") => (body ? `<section class="c
 const mmaPerson = (n, id, name, sub, value = "") => { const x = `<span class="top-n">${n}</span>${mmaPic(id, name)}<span class="top-name"><b>${esc(name)}</b>${sub ? `<span class="muted small">${sub}</span>` : ""}</span><strong>${value}</strong>`; return id ? `<a class="top-row mma-row" href="${mmaHref(id)}">${x}</a>` : `<div class="top-row mma-row">${x}</div>`; };
 async function renderMmaHome(lg) {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const [rep, cards, ranks] = await Promise.all([loadReport(), mmaFile("cards"), mmaLoadRanks(), loadSchedule([lg]), loadOdds()]);
   if (location.hash !== here) return;
   const games = leagueGames(lg).filter((g) => !g.status), next = games.filter((g) => g.state !== "post"), last = games.filter((g) => g.completed).at(-1), show = next.find((g) => cards.events?.[g.id]?.length);
@@ -374,7 +374,7 @@ document.addEventListener("click", (e) => {
 const mmaTapology = (d, id, name) => `https://www.tapology.com/${d.links?.[id] ? `fightcenter/fighters/${esc(d.links[id])}` : `search?term=${encodeURIComponent(name)}`}`;
 async function renderMmaFighter(lg, id) {
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando lutador…</p>';
+  app.innerHTML = waitHTML("head");
   const [info, cards, , champs, years, tapology, career] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), mmaCareer(id), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], a = info?.athlete || {}, mine = mmaFightsOf(lg, cards, id), saved = mine[0]?.me || {}, name = a.displayName || t?.name || saved.n;
@@ -428,7 +428,7 @@ async function renderMmaFighter(lg, id) {
 // ------------------------------------------------------------------ anos anteriores e favoritos
 async function renderMmaPast(lg, year) {
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   const d = await mmaFile("past"), y = pastYear(lg, year);
   if (location.hash !== here) return;
   const months = {};

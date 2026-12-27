@@ -89,13 +89,46 @@
     else if (Math.abs(y - turn.y) > 24) document.body.classList.toggle("bar-min", down);
   }, { passive: true });
 
+  // ---- tocou num jogo da lista: a linha dele vira o topo da página do jogo. Só onde o navegador tem a passagem pronta (iOS 18)
+  let tapped = null, moving = false;
+  document.addEventListener("click", (e) => {
+    const row = phone.matches && !still.matches && document.startViewTransition && e.target.closest?.(".gr[data-href]");
+    tapped = row && row.querySelectorAll(".gr-team img").length === 2 ? { row, to: row.dataset.href } : null;
+  }, true);
+  window.movePage = (go) => {
+    if (!moving) { go(); return; }
+    const root = document.documentElement, { row } = tapped;
+    moving = false;
+    tapped = null;
+    row.classList.add("move-from");
+    root.classList.add("moving");
+    const vt = document.startViewTransition(() => { root.classList.add("moving-to"); go(); });
+    window.moved = vt.finished.catch(() => {}).then(() => { root.classList.remove("moving", "moving-to"); row.classList.remove("move-from"); });
+  };
+
+  // ---- letra do tamanho escolhido nos Ajustes do iPhone: 17 é o normal dele. Passando de 1,3 as tabelas não cabem
+  if (CSS.supports("font", "-apple-system-body") && CSS.supports("-webkit-touch-callout", "none")) {
+    const probe = document.createElement("span");
+    probe.style.cssText = "font:-apple-system-body;-webkit-text-size-adjust:none;position:absolute;visibility:hidden";
+    document.body.append(probe);
+    const letter = () => {
+      const size = parseFloat(getComputedStyle(probe).fontSize) || 17;
+      const x = Math.min(1.3, Math.max(.88, size / 17)).toFixed(2);
+      document.documentElement.style.setProperty("--letter", x); // colunas de largura fixa
+      document.documentElement.style.webkitTextSizeAdjust = phone.matches ? `${Math.round(x * 100)}%` : "";
+    };
+    letter();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) letter(); });
+  }
+
   // ---- entrada da página nova; ao voltar não anima, porque o iPhone já faz o gesto dele
   let back = false;
   window.addEventListener("popstate", (e) => { back = !!e.state?.k; });
   window.addEventListener("hashchange", () => {
     document.body.classList.remove("bar-min");
     app.classList.remove("page-in");
-    if (!back) { void app.offsetWidth; app.classList.add("page-in"); }
+    moving = !back && !!tapped && tapped.to === location.hash && tapped.row.isConnected;
+    if (!back && !moving) { void app.offsetWidth; app.classList.add("page-in"); }
     back = false;
   });
   app.addEventListener("animationend", (e) => { if (e.animationName === "page-in") e.target.classList.remove("page-in"); });

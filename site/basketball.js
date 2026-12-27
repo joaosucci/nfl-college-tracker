@@ -164,7 +164,7 @@ function nbaPlayInHTML(confs, games) {
 const NBA_ODDS = [["playoffs", "Playoffs"], ["playin", "Play-in"], ["confGame", "Final conf."], ["final", "Finais"], ["title", "Título"]];
 async function renderNBAPlayoffs() {
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   await loadSchedule(["nba"]);
   if (location.hash !== here) return;
   const games = leagueGames("nba").filter((g) => /^[35]-/.test(g.k || ""));

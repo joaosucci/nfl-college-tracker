@@ -94,7 +94,7 @@ function f1Away(w) {
 
 async function f1Home() {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const [rep, tracks] = await Promise.all([loadReport(), f1File("circuits").catch(() => ({})), loadSchedule(["f1"])]);
   if (location.hash !== here) return;
   const next = f1Next(), last = f1Last(), c = next && tracks[next.c];
@@ -123,7 +123,7 @@ function f1Gp(w, people = null) {
 const f1Races = (lg, y = state.f1.season, weeks = null, people = null) => `<section class="card gl"><div class="gl-list">${weeks.map((w) => f1Gp(w, people)).join("")}</div></section>`;
 async function f1Calendar() {
   const here = location.hash;
-  if (!f1Weeks.length) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule(["f1"]); if (location.hash !== here) return; }
+  if (!f1Weeks.length) { app.innerHTML = waitHTML(); await loadSchedule(["f1"]); if (location.hash !== here) return; }
   const years = [...new Set(f1Weeks.map((w) => w.y))];
   if (!years.length) { app.innerHTML = failHTML("as corridas"); return; }
   const on = years.includes(f1Year) ? f1Year : f1Next()?.y || years[0], weeks = f1Season(on);
@@ -215,7 +215,7 @@ async function f1Standings(item, page) {
   if (page === "construtores") { paint(`${f1Tabs("construtores")}${f1Table(f1TeamRows(), true)}`); return; }
   if (page !== "evolucao") { paint(`${f1Tabs("pilotos")}${f1Table(f1DriverRows())}`); return; }
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = `${f1Tabs("evolucao")}<p class="muted">Carregando…</p>`;
+  if (app.dataset.view !== here) app.innerHTML = `${f1Tabs("evolucao")}${waitHTML()}`;
   const d = await f1File(state.f1.season).catch(() => null);
   if (location.hash !== here) return;
   f1DrawEvolution(d, f1Tabs("evolucao"), f1Drivers().map((x) => x.id));
@@ -288,7 +288,7 @@ function f1StatsHTML(d) {
 }
 async function f1StatsPage() {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const d = await f1File(state.f1.season).catch(() => null);
   if (location.hash !== here) return;
   app.innerHTML = d?.events.some((e) => f1Sum(e, "race").length) ? `<h2 class="sr-only">Estatísticas</h2>${f1StatsHTML(d)}` : '<p class="muted">Aparece depois da primeira corrida.</p>';
@@ -311,7 +311,7 @@ const f1Photo = (d, cls = "shot") => (d.photo ? `<img class="${cls}" src="${picU
 // ------------------------------------------------------------------ campeões e temporadas passadas
 async function f1Champions() {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const xs = await f1File("champions").catch(() => []);
   if (location.hash !== here) return;
   const rank = (k, name) => {
@@ -333,7 +333,7 @@ function f1Years(ys) {
 let f1PastTab = "pilotos";
 async function f1Past(lg, year) {
   const y = Math.max(pastYear("f1", year), LEAGUES.f1.first), here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   const d = await f1File(y).catch(() => null);
   if (location.hash !== here) return;
   if (!d) { app.innerHTML = failHTML("esta temporada"); return; }
@@ -386,7 +386,7 @@ let f1Timer = null;
 async function f1Page(lg, id) {
   const here = location.hash, [, old, eid] = /^(?:(\d{4})-)?(\d+)$/.exec(decodeURIComponent(id || "")) || [], want = location.hash.split("/")[4];
   clearInterval(f1Timer);
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   await loadSchedule(["f1"]);
   // endereço com o número da sessão (avisos antigos) também abre a etapa
   let w = f1Weeks.find((x) => x.k === eid) || f1Weeks.find((x) => x.games.some((g) => g.i === eid));
@@ -441,7 +441,7 @@ const f1Place = (s) => String(s || "").split(",").map((x) => x.trim()).filter((x
 const f1WhoTab = { id: null, k: "resumo" };
 async function f1Who(lg, id) {
   const here = location.hash, team = f1Teams().find((t) => t.id === id), cur = f1Driver(id);
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   const [d, hist, champs] = await Promise.all([f1File(state.f1.season).catch(() => null), f1File("history").catch(() => null), f1File("champions").catch(() => []), loadSchedule(["f1"])]);
   if (location.hash !== here) return;
   const past = hist?.drivers[id];

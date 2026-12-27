@@ -82,6 +82,12 @@ const notices = {
     this.me = await this.post("/sync", { sub: await this.sub(true), rules: this.rules, hora: { ...this.hours, times: [...new Set(favs.list().flatMap(sameTeam))] }, code: localStorage.getItem("avisosCodigo") || "", conta: this.session() });
     localStorage.setItem("avisosCodigo", this.me.code); // se o iPhone trocar a inscrição, o serviço reconhece o aparelho
   },
+  // abriu ou saiu do site: o que chegou até aqui já foi visto
+  async seen() {
+    navigator.clearAppBadge?.().catch(() => {});
+    const sub = this.url && this.on && await this.sub(false);
+    if (sub) await this.post("/visto", { sub });
+  },
   syncSoon() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.sync().then(() => { this.msg = ""; }, () => { this.msg = "Sem conexão com os avisos. A escolha vale quando o site abrir de novo."; }).then(paintNotices), 600);
@@ -296,6 +302,7 @@ document.addEventListener("submit", (e) => {
   notices.claim(e.target.elements.code.value).catch((err) => { notices.msg = err.message; }).then(paintNotices);
 });
 window.addEventListener("hashchange", () => { notices.open = ""; notices.msg = ""; });
+document.addEventListener("visibilitychange", () => notices.seen().catch(() => {}));
 
 (async function startNotices() {
   // toque no aviso com o site já aberto: o sw.js manda a página do jogo
@@ -307,6 +314,7 @@ window.addEventListener("hashchange", () => { notices.open = ""; notices.msg = "
     if (!/^https:\/\//.test(url) && !/^http:\/\/localhost/.test(url)) return;
     notices.url = url.replace(/\/$/, "");
     paintNotices();
+    navigator.clearAppBadge?.().catch(() => {});
     await notices.sync();
     paintNotices();
   } catch (e) { /* sem rede: tenta na próxima abertura */ }

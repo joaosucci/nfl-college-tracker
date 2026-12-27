@@ -173,13 +173,13 @@ function boxScoreHTML(d, lg) {
 async function renderGame(lg, id, sim = null) {
   const here = location.hash;
   const first = !app.querySelector(".game-page");
-  if (first) app.innerHTML = '<p class="muted">Carregando jogo…</p>';
+  if (first) app.innerHTML = waitGame(lg, id);
   let d;
   const players = sim ? null : loadPlayers(lg).catch(() => []); // para os destaques
   try {
     d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}${LEAGUES[lg].lang || ""}`);
   } catch (e) {
-    if (first) app.innerHTML = failHTML("este jogo");
+    if (first || app.querySelector(".wait")) app.innerHTML = failHTML("este jogo");
     return;
   }
   // o futebol usa a rodada, os últimos jogos e o artilheiro, que vêm dos dados do site
@@ -251,6 +251,8 @@ async function renderGame(lg, id, sim = null) {
   const pair = K.soccer ? scColors(lg, one.team, two.team) : [teamColor(lg, one.team), teamColor(lg, two.team)];
   const colors = `--ac:${pair[0]};--hc:${pair[1]}`;
   const xg = { date: comp.date };
+  await window.moved; // a passagem da lista para cá ainda está na tela
+  if (location.hash !== here) return;
   paint(`<div class="game-page" style="${colors}">
     <div class="gs-bar" aria-hidden="true"><div class="gs-in">${mini(one)}<span class="gs-mid"><b>${showScore ? `${esc(one.score)} – ${esc(two.score)}` : "x"}</b><span>${live ? '<span class="live"></span>' : ""}${pre && comp.date ? esc(fmtDate(comp.date)) : esc(stText)}</span></span>${mini(two)}</div></div>
     <h1>${esc(one.team.name || one.team.abbreviation)} x ${esc(two.team.name || two.team.abbreviation)}</h1>

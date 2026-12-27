@@ -146,7 +146,7 @@ function drawFan() {
 }
 async function renderFantasy() {
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   fan.naming = false;
   try {
     await Promise.all([contaReady, loadSchedule(["nfl"]), fanLoad()]);

@@ -1012,7 +1012,7 @@ async function simLoad(lg, id) {
 async function renderSim(lg = SIM_GAME.lg, id = SIM_GAME.id) {
   lg = LEAGUES[lg] ? lg : "nfl";
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando simulação…</p>';
+  app.innerHTML = waitHTML();
   const S = (state.sim = state.sim || { games: {} });
   const go = async (g, gid, playId, auto) => {
     let full;

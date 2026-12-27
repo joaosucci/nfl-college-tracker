@@ -114,7 +114,7 @@ function drawSim() {
 }
 async function renderSimulator() {
   const here = location.hash;
-  app.innerHTML = `${nflPostTabs("simulador")}<p class="muted">Carregando…</p>`;
+  app.innerHTML = `${nflPostTabs("simulador")}${waitHTML()}`;
   await loadSchedule();
   if (location.hash !== here) return;
   sim.race = nflRace();

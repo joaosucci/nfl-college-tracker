@@ -172,7 +172,7 @@ async function renderTeam(lg, id) {
   }
   if (K.soccer && !schedule.base[lg]) { // casa, fora e sequência saem dos jogos
     const here = location.hash;
-    app.innerHTML = '<p class="muted">Carregando…</p>';
+    app.innerHTML = waitHTML();
     await loadSchedule([lg]);
     if (location.hash !== here) return;
   }

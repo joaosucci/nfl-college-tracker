@@ -62,7 +62,7 @@ function areasSVG(groups, placed, lg) {
 }
 async function renderMap(lg) {
   lg = LEAGUES[lg] ? lg : "nfl";
-  app.innerHTML = `<p class="muted">Carregando o mapa…</p>`;
+  app.innerHTML = waitHTML();
   let m;
   try { m = await loadMap(); } catch (e) { app.innerHTML = failHTML("o mapa"); return; }
   if (!location.hash.startsWith("#/mapa")) return;

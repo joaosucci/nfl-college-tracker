@@ -8,7 +8,7 @@ async function renderDraft(lg, year, team) {
   const lost = () => location.hash !== here;
   const fail = () => { if (!lost()) app.innerHTML = txTabs("draft", lg) + failHTML("o draft"); };
   if (!st.info) {
-    app.innerHTML = `${txTabs("draft", lg)}<p class="muted">Carregando…</p>`;
+    app.innerHTML = `${txTabs("draft", lg)}${waitHTML()}`;
     try { st.info = await load(`${dir}/next`); } catch (e) { return fail(); }
     if (lost()) return;
   }

@@ -104,7 +104,7 @@ async function renderSeasons(lg, year) {
   year = +year || cur - 1;
   if (year >= cur) year = cur - 1;
   const here = location.hash;
-  app.innerHTML = `<p class="muted">Carregando a temporada ${year}…</p>`;
+  app.innerHTML = waitHTML();
   const [post, leaders, standings] = await Promise.all([
     seasonPost(lg, year),
     seasonLeaders(lg, year),
@@ -186,7 +186,7 @@ async function renderRecords(lg) {
     app.innerHTML = `${seg}<p class="muted">Por enquanto, só a NFL.</p>`;
     return;
   }
-  app.innerHTML = `${seg}<p class="muted">Carregando…</p>`;
+  app.innerHTML = `${seg}${waitHTML()}`;
   const [ps, active] = await Promise.all([loadPlayers("nfl").catch(() => []), load("career-nfl").catch(() => ({}))]);
   if (!location.hash.startsWith("#/recordes")) return;
   const tm = teamMap("nfl");
