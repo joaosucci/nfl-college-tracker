@@ -3,6 +3,9 @@
    (scripts/) e quem busca o placar em LIVE (live.js). Aba que a liga não tem fica fora de "tabs". */
 "use strict";
 
+// A ESPN guarda escudos e fotos em 500 pixels ou mais; este endereço dela devolve o arquivo já no tamanho pedido.
+const smallPic = (u, w = 96) => String(u || "").replace(/^https:\/\/a\.espncdn\.com(\/(?:i|redesign)\/.+\.png)$/, `https://a.espncdn.com/combiner/i?img=$1&w=${w}&transparent=true`);
+
 // Bolinhas da aba Jogos. As ligas de cada esporte são as do LEAGUES com o mesmo "sport", na ordem de lá.
 const SPORTS = [
   { id: "fa", name: "Futebol americano", icon: "football" },
@@ -193,6 +196,7 @@ const solo = (lg) => kit(lg)?.solo;
 // campanha como o esporte mostra: "24-10-4" ou "24V 10E 4D"
 const recText = (lg, r) => (kit(lg).record ? kit(lg).record(r) : r || "");
 const seasonName = (lg, y) => { const { split } = LEAGUES[lg], a = split === "start" ? +y : y - 1; return split ? `${a}-${String(a + 1).slice(2)}` : String(y); };
+for (const l of Object.values(LEAGUES)) l.logo = smallPic(l.logo);
 const LG_NAME = Object.fromEntries(Object.entries(LEAGUES).map(([lg, l]) => [lg, l.name]));
 const leaguesOf = (sport) => Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].sport === sport);
 const loadedLeagues = () => Object.keys(LEAGUES).filter((lg) => state[lg]);

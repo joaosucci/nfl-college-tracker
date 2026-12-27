@@ -26,6 +26,11 @@ function photoFail(el) {
   s.setAttribute("aria-hidden", "true");
   el.replaceWith(s);
 }
+// Tela de "não deu para carregar": sem internet, diz isso; "Tentar de novo" abre a mesma página outra vez.
+const failHTML = (what, retry = true) => `<div class="fail muted"><p>${navigator.onLine ? `Não consegui carregar ${what} agora.` : "Você está sem internet."}</p>${retry ? '<button type="button" class="btn small" data-retry>Tentar de novo</button>' : ""}</div>`;
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-retry]")) { if (loadedLeagues().length) route(); else location.reload(); } });
+// Resposta que não chega em 15 s conta como falha, para a página não ficar em "Carregando" para sempre.
+const grab = (url, cache) => fetch(url, { cache, signal: AbortSignal.timeout?.(15000) });
 // ao trocar o tema com a página aberta
 function swapLogos() {
   document.querySelectorAll('img[src*="/teamlogos/"], image[href*="/teamlogos/"]').forEach((el) => {
@@ -34,8 +39,9 @@ function swapLogos() {
   });
 }
 // escudo desenhado aqui (equipes da F1, que a ESPN não tem) vem no próprio endereço
-const picUrl = (u) => (typeof u === "string" && /^(data:image\/svg\+xml,|icons\/)/.test(u) ? esc(u) : safeUrl(logoUrl(u)));
-const img = (src, alt = "", cls = "") => (picUrl(src) ? `<img src="${picUrl(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="imgFail(this)">` : "");
+const picUrl = (u, w) => (typeof u === "string" && /^(data:image\/svg\+xml,|icons\/)/.test(u) ? esc(u) : safeUrl(smallPic(logoUrl(u), w)));
+// w = largura em pixels do arquivo pedido: cerca de 3 vezes a da tela, por causa do iPhone
+const img = (src, alt = "", cls = "", w = 96) => (picUrl(src) ? `<img src="${picUrl(src, w)}" alt="${esc(alt)}" class="${cls}" loading="lazy" onerror="imgFail(this)">` : "");
 const teamLink = (lg, t, extra = "") =>
   `<a class="team" href="#/time/${lg}/${esc(t.id)}">${img(t.logo)}<span>${esc(t.short || t.name)}</span>${extra}</a>`;
 const diffCls = (d) => (String(d).startsWith("+") ? "pos" : String(d).startsWith("-") ? "neg" : "");
@@ -45,7 +51,7 @@ const num = (v) => (v == null ? "" : Number(v).toLocaleString("pt-BR"));
 // número que a ESPN manda como texto: "1,595" vira "1.595" e "3.9" vira "3,9"
 const brNum = (s) => String(s ?? "").replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+/g, (m) => m.replace(/[.,]/g, (c) => (c === "," ? "." : ",")));
 const playerHref = (lg, id) => `#/jogador/${lg}/${encodeURIComponent(id)}`;
-const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${LEAGUES[lg].photos}/players/full/${id}.png`;
+const headshot = (lg, id, w = 200) => smallPic(`https://a.espncdn.com/i/headshots/${LEAGUES[lg].photos}/players/full/${id}.png`, w);
 
 // Filtro de ligas: bolinha com o logo, colorida = ligada, cinza = desligada. Liga que nunca foi mexida começa ligada.
 const lgOn = (filter, lg) => filter[lg] !== false;
@@ -68,7 +74,7 @@ function bindLgFilter(key, onChange) {
 }
 
 async function load(name) {
-  const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
+  const r = await grab(`data/${name}.json`, "no-cache");
   if (!r.ok) throw new Error(`Não consegui carregar ${name}.json`);
   return r.json();
 }

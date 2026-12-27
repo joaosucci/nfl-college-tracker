@@ -313,7 +313,7 @@ function shot(lg, id, name) {
   const words = String(name || "").replace(/\s(Jr\.?|Sr\.?|I{2,3}|IV|V)$/, "").split(/\s+/).filter(Boolean);
   const ini = words.length ? words[0][0] + (words.length > 1 ? words.at(-1)[0] : "") : "";
   const src = id ? safeUrl(headshot(lg, id)) : "";
-  const next = COLLEGE_PHOTOS[lg] && id ? `https://a.espncdn.com/i/headshots/${COLLEGE_PHOTOS[lg]}/players/full/${encodeURIComponent(id)}.png` : "";
+  const next = COLLEGE_PHOTOS[lg] && id ? smallPic(`https://a.espncdn.com/i/headshots/${COLLEGE_PHOTOS[lg]}/players/full/${encodeURIComponent(id)}.png`, 200) : "";
   return `<span class="tx-shot"><i>${esc(ini.toUpperCase())}</i>${src ? `<img src="${src}" data-next="${next}" alt="" loading="lazy" onload="this.classList.add('ok')" onerror="shotNext(this)">` : ""}</span>`;
 }
 function shotNext(im) {
@@ -402,7 +402,7 @@ async function renderTransactions(lg, team) {
       draw(rows);
     } catch (e) {
       if (me !== run || !list.isConnected) return;
-      if (!s.recs.length) list.innerHTML = '<p class="muted">Não consegui carregar as transferências agora.</p>';
+      if (!s.recs.length) list.innerHTML = failHTML("as transferências");
       more.hidden = false;
     }
     more.disabled = false;
@@ -470,7 +470,7 @@ async function renderPortal(team) {
   try {
     if (!st.rows) ({ rows: st.rows, logos: st.logos } = await load("portal-cfb"));
   } catch (e) {
-    if (list.isConnected) list.innerHTML = '<p class="muted">Não consegui carregar o transfer portal agora.</p>';
+    if (list.isConnected) list.innerHTML = failHTML("o transfer portal");
     return;
   }
   if (list.isConnected) draw();

@@ -133,7 +133,7 @@ async function updateLiveStats() {
 
 // ------------------------------------------------------------------ atualização na hora (direto da ESPN)
 async function espn(url) {
-  const r = await fetch(url, { cache: "no-store" });
+  const r = await grab(url, "no-store");
   if (!r.ok) throw new Error(`ESPN respondeu ${r.status}`);
   return r.json();
 }

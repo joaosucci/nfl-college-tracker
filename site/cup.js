@@ -224,13 +224,13 @@ async function renderCupSeason(lg, year) {
   let groups = (table?.children || []).map((c) => ({ name: scGroupName(c.name), teams: c.standings.entries.map(scStandRow).sort((a, b) => a.seed - b.seed) }));
   if (groups.some((c) => c.teams.some((t) => !+t.gp))) groups = []; // tabela que a ESPN não preencheu
   if (new Set(groups.map((c) => c.name)).size < groups.length) groups.forEach((c, i) => { c.name = `Grupo ${"ABCDEFGHIJKL"[i]}`; });
-  if (!s && !groups.length) { app.innerHTML = '<p class="muted">Não consegui carregar esta temporada agora.</p>'; return; }
+  if (!s && !groups.length) { app.innerHTML = failHTML("esta temporada"); return; }
   const ties = s ? cupTies(scheduleGames({ teams: past.teams, weeks: s.weeks }), lg) : [], fin = ties.find((t) => t.k === "fin");
   const champ = fin?.teams.find((t) => t.id === fin.w), vice = fin?.teams.find((t) => t !== champ), now = teamMap(lg);
   const flip = champ === fin?.teams[1], score = fin?.agg && (flip ? [...fin.agg].reverse() : fin.agg), pens = fin?.pens && (flip ? [...fin.pens].reverse() : fin.pens);
   // a zona de cada um é a primeira fase do mata-mata que ele jogou
   const FIRST = { kp: "kp", r16: "oit", qf: "qua", sf: "sem" }, zonesOf = (teams) => Object.fromEntries(teams.map((t, i) => [t.seed || i + 1, FIRST[Object.keys(FIRST).find((k) => ties.some((x) => x.k === k && cupHas(x, t.id)))]]).filter(([, z]) => z));
-  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${score ? `${score[0]} a ${score[1]} ${pens ? `e ${pens[0]} a ${pens[1]} nos pênaltis ` : ""}contra ${esc(vice.name)}${fin.why ? ` · ${esc(fin.why)}` : ""}` : esc(fin.why)}</div>${s.top ? `<div class="muted">Artilheiro: <b>${esc(s.top[0])}</b>, ${s.top[1]} gols</div>` : ""}</div></div>` : ""}
+  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo", 240)}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${score ? `${score[0]} a ${score[1]} ${pens ? `e ${pens[0]} a ${pens[1]} nos pênaltis ` : ""}contra ${esc(vice.name)}${fin.why ? ` · ${esc(fin.why)}` : ""}` : esc(fin.why)}</div>${s.top ? `<div class="muted">Artilheiro: <b>${esc(s.top[0])}</b>, ${s.top[1]} gols</div>` : ""}</div></div>` : ""}
     ${cupBracketHTML(lg, ties, null, `${lg}-${year}`)}
     ${groups.length ? `<h2>${groups.length > 1 ? "Fase de grupos" : LEAGUES[lg].split ? "Fase de liga" : "1ª fase"}</h2><div class="${groups.length > 1 ? "sc-groups" : ""}">${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams, { zones: zonesOf(c.teams) }).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}</div>` : ""}
     ${ties.length ? cupListHTML(lg, ties) : ""}`;

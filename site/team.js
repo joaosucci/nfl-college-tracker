@@ -7,7 +7,7 @@ async function fetchRoster(lg, id) {
   const key = `${lg}:${id}`;
   if (!cache[key]) {
     const get = async (q) => {
-      const r = await fetch(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/roster${q}`, { cache: "no-cache" });
+      const r = await grab(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/roster${q}`, "no-cache");
       if (!r.ok) throw new Error("roster");
       return r.json();
     };
@@ -80,7 +80,7 @@ async function loadTeamSchedule(lg, id, here) {
   if (!el) return;
   const seen = new Set();
   const events = parts.flatMap((x) => x?.events || []).filter((e) => !seen.has(e.id) && seen.add(e.id)).sort((a, b) => new Date(a.date) - new Date(b.date));
-  if (!events.length) { el.innerHTML = '<p class="muted">Não consegui carregar os jogos agora.</p>'; return; }
+  if (!events.length) { el.innerHTML = failHTML("os jogos"); return; }
   state.teamSched = { lg, id, events };
   drawTeamSchedule();
 }
@@ -201,7 +201,7 @@ async function renderTeam(lg, id) {
   if (state.teamTab?.id !== `${lg}:${id}`) state.teamTab = { id: `${lg}:${id}`, k: "resumo" };
   app.innerHTML = `<div class="team-page">
     <div class="team-top" style="--team:${teamColor(lg, t)}">
-      ${img(t.logo)}
+      ${img(t.logo, "", "", 200)}
       <div><h1>${esc(t.name)}</h1><a class="muted" href="#/${lg}">${[rank, esc(recText(lg, teamRecord(lg, t))), K.place ? esc(K.place(t, lg)) : `${t.divRank}º na ${esc(group)}`].filter(Boolean).join(" · ")} ›</a></div>
       ${followHTML(`${lg}:${id}`)}
     </div>
@@ -260,8 +260,8 @@ async function renderTeam(lg, id) {
   try {
     [roster, depth] = await Promise.all([fetchRoster(lg, id), LEAGUES[lg].has.depth ? fetchDepth(lg, id) : Promise.resolve(null)]);
   } catch (e) {
-    document.getElementById("roster").innerHTML = '<p class="muted">Não consegui carregar o elenco agora. Tente o botão Atualizar.</p>';
-    if (irBtn) document.getElementById("injuries").innerHTML = '<p class="muted">Não consegui carregar as lesões agora.</p>';
+    document.getElementById("roster").innerHTML = failHTML("o elenco");
+    if (irBtn) document.getElementById("injuries").innerHTML = failHTML("as lesões");
     return;
   }
   if (location.hash !== `#/time/${lg}/${id}`) return;

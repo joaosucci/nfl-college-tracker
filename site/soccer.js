@@ -386,13 +386,13 @@ async function renderSoccerSeason(lg, year) {
     if (location.hash !== here) return;
     if (all?.events) groups = [{ ...groups[0], teams: scTableFrom(all.events.map(jsGame).filter((g) => g.completed), groups[0].teams) }];
   }
-  if (!groups.length) { app.innerHTML = '<p class="muted">Não consegui carregar esta temporada agora.</p>'; return; }
+  if (!groups.length) { app.innerHTML = failHTML("esta temporada"); return; }
   const champ = groups.length === 1 && groups[0].teams[0];
   // a página do time e a do jogador são da temporada atual: só leva até elas quem ainda está no site
   const now = teamMap(lg);
   const LABEL = { goalsLeaders: "Gols", assistsLeaders: "Assistências" };
   const leaders = (LEAGUES[lg].noLeaders?.includes(year) ? [] : stats?.stats || []).filter((s) => LABEL[s.name] && s.leaders?.[0]?.value).map((s) => `<div class="card"><h3>${LABEL[s.name]}</h3><ol class="lead-list">${s.leaders.slice(0, 5).map((r) => `<li><a href="${playerHref(lg, r.athlete.id)}">${esc(r.athlete.displayName)}</a> <span class="muted small">${esc(r.athlete.team?.shortDisplayName || r.athlete.team?.displayName || "")}</span> <b>${num(r.value)}</b></li>`).join("")}</ol></div>`).join("");
-  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${esc(champ.pts)} pontos · ${scRecord(champ.record)}</div></div></div>` : ""}
+  app.innerHTML = `${champ ? `<div class="champ card">${img(champ.logo, "", "champ-logo", 240)}<div><div class="rep-tag">Campeão</div><h2>${esc(champ.name)}</h2><div class="muted">${esc(champ.pts)} pontos · ${scRecord(champ.record)}</div></div></div>` : ""}
     ${leaders ? `<div class="grid two">${leaders}</div>` : ""}
     <h2>Classificação final</h2>${groups.map((c) => `<div class="card sc-card">${groups.length > 1 ? `<h3>${esc(c.name)}</h3>` : ""}${scTableHTML(lg, c.teams).replace(/<a class="team" href="#\/time\/[^/]+\/(\d+)">(.*?)<\/a>/g, (m, id, body) => (now[id] ? m : `<span class="team">${body}</span>`))}</div>`).join("")}`;
 }
@@ -492,7 +492,7 @@ async function renderTransfers(lg, team) {
     const [d] = await Promise.all([st.rows ? null : load(`transfers-${lg}`), state.rates ? null : load("rates").then((r) => { state.rates = r; }).catch(() => null)]);
     if (d) st.rows = d.rows;
   } catch (e) {
-    if (location.hash === here) $("tx-list").innerHTML = '<p class="muted">Não consegui carregar as transferências agora.</p>';
+    if (location.hash === here) $("tx-list").innerHTML = failHTML("as transferências");
     return;
   }
   if (location.hash !== here) return;

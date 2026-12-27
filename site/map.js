@@ -64,7 +64,7 @@ async function renderMap(lg) {
   lg = LEAGUES[lg] ? lg : "nfl";
   app.innerHTML = `<p class="muted">Carregando o mapa…</p>`;
   let m;
-  try { m = await loadMap(); } catch (e) { app.innerHTML = `<p class="muted">Não consegui carregar o mapa.</p>`; return; }
+  try { m = await loadMap(); } catch (e) { app.innerHTML = failHTML("o mapa"); return; }
   if (!location.hash.startsWith("#/mapa")) return;
   const groups = mapGroups(lg);
   const size = lg === "nfl" ? 30 : 19;
@@ -78,7 +78,7 @@ async function renderMap(lg) {
     const moved = Math.hypot(p.x - p.x0, p.y - p.y0) > 3;
     return `<g class="mt" data-g="${p.gi}" data-id="${esc(p.t.id)}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" style="--c:${groups[p.gi].color}">
       ${moved ? `<line class="mt-lead" x1="0" y1="0" x2="${(p.x0 - p.x).toFixed(1)}" y2="${(p.y0 - p.y).toFixed(1)}"/>` : ""}
-      <g class="mt-in"><circle class="mt-ring" r="${size / 2 + 2}"/><image href="${esc(logoUrl(p.t.logo))}" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g></g>`;
+      <g class="mt-in"><circle class="mt-ring" r="${size / 2 + 2}"/><image href="${picUrl(p.t.logo)}" x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}"/></g></g>`;
   }).join("");
   const hidden = (state.mapHidden ||= { nfl: [], cfb: [] })[lg];
   const list = groups.map((g, gi) => `<li class="${hidden.includes(g.key) ? "off" : ""}" data-g="${gi}"><input type="checkbox" class="map-vis" data-g="${gi}" aria-label="Mostrar ${esc(g.label)} no mapa" ${hidden.includes(g.key) ? "" : "checked"}><button class="map-grp" data-g="${gi}" style="--c:${g.color}"><span class="sw"></span><span class="nm">${esc(g.label)}</span><span class="ct">${g.teams.length}</span></button>
