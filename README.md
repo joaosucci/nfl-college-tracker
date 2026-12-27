@@ -33,6 +33,11 @@ cd site && python3 -m http.server 8000
 npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
 ```
 
+## Playoffs da NFL ao vivo
+
+`site/race.js` refaz a classificação como se os jogos em andamento acabassem agora e escreve o que cada time precisa ("se classifica se vencer"). As 20 mil
+temporadas sorteadas do simulador descartam o que é falso; o que sobra só vira frase se `seasonExists()`, que procura um contraexemplo contando também os empates, não achar nenhum.
+
 ## Atualizar na hora
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
@@ -87,6 +92,8 @@ O link do Tapology em cada lutador vem do Wikidata, uma vez por semana (`scripts
 Na Fórmula 1 (`scripts/f1.py`, `site/f1.js`), cada sessão (treino, quali, sprint, corrida) é um "jogo" e a página do jogo é a etapa inteira;
 pilotos e equipes entram no lugar dos times. Os resultados ficam em `site/data/f1/<ano>.json`, e `python scripts/f1.py 2010 2025` baixa anos
 que já acabaram. Correções de erros da ESPN, cores e nomes das equipes ficam no começo do `f1.py`. Equipe nova também entra em `avisos/src/f1.js`.
+Os pneus e as paradas (`scripts/f1_tyres.py`, `site/data/f1/tyres-<ano>.json`, desde 2023) vêm do histórico grátis do [OpenF1](https://openf1.org), com licença
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): o crédito tem de aparecer na página, o uso não pode ser comercial e esses arquivos seguem a mesma licença.
 
 No tênis (`scripts/tennis.py`, `site/tennis.js`), ATP e WTA são uma liga só, o "jogo" é um dia de torneio e os tenistas entram no lugar dos times.
 O placar do dia vem de outro endereço da ESPN (`board` no módulo Python, `scores` na ficha, `urls` e `events` nos avisos), porque o comum traz a chave
@@ -106,7 +113,7 @@ futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/pre
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
 e as telas de `site/soccer.js`. No site, a ficha é uma linha de `soccerLeague()` em `site/leagues.js`; faltam só as palavras da busca
-(`site/search.js`), as cores (`site/colors.js`) e os avisos (`avisos/src/leagues.js`). Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
+(`site/search.js`), as cores (`site/colors.js`) e os avisos (`avisos/src/leagues.js`). Com `off: true`, a liga começa desligada no filtro das abas Jogos e Notícias (LALIGA e Serie A). Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
 um clube por jogador e perde quem saiu.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm

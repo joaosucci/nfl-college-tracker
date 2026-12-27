@@ -30,6 +30,9 @@ PAGES.push("#/ufc", "#/ufc/resumo", "#/ufc/jogos", "#/ufc/campeoes", "#/ufc/nume
 const f1 = read("f1.json"), f1Plan = read("schedule-f1.json").weeks.filter((w) => !w.off), f1Old = read("f1/2014.json").events[0], [f1Id, f1Team] = f1.conferences.map((c) => c.teams[0].id);
 PAGES.push("#/f1", "#/f1/construtores", "#/f1/evolucao", "#/f1/resumo", "#/f1/jogos", "#/f1/stats", "#/f1/grid", "#/f1/campeoes", "#/temporadas/f1/2010", "#/temporadas/f1/2021", `#/time/f1/${f1Id}`, `#/time/f1/${f1Team}`, "#/time/f1/4629",
   `#/jogo/f1/${f1Plan[0].k}`, `#/jogo/f1/${f1Plan[0].k}/quali`, `#/jogo/f1/${f1Plan.at(-1).k}`, `#/jogo/f1/2014-${f1Old.id}/race`);
+// etapa com pneus e paradas
+const f1Tyres = Object.keys(read("f1/tyres-2025.json").sessions).at(-1), f1Raced = read("f1/2025.json").events.find((e) => e.sessions.some((s) => s.i === f1Tyres)), f1TyrePage = `#/jogo/f1/${f1.season > 2025 ? "2025-" : ""}${f1Raced.id}/race`;
+PAGES.push(f1TyrePage);
 const ten = read("ten.json"), tenPlan = read("schedule-ten.json").weeks.flatMap((w) => w.games), tenDone = tenPlan.filter((g) => g.w), [tenM, tenW] = ten.conferences.map((c) => c.teams[0].id);
 PAGES.push("#/ten", "#/ten/resumo", "#/ten/jogos", "#/ten/campeoes", "#/ten/numeros", "#/ten/tenistas", "#/temporadas/ten/2007", "#/temporadas/ten/2025", `#/jogador/ten/${tenM}`, `#/time/ten/${tenW}`, "#/jogador/ten/425",
   ...(tenDone.length ? [`#/jogo/ten/${tenDone[0].i}`, `#/jogo/ten/${tenDone.at(-1).i}~${Object.keys(tenDone.at(-1).y).at(-1)}`] : []), `#/jogo/ten/${tenPlan.at(-1).i}`);
@@ -40,6 +43,11 @@ for (const lg of BRASIL) {
   const old = lg === "brb" ? ["2011"] : Object.keys(read(`cup-${lg}.json`).seasons), who = read(`players-${lg}.json`).find((p) => p.g > 3);
   PAGES.push(...["", "/resumo", "/jogos", "/mais", ...(lg === "brb" ? [] : ["/playoffs"])].map((x) => `#/${lg}${x}`), `#/temporadas/${lg}/${old[0]}`, `#/tecnicos/${lg}`, `#/estatisticas/${lg}`,
     `#/time/${lg}/${team.id}`, `#/jogo/${lg}/${plan[0].i}`, `#/jogo/${lg}/${plan.at(-1).i}`, ...(who ? [`#/jogador/${lg}/${who.id}`] : []));
+}
+for (const lg of ["esp", "ita"]) { // ligas que começam desligadas no filtro
+  const team = read(`${lg}.json`).conferences[0].teams[0], plan = read(`schedule-${lg}.json`).weeks.flatMap((w) => w.games), who = read(`players-${lg}.json`).find((p) => p.g > 3);
+  PAGES.push(...["", "/resumo", "/jogos", "/mais"].map((x) => `#/${lg}${x}`), `#/temporadas/${lg}/2004`, `#/tecnicos/${lg}`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/transferencias/${lg}`, `#/transferencias/${lg}/${team.id}`,
+    `#/time/${lg}/${team.id}`, `#/jogo/${lg}/${plan[0].i}`, `#/jogo/${lg}/${plan.at(-1).i}`, `#/jogador/${lg}/${who.id}`);
 }
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
@@ -162,7 +170,7 @@ async function checkActions(ctx, base, name) {
     if (r) problems.push(`${name} resumo ${lg}: ${r}`);
   }
   // toda liga abre com os próximos jogos; o botão mostra todos ali mesmo, sem passar da tela, e fecha de novo
-  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "ucl", "ufc", "f1", "ten", ...BRASIL]) {
+  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "esp", "ita", "ucl", "ufc", "f1", "ten", ...BRASIL]) {
     await home.goto("about:blank");
     await home.goto(`${base}/#/${lg}/resumo`);
     await home.waitForSelector(".nx", { timeout: 15000 }).catch(() => problems.push(`${name} próximos ${lg}: não apareceu`));
@@ -181,6 +189,28 @@ async function checkActions(ctx, base, name) {
     });
     if (r) problems.push(`${name} próximos ${lg}: ${r}`);
   }
+  // playoffs da NFL: com o placar que chega, o time fica verde ou vermelho, sobe na tabela e a página não recarrega
+  await home.goto("about:blank");
+  await home.goto(`${base}/#/nfl/playoffs`);
+  await home.waitForSelector("#po-rest", { timeout: 15000 }).catch(() => problems.push(`${name} playoffs ao vivo: não carregou`));
+  const race = await home.evaluate(async () => {
+    await loadSchedule(["nfl"]);
+    const g = leagueGames("nfl").find((x) => x.state === "pre" && /^2-/.test(x.k || "") && x.teams.some((t) => teamMap("nfl")[t.id]?.clincher !== "e"));
+    if (!g || nflStarted()) return "";
+    const up = g.teams.find((t) => teamMap("nfl")[t.id].clincher !== "e").id;
+    const score = (a, b) => {
+      state.liveAt = new Date();
+      state.nfl.games = [{ ...g, state: "in", teams: g.teams.map((t) => ({ ...t, score: String(t.id === up ? a : b) })) }, ...state.nfl.games.filter((x) => x.id !== g.id)];
+      route(true);
+      const row = document.querySelector(`.picture a[href="#/time/nfl/${up}"]`).closest("tr");
+      return [row.querySelector(".lv-n").className, row.querySelector(".lv-sc").textContent, liveStandings(nflRace())[allTeams("nfl").find((t) => t.id === up).conference].find((x) => x.team.id === up).seed];
+    };
+    const box = document.getElementById("po-rest"), lose = score(0, 71), win = score(71, 0);
+    if (!/win/.test(win[0]) || !/lose/.test(lose[0]) || win[1] !== "71–0") return `cor ou placar: ${lose} / ${win}`;
+    if (win[2] > lose[2]) return `ganhando ficou em ${win[2]}º, perdendo em ${lose[2]}º`;
+    return box === document.getElementById("po-rest") ? "" : "a página foi refeita";
+  });
+  if (race) problems.push(`${name} playoffs ao vivo: ${race}`);
   await checkOrder(ctx, base, name);
   // tocar de novo na bolinha escolhida abre as ligas do esporte, dentro da tela, e cada uma leva à página dela
   const balls = await ctx.newPage();
@@ -352,6 +382,23 @@ async function checkWinProb(ctx, base, name) {
   await page.close();
 }
 
+async function checkTyres(ctx, base, name) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`${name} pneus: ${t}`);
+  page.setDefaultTimeout(8000);
+  try {
+    await page.goto(`${base}/${f1TyrePage}`);
+    await page.click(".f1-tyres summary");
+    const r = await page.evaluate(() => {
+      const row = document.querySelector(".f1-tyres details"), bar = row.querySelector(".f1-run");
+      return { open: row.open, steps: row.querySelectorAll(".f1-steps div:not(.stop)").length, runs: bar.children.length, wide: bar.scrollWidth - bar.clientWidth, credit: !!document.querySelector('.f1-src a[href*="openf1.org"]') };
+    });
+    if (!r.open || r.steps !== r.runs) fail("a linha não abriu com um trecho por pneu");
+    if (r.wide > 1) fail("a faixa passa da largura");
+    if (!r.credit) fail("falta o crédito do OpenF1, que a licença pede");
+  } catch (e) { fail(e.message.split("\n")[0]); }
+  await page.close();
+}
+
 async function checkSize(browser, base, name, [width, height]) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: name === "celular", hasTouch: name === "celular", serviceWorkers: "block", colorScheme: name === "tablet" ? "dark" : "light" });
   await ctx.route((u) => u.origin !== base, (r) => r.abort());
@@ -386,7 +433,7 @@ async function checkSize(browser, base, name, [width, height]) {
   await page.waitForFunction(() => document.querySelectorAll(".fav-card").length === 10, null, { timeout: 15000 }).catch(() => problems.push(`${name} favoritos: falta time`));
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
-  if (!process.env.SO_DADOS) { await checkActions(ctx, base, name); await checkWinProb(ctx, base, name); }
+  if (!process.env.SO_DADOS) { await checkActions(ctx, base, name); await checkWinProb(ctx, base, name); await checkTyres(ctx, base, name); }
   if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkStars(ctx, base, name); await checkAdvanced(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }

@@ -4,7 +4,7 @@
 "use strict";
 
 // teams: [{ id, conf, div }]   games: [{ home, away, hs, as }] já encerrados
-// Devolve run(extra), em que extra = [índice do vencedor, índice do perdedor, ...], um par por jogo simulado.
+// Devolve run(extra), em que extra = [índice do vencedor, índice do perdedor, ...], um par por jogo simulado; ties = o mesmo, para os empatados.
 // run dá { conferência: [índices do seed 1 ao último] }; com top = 7, para nos que vão aos playoffs.
 function makeSeeder(teams, games) {
   const N = teams.length;
@@ -102,11 +102,15 @@ function makeSeeder(teams, games) {
     return out;
   };
 
-  function run(extra = [], top = Infinity) {
+  function run(extra = [], top = Infinity, ties = []) {
     W.set(W0); G.set(G0);
     for (let i = 0; i < extra.length; i += 2) {
       const w = extra[i], l = extra[i + 1];
       W[w * N + l] += 2; G[w * N + l]++; G[l * N + w]++;
+    }
+    for (let i = 0; i < ties.length; i += 2) {
+      const a = ties[i], b = ties[i + 1];
+      W[a * N + b]++; W[b * N + a]++; G[a * N + b]++; G[b * N + a]++;
     }
     for (let t = 0; t < N; t++) {
       let w = 0, g = 0;
@@ -132,5 +136,5 @@ function makeSeeder(teams, games) {
     const w = (won[t] - ties) / 2;
     return `${w}-${played[t] - w - ties}${ties ? `-${ties}` : ""}`;
   };
-  return { index, run, recordText };
+  return { index, run, recordText, won };
 }
