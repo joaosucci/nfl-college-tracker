@@ -2235,3 +2235,26 @@ table.odds-tbl.team-epa tr:last-child td { border-bottom: 0; }
 [data-theme="dark"] .ngs-list .rk.best { color: #7cc781; }
 .fan-who .fan-use { font-size: 11px; letter-spacing: -.01em; }
 .practice:empty { display: none; }
+
+/* 4ª descida: as escolhas ao vivo e a lista na aba Jogadas */
+.fourth { margin-top: 10px; }
+.fourth h3 { margin: 0; font-size: 15px; }
+.fourth p { margin: 0 0 8px; }
+.fourth-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.fourth-row div { display: grid; justify-items: center; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.fourth-row b { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fourth-row small { min-height: 1.4em; color: var(--muted); }
+.fourth-row .best { border-color: #2e7d32; box-shadow: inset 0 0 0 1px #2e7d32; }
+.fourth-row .best b { color: #2e7d32; }
+[data-theme="dark"] .fourth-row .best { border-color: #7cc781; box-shadow: inset 0 0 0 1px #7cc781; }
+[data-theme="dark"] .fourth-row .best b { color: #7cc781; }
+.fourth-list { margin: 0; padding: 0 12px; list-style: none; }
+.fourth-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fourth-list li:last-child { border-bottom: 0; }
+.fourth-list li > div { flex: 1; min-width: 0; }
+.fourth-opts { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fourth-opts b { font-weight: 400; }
+.fourth-opts .did, .fourth-opts .did b { color: var(--text); font-weight: 700; }
+.fourth-ok { color: #2e7d32; }
+.fourth-lost { font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .fourth-ok { color: #7cc781; }

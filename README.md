@@ -175,6 +175,10 @@ com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `C
 `epa-nfl.json` (EPA e taxa de sucesso dos times) e `usage-nfl.json` (snaps, alvos e corridas por semana, último treino e Next Gen Stats).
 As telas estão em `site/advanced.js`. Número novo do Next Gen Stats entra em `NGS`, no script, e em `NGS_ROWS`, na tela, na mesma ordem.
 
+`site/fourth.js` diz se vale arriscar a 4ª descida: ao vivo, no alto do jogo, e depois na aba Jogadas. A ideia é a do [nfl4th](https://github.com/nflverse/nfl4th)
+(licença MIT). Os números do modelo ficam em `fourth-nfl.json`, treinados à mão uma vez por ano, no fim da temporada: `python3 scripts/train_fourth.py 2019 2026`
+(precisa do numpy e do pandas). Não vale para a prorrogação.
+
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de
