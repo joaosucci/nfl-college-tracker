@@ -8,6 +8,7 @@ Arquivos:
     data/f1/champions.json    campeões desde 1950
     data/f1/circuits.json     pistas
     data/f1/history.json      temporadas de cada piloto e equipe desde 2010 e os vencedores em cada pista
+    data/f1/tyres-<ano>.json  pneus e paradas (f1_tyres.py)
     data/f1/wiki.json         o que veio da Wikipedia (o site não lê)
 
 ESPN: calendário, resultados e pontos. Wikipedia: números da carreira, títulos, base e motor.
@@ -23,6 +24,8 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import f1_tyres
 
 PATH, HOURS, NEWS_PT = "racing/f1", 2, False
 SITE = f"https://site.api.espn.com/apis/site/v2/sports/{PATH}"
@@ -662,6 +665,10 @@ def update(get_json, board: dict, now: dt.datetime, load_saved, write) -> dict:
     correct(results, wiki.get("official") or {})
     line_up(results, wiki.get("official") or {}, load_saved(f"f1/{year}.json"), now)
     write(f"f1/{year}.json", results)
+    try:
+        f1_tyres.update(get_json, results, load_saved, write, now)
+    except Exception as e:  # noqa: BLE001
+        print(f"F1, pneus: {type(e).__name__}: {e}")
     count, last = tally(results)
     seasons = wiki.get("seasons") or {}
     lineup, coming = seasons.get(str(year), []), seasons.get(str(year + 1), [])

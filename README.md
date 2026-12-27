@@ -84,6 +84,8 @@ O link do Tapology em cada lutador vem do Wikidata, uma vez por semana (`scripts
 Na Fórmula 1 (`scripts/f1.py`, `site/f1.js`), cada sessão (treino, quali, sprint, corrida) é um "jogo" e a página do jogo é a etapa inteira;
 pilotos e equipes entram no lugar dos times. Os resultados ficam em `site/data/f1/<ano>.json`, e `python scripts/f1.py 2010 2025` baixa anos
 que já acabaram. Correções de erros da ESPN, cores e nomes das equipes ficam no começo do `f1.py`. Equipe nova também entra em `avisos/src/f1.js`.
+Os pneus e as paradas (`scripts/f1_tyres.py`, `site/data/f1/tyres-<ano>.json`, desde 2023) vêm do histórico grátis do [OpenF1](https://openf1.org), com licença
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): o crédito tem de aparecer na página, o uso não pode ser comercial e esses arquivos seguem a mesma licença.
 
 No tênis (`scripts/tennis.py`, `site/tennis.js`), ATP e WTA são uma liga só, o "jogo" é um dia de torneio e os tenistas entram no lugar dos times.
 O placar do dia vem de outro endereço da ESPN (`board` no módulo Python, `scores` na ficha, `urls` e `events` nos avisos), porque o comum traz a chave
