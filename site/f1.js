@@ -355,15 +355,38 @@ async function f1Past(lg, year) {
 }
 
 // ------------------------------------------------------------------ página da etapa
-function f1Result(s, people) {
+const F1_TYRES = { S: "Macio", M: "Médio", H: "Duro", I: "Intermediário", W: "Chuva", "": "Sem informação" };
+const f1Tyre = (k) => `<i class="f1-ty ty-${k || "x"}">${k || "?"}</i>`;
+const f1Dec = (v) => (v >= 120 ? `${Math.floor(v / 60)} min` : `${v.toFixed(1).replace(".", ",")} s`);
+// trechos de cada piloto com os pneus e, ao tocar na linha, as paradas; ty = { s: [[pneu, da volta, até a volta, uso]], p: [[volta, no box, parado]] }
+function f1TyresHTML(s, ty, people) {
+  const rows = s.rows.filter((r) => ty?.[r.a]?.s.length);
+  if (!rows.length) return "";
+  const laps = Math.max(...rows.map((r) => r.l || 0)), used = Object.keys(F1_TYRES).filter((k) => rows.some((r) => ty[r.a].s.some((x) => x[0] === k)));
+  const all = rows.flatMap((r) => ty[r.a].p.map((p) => ({ a: r.a, lap: p[0], t: p[2] }))), timed = all.filter((x) => x.t);
+  // com muitas paradas sem tempo, a mais rápida pode ser outra
+  const best = timed.length >= all.length * 0.9 && timed.length ? timed.reduce((m, x) => (x.t < m.t ? x : m)) : null;
+  const line = (r) => {
+    const { s: runs, p: stops } = ty[r.a], n = stops.length;
+    const steps = [...runs.map((x) => [x[1], 0, `${f1Tyre(x[0])}<span>${F1_TYRES[x[0]]}</span><span>${x[1] === x[2] ? `volta ${x[1]}` : `voltas ${x[1]} a ${x[2]}`}</span><span>${!x[0] ? "" : x[3] ? `usado, ${f1Times(x[3], "volta", "voltas")}` : "novo"}</span>`]),
+      ...stops.map((x) => [x[0] + 1, -1, `<i></i><span>Parada na volta ${x[0]}</span><span>${[x[2] && `${f1Dec(x[2])} parado`, x[1] && `${f1Dec(x[1])} no box`].filter(Boolean).join(", ")}</span>`])].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    return `<details><summary><span class="n">${f1Pos(r)}</span><b>${esc(f1Short(r.a, people))}</b><span class="f1-run">${runs.map((x) => `<i class="ty-${x[0] || "x"}" style="width:${(((x[2] - x[1] + 1) / laps) * 100).toFixed(2)}%">${(x[2] - x[1] + 1) / laps > 0.07 ? x[0] || "?" : ""}</i>`).join("")}</span><span class="f1-stops" aria-label="${f1Times(n, "parada", "paradas")}">${n}</span></summary>
+      <div class="f1-steps">${steps.map(([, k, h]) => `<div class="${k ? "stop" : ""}">${h}</div>`).join("")}</div></details>`;
+  };
+  return `<section class="card gl f1-tyres"><div class="gl-head"><b>Pneus e paradas</b><span>paradas</span></div>
+    <div class="f1-tykey">${used.map((k) => `<span>${f1Tyre(k)}${F1_TYRES[k]}</span>`).join("")}</div>${rows.map(line).join("")}
+    ${best ? `<p class="f1-note"><span>Parada mais rápida</span> <b>${esc(f1Short(best.a, people))}</b> ${f1Dec(best.t)}, volta ${best.lap}</p>` : ""}
+    <p class="f1-src">Dados: <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p></section>`;
+}
+function f1Result(s, people, ty) {
   const rows = s.rows, race = s.k === "race" || s.k === "sprint", first = rows[0]?.x;
   const who = (r) => `<td class="l"><a class="f1-who" href="#/time/f1/${esc(r.a)}">${f1Of(r.t)}<span><b>${esc(f1Name(r.a, people))}${f1Star(r.a)}</b><small>${esc(r.t || "")}</small></span></a></td>`;
   const pos = (r) => `<td class="n">${f1Pos(r)}</td>`;
   if (race) {
-    const best = rows.find((r) => r.b != null), pits = rows.some((r) => r.s);
+    const best = rows.find((r) => r.b != null), stops = (r) => ty?.[r.a]?.p.length ?? r.s, pits = rows.some(stops);
     const gap = (r) => (r.o ? `<span class="muted">${F1_OUT[r.o]}${r.o === "dnf" && r.l ? `<small>volta ${r.l + 1}</small>` : ""}</span>` : r.x ? f1T(r.x) : r.v ? `+${f1Times(r.v, "volta", "voltas")}` : f1T(r.d));
-    return `<div class="card"><table class="f1-tbl res"><thead><tr><th class="n">#</th><th class="l">Piloto</th><th>Largada</th>${pits ? '<th class="hide-sm">Paradas</th>' : ""}<th>Tempo</th><th>Pts</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.o ? "out" : ""}">${pos(r)}${who(r)}<td>${r.g || ""} ${f1Gain(r)}</td>${pits ? `<td class="hide-sm">${r.s || ""}</td>` : ""}<td>${gap(r)}</td><td><b>${r.pt ? f1Pts(r.pt) : ""}</b></td></tr>`).join("")}</tbody></table>
-      ${best ? `<p class="f1-note"><span>Volta mais rápida</span> <b>${esc(f1Short(best.a, people))}</b> ${f1T(best.b)}</p>` : ""}</div>`;
+    return `<div class="card"><table class="f1-tbl res"><thead><tr><th class="n">#</th><th class="l">Piloto</th><th>Largada</th>${pits ? '<th class="hide-sm">Paradas</th>' : ""}<th>Tempo</th><th>Pts</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.o ? "out" : ""}">${pos(r)}${who(r)}<td>${r.g || ""} ${f1Gain(r)}</td>${pits ? `<td class="hide-sm">${stops(r) || ""}</td>` : ""}<td>${gap(r)}</td><td><b>${r.pt ? f1Pts(r.pt) : ""}</b></td></tr>`).join("")}</tbody></table>
+      ${best ? `<p class="f1-note"><span>Volta mais rápida</span> <b>${esc(f1Short(best.a, people))}</b> ${f1T(best.b)}</p>` : ""}</div>${f1TyresHTML(s, ty, people)}`;
   }
   if (rows.some((r) => r.q)) {
     const cut = (r) => (r.q?.[2] ? 3 : r.q?.[1] ? 2 : r.q?.[0] ? 1 : 0);
@@ -391,7 +414,7 @@ async function f1Page(lg, id) {
   // endereço com o número da sessão (avisos antigos) também abre a etapa
   let w = f1Weeks.find((x) => x.k === eid) || f1Weeks.find((x) => x.games.some((g) => g.i === eid));
   const year = +old || w?.y || state.f1.season;
-  const [d, tracks, hist] = await Promise.all([year > state.f1.season ? null : f1File(year).catch(() => null), f1File("circuits").catch(() => ({})), f1File("history").catch(() => null)]);
+  const [d, tracks, hist, tyres] = await Promise.all([year > state.f1.season ? null : f1File(year).catch(() => null), f1File("circuits").catch(() => ({})), f1File("history").catch(() => null), year < 2023 || year > state.f1.season ? null : f1File(`tyres-${year}`).catch(() => null)]);
   if (location.hash !== here) return;
   const e = d?.events.find((x) => x.id === (w?.k || eid));
   if (!w && e) w = { k: e.id, n: e.n, y: year, c: e.c, cc: e.cc, r: e.r, off: e.off, games: e.sessions.map((s) => ({ i: s.i, k: s.k, d: s.d, e: s.d, st: "post", c: 1, top: s.rows?.slice(0, 3).map((r) => r.a) })) };
@@ -413,7 +436,7 @@ async function f1Page(lg, id) {
       ${wins.length ? `<section class="card gl"><div class="gl-head"><b>Últimos vencedores aqui</b></div>${wins.slice(0, 5).map(([y, ev, a, t]) => `<a class="top-row" href="${f1Href({ y, id: ev }, "race")}"><span class="top-y">${y}</span>${f1Of(t)}<span class="top-name"><b>${esc(f1Name(a, people))}</b></span><span class="muted small">${esc(t || "")}</span></a>`).join("")}</section>` : ""}</div>`;
     const panel = (g) => {
       const s = e?.sessions.find((x) => x.i === g.id && x.rows?.length);
-      if (s && !isLiveNow(g)) return f1Result(s, people);
+      if (s && !isLiveNow(g)) return f1Result(s, people, tyres?.sessions[s.i]);
       if (g.state !== "pre") return f1Order(g);
       return `<div class="card f1-wait"><b>${longDay(dayOf(g.date))}, ${f1Time(g.date)}</b></div>`;
     };
