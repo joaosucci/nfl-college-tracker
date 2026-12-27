@@ -27,6 +27,7 @@ jobs:
       - run: npm i --no-save --no-package-lock playwright-core@1.56.1
       - run: python3 -m unittest discover -s tests/py
       - run: node --test tests/fantasy.test.mjs
+      - run: node --test tests/shots.test.mjs
       - run: node tests/site.test.js
         env:
           SO_DADOS: ${{ inputs.so_dados && '1' || '' }}

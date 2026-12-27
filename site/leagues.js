@@ -23,6 +23,7 @@ const SPORTS = [
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
    lang = o que pede à ESPN o jogo em português, onde ela tem
    has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
+     plays = lances com posição na ESPN (shots.js): "all" se vêm todos, "shots" se só os principais (sem a pressão)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
    cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior; groups = sem tabela única; tables = o ano que a ESPN dá à
      classificação de uma temporada passada, quando é outro (0 = não tem); campaign = empate no mata-mata dá a vaga a quem fez a melhor campanha (sem isso, eram os
@@ -32,12 +33,12 @@ const SPORTS = [
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
 // Campeonato de futebol sem página de transferências: as abas e o resto são iguais em todos; "table" é o nome da aba da classificação (sem ele, só há mata-mata)
-function soccerLeague(lg, name, espn, logo, first, { table, cup }) {
+function soccerLeague(lg, name, espn, logo, first, { table, cup, plays }) {
   const page = (k) => `#/${lg}${k && `/${k}`}`;
   return {
     name, sport: "fut", path: `soccer/${espn}`, board: "", photos: "soccer", first, pro: true, lang: "&lang=pt&region=br", ...(cup ? { cup } : {}),
     logo: `https://a.espncdn.com/i/leaguelogos/soccer/500/${logo}.png`,
-    has: {},
+    has: plays ? { plays } : {},
     notices: ["soon", "start", "score", "quarter", "final"],
     games: () => state[lg]?.games || [],
     tabs: [["resumo", "Resumo", page("resumo")], ["jogos", "Jogos", page("jogos")], table && ["tabela", table, page("")], cup && ["playoffs", "Mata-mata", page("playoffs")],
@@ -84,7 +85,7 @@ const LEAGUES = {
   bra: {
     name: "Brasileirão", sport: "fut", path: "soccer/bra.1", board: "", photos: "soccer", first: 2006, pro: true, lang: "&lang=pt&region=br",
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/85.png",
-    has: {},
+    has: { plays: "all" },
     transfers: ["Transferências", "#/transferencias/bra/"],
     // página da liga no Transfermarkt; os valores de mercado ficam só lá
     market: "https://www.transfermarkt.com.br/campeonato-brasileiro-serie-a/transfers/wettbewerb/BRA1",
@@ -95,12 +96,12 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/bra/j"], ["person", "Técnicos", "#/tecnicos/bra"], ["cup", "Temporadas passadas", "#/temporadas/bra/ultima"]],
     pages: { "": () => renderSoccer("bra") },
   },
-  brb: soccerLeague("brb", "Série B", "bra.2", 2299, 2008, { table: "Classificação" }),
+  brb: soccerLeague("brb", "Série B", "bra.2", 2299, 2008, { table: "Classificação", plays: "all" }),
   cdb: soccerLeague("cdb", "Copa do Brasil", "bra.copa_do_brazil", 528, 2013, { cup: { shift: 0, groups: true } }),
   lib: {
     name: "Libertadores", sport: "fut", path: "soccer/conmebol.libertadores", board: "", photos: "soccer", first: 2005, pro: true, lang: "&lang=pt&region=br", cup: { shift: 2015, groups: true },
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/58.png",
-    has: {},
+    has: { plays: "all" },
     transfers: ["Transferências", "#/transferencias/lib/"],
     market: "https://www.transfermarkt.com.br/copa-libertadores/startseite/pokalwettbewerb/CLI",
     notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
@@ -110,12 +111,12 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/lib/j"], ["person", "Técnicos", "#/tecnicos/lib"], ["cup", "Temporadas passadas", "#/temporadas/lib/ultima"]],
     pages: { "": () => renderSoccer("lib"), playoffs: () => renderCup("lib") },
   },
-  sul: soccerLeague("sul", "Sul-Americana", "conmebol.sudamericana", 1208, 2005, { table: "Grupos", cup: { shift: 0, groups: true } }),
+  sul: soccerLeague("sul", "Sul-Americana", "conmebol.sudamericana", 1208, 2005, { table: "Grupos", plays: "all", cup: { shift: 0, groups: true } }),
   eng: {
     name: "Premier League", sport: "fut", path: "soccer/eng.1", board: "", photos: "soccer", first: 2002, split: "start", pro: true, lang: "&lang=pt&region=br",
     noLeaders: [2006, 2011], // gols e assistências triplicados em 2006-07 e pela metade em 2011-12
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/23.png",
-    has: {},
+    has: { plays: "all" },
     transfers: ["Transferências", "#/transferencias/eng/"],
     market: "https://www.transfermarkt.com.br/premier-league/transfers/wettbewerb/GB1",
     notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
@@ -128,7 +129,7 @@ const LEAGUES = {
   ucl: {
     name: "Champions", sport: "fut", path: "soccer/uefa.champions", board: "", photos: "soccer", split: "start", first: 2003, pro: true, lang: "&lang=pt&region=br", cup: { shift: 0 },
     logo: "https://a.espncdn.com/i/leaguelogos/soccer/500/2.png",
-    has: {},
+    has: { plays: "all" },
     transfers: ["Transferências", "#/transferencias/ucl/"],
     market: "https://www.transfermarkt.com.br/uefa-champions-league/startseite/pokalwettbewerb/CL",
     notices: ["soon", "start", "score", "quarter", "final", "moves", "news"],
@@ -138,7 +139,7 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/ucl/j"], ["person", "Técnicos", "#/tecnicos/ucl"], ["cup", "Temporadas passadas", "#/temporadas/ucl/ultima"]],
     pages: { "": () => renderSoccer("ucl"), playoffs: () => renderCup("ucl") },
   },
-  pau: soccerLeague("pau", "Paulista", "bra.camp.paulista", 2322, 2008, { table: "Classificação", cup: { shift: 0, campaign: true } }),
+  pau: soccerLeague("pau", "Paulista", "bra.camp.paulista", 2322, 2008, { table: "Classificação", plays: "shots", cup: { shift: 0, campaign: true } }),
   car: soccerLeague("car", "Carioca", "bra.camp.carioca", 2265, 2021, { table: "Grupos", cup: { shift: 0, groups: true, campaign: true, side: "Taça Rio" } }),
   gau: soccerLeague("gau", "Gaúcho", "bra.camp.gaucho", 2272, 2015, { table: "Grupos", cup: { shift: 0, groups: true, side: "Taça Farroupilha", tables: { 2026: 2025, 2025: 0 } } }),
   min: soccerLeague("min", "Mineiro", "bra.camp.mineiro", 2360, 2017, { table: "Grupos", cup: { shift: 0, groups: true, campaign: true, side: "Troféu Inconfidência" } }),

@@ -114,7 +114,8 @@ SPORT_KIT.fut = {
   preview: (d, lg, home, away) => scPreviewHTML(d, lg, home, away),
   h2h: (d, lg, home, away, id) => scH2HHTML(d, lg, home, away, id),
   lineups: (d, lg, home, away) => scLineupsHTML(d, lg, home, away),
-  flow: (d, lg, home, away) => scEventsHTML(d, lg, home, away),
+  flow: (d, lg, home, away) => (LEAGUES[lg].has.plays ? `<div class="mp-host${LEAGUES[lg].has.plays === "all" ? " wait" : ""}"></div>` : "") + scEventsHTML(d, lg, home, away),
+  mount: (d, lg, id, home, away, live) => mountShots(d, lg, id, home, away, live),
   box: (d, lg) => scBoxHTML(d, lg),
   homeCard: (lg) => scMiniTable(lg),
   past: (lg, year) => (isCup(lg) ? renderCupSeason(lg, pastYear(lg, year)) : renderSoccerSeason(lg, year)),
@@ -325,7 +326,8 @@ function scBoxHTML(d, lg) {
       ${on.map((x) => `<tr><td class="l"><a href="${playerHref(lg, x.athlete.id)}">${esc(x.athlete.displayName)}</a></td>${COLS.map(([k]) => `<td>${v(x, k) || '<span class="muted">0</span>'}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   };
   const tables = R.map(table).join("");
-  return bars + (tables ? `<details class="sec" open><summary><h2>Jogadores</h2></summary>${tables}<p class="legend">Fin: finalizações · Gol: no gol · FC e FS: faltas cometidas e sofridas · Def: defesas</p></details>` : "");
+  const map = LEAGUES[lg].has.plays && (bars || tables) ? '<div class="sm-host"></div>' : ""; // shots.js
+  return map + bars + (tables ? `<details class="sec" open><summary><h2>Jogadores</h2></summary>${tables}<p class="legend">Fin: finalizações · Gol: no gol · FC e FS: faltas cometidas e sofridas · Def: defesas</p></details>` : "");
 }
 
 // ------------------------------------------------------------------ prévia e confrontos
