@@ -181,6 +181,28 @@ async function checkActions(ctx, base, name) {
     });
     if (r) problems.push(`${name} próximos ${lg}: ${r}`);
   }
+  // playoffs da NFL: com o placar que chega, o time fica verde ou vermelho, sobe na tabela e a página não recarrega
+  await home.goto("about:blank");
+  await home.goto(`${base}/#/nfl/playoffs`);
+  await home.waitForSelector("#po-rest", { timeout: 15000 }).catch(() => problems.push(`${name} playoffs ao vivo: não carregou`));
+  const race = await home.evaluate(async () => {
+    await loadSchedule(["nfl"]);
+    const g = leagueGames("nfl").find((x) => x.state === "pre" && /^2-/.test(x.k || "") && x.teams.some((t) => teamMap("nfl")[t.id]?.clincher !== "e"));
+    if (!g || nflStarted()) return "";
+    const up = g.teams.find((t) => teamMap("nfl")[t.id].clincher !== "e").id;
+    const score = (a, b) => {
+      state.liveAt = new Date();
+      state.nfl.games = [{ ...g, state: "in", teams: g.teams.map((t) => ({ ...t, score: String(t.id === up ? a : b) })) }, ...state.nfl.games.filter((x) => x.id !== g.id)];
+      route(true);
+      const row = document.querySelector(`.picture a[href="#/time/nfl/${up}"]`).closest("tr");
+      return [row.querySelector(".lv-n").className, row.querySelector(".lv-sc").textContent, liveStandings(nflRace())[allTeams("nfl").find((t) => t.id === up).conference].find((x) => x.team.id === up).seed];
+    };
+    const box = document.getElementById("po-rest"), lose = score(0, 71), win = score(71, 0);
+    if (!/win/.test(win[0]) || !/lose/.test(lose[0]) || win[1] !== "71–0") return `cor ou placar: ${lose} / ${win}`;
+    if (win[2] > lose[2]) return `ganhando ficou em ${win[2]}º, perdendo em ${lose[2]}º`;
+    return box === document.getElementById("po-rest") ? "" : "a página foi refeita";
+  });
+  if (race) problems.push(`${name} playoffs ao vivo: ${race}`);
   await checkOrder(ctx, base, name);
   // tocar de novo na bolinha escolhida abre as ligas do esporte, dentro da tela, e cada uma leva à página dela
   const balls = await ctx.newPage();

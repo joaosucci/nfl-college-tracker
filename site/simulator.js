@@ -12,12 +12,14 @@ function nflRace() {
   const teams = state.nfl.conferences.flatMap((c) => c.divisions.flatMap((d) => d.teams.map((t) => ({ id: t.id, conf: c.abbr, div: d.name, team: t }))));
   const regular = leagueGames("nfl").filter((g) => /^2-/.test(g.k || ""));
   const side = (g, where) => g.teams.find((t) => t.homeAway === where);
-  const seeder = makeSeeder(teams, regular.filter((g) => g.completed).map((g) => {
+  const result = (g) => {
     const h = side(g, "home"), a = side(g, "away");
     return { home: h.id, away: a.id, hs: +h.score, as: +a.score };
-  }));
+  };
+  const done = regular.filter((g) => g.completed).map(result);
+  const seeder = makeSeeder(teams, done);
   const left = regular.filter((g) => !g.completed).map((g) => ({ g, home: side(g, "home").id, away: side(g, "away").id }));
-  return { teams, regular, left, seeder, week: left[0]?.g.week };
+  return { teams, regular, left, seeder, done, result, week: left[0]?.g.week };
 }
 // chance de o mandante vencer: FPI dos dois, 2 pontos por jogar em casa e 13 de desvio (com isso as chances batem com as da ESPN)
 function homeWinProb(home, away) {
@@ -162,6 +164,8 @@ async function runRooting(race) {
   const total = new Uint32Array(N * K);
   const homeWins = new Uint32Array(round.length); // vezes em que o mandante venceu
   const withHome = round.map(() => new Uint32Array(N * K)); // e o que cada time conseguiu nessas vezes
+  // cada temporada jogada, um bit por jogo da rodada (mandante venceu) e um por time em cada objetivo: quem usa é race.js
+  const runs = { home: new Uint32Array(ROOT_RUNS), hit: ROOT_GOALS.map(() => new Uint32Array(ROOT_RUNS)) };
   let seed = 1; // sorteio sempre igual, para o número não mudar a cada visita
   const random = () => {
     seed = (seed + 0x6D2B79F5) | 0;
@@ -179,10 +183,10 @@ async function runRooting(race) {
     });
     const hits = [];
     for (const list of Object.values(seeder.run(extra, 7))) list.slice(0, 7).forEach((t, pos) => ROOT_GOALS.forEach(([, , last], k) => { if (pos < last) hits.push(t * K + k); }));
-    hits.forEach((x) => total[x]++);
-    round.forEach((gi, r) => { if (home[gi]) { homeWins[r]++; const c = withHome[r]; hits.forEach((x) => c[x]++); } });
+    hits.forEach((x) => { total[x]++; runs.hit[x % K][n] |= 1 << Math.floor(x / K); });
+    round.forEach((gi, r) => { if (home[gi]) { runs.home[n] |= 1 << r; homeWins[r]++; const c = withHome[r]; hits.forEach((x) => c[x]++); } });
   }
-  return { race, round, total, homeWins, withHome };
+  return { race, pairs, round, total, homeWins, withHome, runs };
 }
 // { goal, p, rows: [{ g, root, against, win, lose, own }] } de um time, do jogo que mais pesa ao que menos pesa
 function rootingFor(data, id) {

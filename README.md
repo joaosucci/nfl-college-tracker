@@ -33,6 +33,11 @@ cd site && python3 -m http.server 8000
 npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
 ```
 
+## Playoffs da NFL ao vivo
+
+`site/race.js` refaz a classificação como se os jogos em andamento acabassem agora e escreve o que cada time precisa ("se classifica se vencer"). As 20 mil
+temporadas sorteadas do simulador descartam o que é falso; o que sobra só vira frase se `seasonExists()`, que procura um contraexemplo contando também os empates, não achar nenhum.
+
 ## Atualizar na hora
 
 Em **Actions → Atualizar dados e publicar → Run workflow**.
