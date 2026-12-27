@@ -48,7 +48,7 @@ const playerHref = (lg, id) => `#/jogador/${lg}/${encodeURIComponent(id)}`;
 const headshot = (lg, id) => `https://a.espncdn.com/i/headshots/${LEAGUES[lg].photos}/players/full/${id}.png`;
 
 // Filtro de ligas: bolinha com o logo, colorida = ligada, cinza = desligada. Liga que nunca foi mexida começa ligada.
-const lgOn = (filter, lg) => filter[lg] !== false;
+const lgOn = (filter, lg) => filter[lg] ?? !LEAGUES[lg].off;
 const lgFilterHTML = (filter) => `<div class="lg-filter" role="group" aria-label="Ligas">${Object.entries(LEAGUES)
   .map(([lg, l]) => `<button type="button" data-lg="${lg}" aria-pressed="${lgOn(filter, lg)}"><span class="lg-ball"><img src="${esc(l.logo)}" alt=""></span><span>${esc(l.name)}</span></button>`)
   .join("")}</div>`;

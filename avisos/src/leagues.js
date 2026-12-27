@@ -23,6 +23,8 @@ export const LEAGUES = {
   // soccer: mandante primeiro, dois tempos e o relógio que sobe
   bra: { url: `${ESPN}/soccer/bra.1/scoreboard`, score: soccerScore, soccer: true },
   eng: { url: `${ESPN}/soccer/eng.1/scoreboard`, score: soccerScore, soccer: true },
+  esp: { url: `${ESPN}/soccer/esp.1/scoreboard`, score: soccerScore, soccer: true },
+  ita: { url: `${ESPN}/soccer/ita.1/scoreboard`, score: soccerScore, soccer: true },
   // cup: mata-mata, em jogo único ou em ida e volta; empate vai direto para os pênaltis, menos na final e nas de "extra"
   lib: { url: `${ESPN}/soccer/conmebol.libertadores/scoreboard`, score: soccerScore, soccer: true, cup: true },
   // extra: o empate no agregado tem prorrogação antes dos pênaltis
