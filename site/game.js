@@ -261,6 +261,7 @@ async function renderGame(lg, id, sim = null) {
   bindTabs(state.gameTab);
   if (live && fa) mountPlayField(d, lg, sim?.jump);
   else if (reel) mountHighlights(d, lg);
+  if (K.mount && !pre) K.mount(d, lg, id, home, away, live);
   state.openLineups = state.openLineups || new Set();
   app.querySelectorAll("details.lineup").forEach((x) => {
     if (x.dataset.bound) return;
