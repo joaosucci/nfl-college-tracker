@@ -41,6 +41,11 @@ for (const lg of BRASIL) {
   PAGES.push(...["", "/resumo", "/jogos", "/mais", ...(lg === "brb" ? [] : ["/playoffs"])].map((x) => `#/${lg}${x}`), `#/temporadas/${lg}/${old[0]}`, `#/tecnicos/${lg}`, `#/estatisticas/${lg}`,
     `#/time/${lg}/${team.id}`, `#/jogo/${lg}/${plan[0].i}`, `#/jogo/${lg}/${plan.at(-1).i}`, ...(who ? [`#/jogador/${lg}/${who.id}`] : []));
 }
+for (const lg of ["esp", "ita"]) { // ligas que começam desligadas no filtro
+  const team = read(`${lg}.json`).conferences[0].teams[0], plan = read(`schedule-${lg}.json`).weeks.flatMap((w) => w.games), who = read(`players-${lg}.json`).find((p) => p.g > 3);
+  PAGES.push(...["", "/resumo", "/jogos", "/mais"].map((x) => `#/${lg}${x}`), `#/temporadas/${lg}/2004`, `#/tecnicos/${lg}`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/transferencias/${lg}`, `#/transferencias/${lg}/${team.id}`,
+    `#/time/${lg}/${team.id}`, `#/jogo/${lg}/${plan[0].i}`, `#/jogo/${lg}/${plan.at(-1).i}`, `#/jogador/${lg}/${who.id}`);
+}
 const SIZES = { celular: [393, 852], tablet: [800, 1000], computador: [1280, 800] };
 
 const problems = [];
@@ -162,7 +167,7 @@ async function checkActions(ctx, base, name) {
     if (r) problems.push(`${name} resumo ${lg}: ${r}`);
   }
   // toda liga abre com os próximos jogos; o botão mostra todos ali mesmo, sem passar da tela, e fecha de novo
-  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "ucl", "ufc", "f1", "ten", ...BRASIL]) {
+  for (const lg of ["nfl", "cfb", "nba", "bra", "lib", "eng", "esp", "ita", "ucl", "ufc", "f1", "ten", ...BRASIL]) {
     await home.goto("about:blank");
     await home.goto(`${base}/#/${lg}/resumo`);
     await home.waitForSelector(".nx", { timeout: 15000 }).catch(() => problems.push(`${name} próximos ${lg}: não apareceu`));

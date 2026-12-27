@@ -13,7 +13,7 @@ const NAT_PT = { Brazil: "Brasil", Uruguay: "Uruguai", Colombia: "Colômbia", Ec
   "Costa Rica": "Costa Rica", "Dominican Republic": "República Dominicana", Haiti: "Haiti", Canada: "Canadá", Algeria: "Argélia", Tunisia: "Tunísia", Egypt: "Egito", Nigeria: "Nigéria", Serbia: "Sérvia", Austria: "Áustria", Russia: "Rússia", Greece: "Grécia", "Northern Ireland": "Irlanda do Norte", "Republic of Ireland": "Irlanda",
   Czechia: "Tchéquia", Hungary: "Hungria", Türkiye: "Turquia", Slovenia: "Eslovênia", Slovakia: "Eslováquia", "Bosnia and Herzegovina": "Bósnia", Uzbekistan: "Uzbequistão", Gambia: "Gâmbia", Bulgaria: "Bulgária", Iceland: "Islândia", "Burkina Faso": "Burkina Fasso", "New Zealand": "Nova Zelândia", Mozambique: "Moçambique", Albania: "Albânia",
   Australia: "Austrália", Georgia: "Geórgia", Mali: "Mali", Finland: "Finlândia", Romania: "Romênia", "South Africa": "África do Sul", Zimbabwe: "Zimbábue", Kosovo: "Kosovo", "North Macedonia": "Macedônia do Norte", Iran: "Irã", "Saudi Arabia": "Arábia Saudita", Luxembourg: "Luxemburgo", Gabon: "Gabão", "Guinea-Bissau": "Guiné-Bissau",
-  Armenia: "Armênia", Libya: "Líbia", Indonesia: "Indonésia", Rwanda: "Ruanda", Mauritania: "Mauritânia", Kazakhstan: "Cazaquistão", Azerbaijan: "Azerbaijão", Guadeloupe: "Guadalupe" };
+  Armenia: "Armênia", Libya: "Líbia", Indonesia: "Indonésia", Rwanda: "Ruanda", Mauritania: "Mauritânia", Kazakhstan: "Cazaquistão", Azerbaijan: "Azerbaijão", Guadeloupe: "Guadalupe", "Equatorial Guinea": "Guiné Equatorial", Kenya: "Quênia", Latvia: "Letônia", Lithuania: "Lituânia", Malaysia: "Malásia", Zambia: "Zâmbia" };
 const natPT = (s) => { const [, c, u] = /^(.*?)(?: U-?(\d+))?$/.exec(s || ""); return (NAT_PT[c] || c) + (u ? ` sub-${u}` : ""); }; // "Brazil U20" vira "Brasil sub-20"
 // nomes que a ESPN corta em 12 letras
 const SC_NAMES = { "Portuguesa-R": "Portuguesa-RJ", "Guarating.": "Guaratinguetá", "Gremio Bar.": "Grêmio Barueri", "Duque de Cax": "Duque de Caxias", "Ituiutaba Es": "Ituiutaba" };
@@ -389,7 +389,7 @@ async function renderSoccerSeason(lg, year) {
     if (all?.events) groups = [{ ...groups[0], teams: scTableFrom(all.events.map(jsGame).filter((g) => g.completed), groups[0].teams) }];
   }
   if (!groups.length) { app.innerHTML = '<p class="muted">Não consegui carregar esta temporada agora.</p>'; return; }
-  const champ = groups.length === 1 && groups[0].teams[0];
+  const champ = groups.length === 1 && !LEAGUES[lg].noChamp?.includes(year) && groups[0].teams[0];
   // a página do time e a do jogador são da temporada atual: só leva até elas quem ainda está no site
   const now = teamMap(lg);
   const LABEL = { goalsLeaders: "Gols", assistsLeaders: "Assistências" };

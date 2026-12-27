@@ -111,7 +111,7 @@ futebol da ESPN: favorito e avisos dele valem em todas (`sameTeam`, em `site/pre
 
 Liga nova de futebol: os dados saem todos de `scripts/futebol.py` (uma entrada em `LEAGUES`, com o endereço na ESPN e as zonas da tabela)
 e as telas de `site/soccer.js`. No site, a ficha é uma linha de `soccerLeague()` em `site/leagues.js`; faltam só as palavras da busca
-(`site/search.js`), as cores (`site/colors.js`) e os avisos (`avisos/src/leagues.js`). Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
+(`site/search.js`), as cores (`site/colors.js`) e os avisos (`avisos/src/leagues.js`). Com `off: true`, a liga começa desligada no filtro das abas Jogos e Notícias (LALIGA e Serie A). Os números de cada jogador são a soma dos jogos (`matches-<liga>.json`), porque o total da ESPN só conta
 um clube por jogador e perde quem saiu.
 
 `site/games.js` tem a aba Jogos (um dia por vez, por liga) e a de cada liga (uma semana por vez). Os jogos da temporada inteira vêm

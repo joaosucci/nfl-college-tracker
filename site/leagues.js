@@ -25,21 +25,24 @@ const SPORTS = [
    cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior; groups = sem tabela única; tables = o ano que a ESPN dá à
      classificação de uma temporada passada, quando é outro (0 = não tem); campaign = empate no mata-mata dá a vaga a quem fez a melhor campanha (sem isso, eram os
      gols fora de casa); side = nome da taça dos que caem cedo, nos estaduais
+   off = começa desligada no filtro das abas Jogos e Notícias; noChamp = temporadas passadas que terminaram sem campeão
    noLeaders = temporadas passadas em que os números dos líderes na ESPN estão errados: ficam sem o quadro
    notices = avisos que a liga manda (chaves de NOTICE_TYPES, em avisos.js); sem isso, os do futebol americano
    tabs = abas da liga: [chave, nome, endereço]; more = o que fica dentro de "Mais": [ícone, nome, endereço]
    pages = quem desenha cada endereço "#/<liga>/<página>/<item>"; "" é a classificação */
-// Campeonato de futebol sem página de transferências: as abas e o resto são iguais em todos; "table" é o nome da aba da classificação (sem ele, só há mata-mata)
-function soccerLeague(lg, name, espn, logo, first, { table, cup, plays }) {
+// Campeonato de futebol: as abas e o resto são iguais em todos; "table" é o nome da aba da classificação (sem ele, só há mata-mata) e "market",
+// o endereço da liga no Transfermarkt (sem ele, não há página de transferências nem aviso de notícia). O que mais vier entra na ficha como está.
+function soccerLeague(lg, name, espn, logo, first, { table, cup, plays, market, ...rest }) {
   const page = (k) => `#/${lg}${k && `/${k}`}`;
   return {
-    name, sport: "fut", path: `soccer/${espn}`, board: "", photos: "soccer", first, pro: true, lang: "&lang=pt&region=br", ...(cup ? { cup } : {}),
+    name, sport: "fut", path: `soccer/${espn}`, board: "", photos: "soccer", first, pro: true, lang: "&lang=pt&region=br", ...(cup ? { cup } : {}), ...rest,
+    ...(market ? { market: `https://www.transfermarkt.com.br/${market}`, transfers: ["Transferências", `#/transferencias/${lg}/`] } : {}),
     logo: `https://a.espncdn.com/i/leaguelogos/soccer/500/${logo}.png`,
     has: plays ? { plays } : {},
-    notices: ["soon", "start", "score", "quarter", "final"],
+    notices: ["soon", "start", "score", "quarter", "final", ...(market ? ["moves", "news"] : [])],
     games: () => state[lg]?.games || [],
     tabs: [["resumo", "Resumo", page("resumo")], ["jogos", "Jogos", page("jogos")], table && ["tabela", table, page("")], cup && ["playoffs", "Mata-mata", page("playoffs")],
-      ["stats", "Estatísticas", `#/estatisticas/${lg}`], ["mais", "Mais", page("mais")]].filter(Boolean),
+      ["stats", "Estatísticas", `#/estatisticas/${lg}`], market && ["transf", "Transferências", `#/transferencias/${lg}`], ["mais", "Mais", page("mais")]].filter(Boolean),
     more: [["versus", "Comparar", `#/comparar/${lg}/j`], ["person", "Técnicos", `#/tecnicos/${lg}`], ["cup", "Temporadas passadas", `#/temporadas/${lg}/ultima`]],
     pages: { "": () => (table ? renderSoccer(lg) : renderCup(lg)), ...(cup ? { playoffs: () => renderCup(lg) } : {}) },
   };
@@ -136,6 +139,10 @@ const LEAGUES = {
     more: [["versus", "Comparar", "#/comparar/ucl/j"], ["person", "Técnicos", "#/tecnicos/ucl"], ["cup", "Temporadas passadas", "#/temporadas/ucl/ultima"]],
     pages: { "": () => renderSoccer("ucl"), playoffs: () => renderCup("ucl") },
   },
+  // na Espanha, os números da ESPN de 2004-05 estão pela metade
+  esp: soccerLeague("esp", "LALIGA", "esp.1", 15, 2002, { table: "Classificação", plays: "all", split: "start", off: true, noLeaders: [2004], market: "laliga/transfers/wettbewerb/ES1" }),
+  // noChamp: o título de 2004-05 foi tirado da Juventus e ficou sem dono
+  ita: soccerLeague("ita", "Serie A", "ita.1", 12, 2002, { table: "Classificação", plays: "all", split: "start", off: true, noChamp: [2004], market: "serie-a/transfers/wettbewerb/IT1" }),
   pau: soccerLeague("pau", "Paulista", "bra.camp.paulista", 2322, 2008, { table: "Classificação", plays: "shots", cup: { shift: 0, campaign: true } }),
   car: soccerLeague("car", "Carioca", "bra.camp.carioca", 2265, 2021, { table: "Grupos", cup: { shift: 0, groups: true, campaign: true, side: "Taça Rio" } }),
   gau: soccerLeague("gau", "Gaúcho", "bra.camp.gaucho", 2272, 2015, { table: "Grupos", cup: { shift: 0, groups: true, side: "Taça Farroupilha", tables: { 2026: 2025, 2025: 0 } } }),
