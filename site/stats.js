@@ -59,7 +59,7 @@ const SIDE = {
 function statsHead(lg, on, extra = "") {
   return `<div class="stats-top">
       <button type="button" class="stats-burger" data-lg="${lg}" aria-label="Lista de estatísticas" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      ${subTabs(on, [["jogadores", "Jogadores", `#/estatisticas/${lg}`], ["times", "Times", `#/estatisticas/${lg}/times`]])}
+      ${subTabs(on, [["jogadores", "Jogadores", `#/estatisticas/${lg}`], ["times", "Times", `#/estatisticas/${lg}/times`], ...(LEAGUES[lg].has.advanced ? [["eficiencia", "Eficiência", `#/estatisticas/${lg}/eficiencia`]] : [])])}
       ${extra}
     </div>`;
 }

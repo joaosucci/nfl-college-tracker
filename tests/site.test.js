@@ -18,7 +18,7 @@ const ucl = read("ucl.json"), uclPlayer = read("players-ucl.json").find((p) => p
 const ufcId = read("rankings-ufc.json").ranks.hw.find((x) => x.id).id, ufcPlan = read("schedule-ufc.json").weeks.flatMap((w) => w.games), ufcGames = [ufcPlan[0], ufcPlan.at(-1)].map((g) => g.i); // o mais antigo e um que ainda pode não ter lutas
 const PAGES = ["#/jogos", "#/favoritos", "#/report", "#/preferencias", "#/regras", "#/draft", "#/transferencias", "#/transferencias/cfb", "#/tecnicos/nfl", "#/recordes/nfl",
   ...["nfl", "cfb"].flatMap((lg) => [`#/${lg}`, `#/${lg}/resumo`, `#/${lg}/jogos`, `#/${lg}/playoffs`, `#/${lg}/mais`, `#/estatisticas/${lg}`, `#/estatisticas/${lg}/times`, `#/estatisticas/${lg}/power`, `#/mapa/${lg}`]),
-  "#/nfl/simulador", "#/nfl/palpites", "#/nfl/fantasy", "#/nfl/torcer/26", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`,
+  "#/nfl/simulador", "#/nfl/palpites", "#/nfl/fantasy", "#/nfl/torcer/26", "#/estatisticas/nfl/eficiencia", "#/cfb/rankings", "#/cfb/bowls", "#/time/nfl/2", "#/time/cfb/333", "#/time/cfb/2641/retrospectiva", `#/jogador/nfl/${list[0].id}`, `#/jogo/nfl/${nfl.games[0].id}`,
   "#/nba", "#/nba/resumo", "#/nba/jogos", "#/nba/playoffs", "#/draft/nba", "#/draft/nba/ultimo/25", "#/transferencias/nba", "#/nba/mais", "#/estatisticas/nba", "#/estatisticas/nba/times", "#/estatisticas/nba/power", "#/temporadas/nba/2020", "#/comparar/nba/j", "#/comparar/nba/t/13/2", "#/tecnicos/nba", "#/time/nba/13", `#/jogador/nba/${nbaPlayer.id}`, `#/jogo/nba/${nba.games[0].id}`,
   "#/bra", "#/bra/resumo", "#/bra/jogos", "#/bra/mais", "#/estatisticas/bra", "#/estatisticas/bra/times", "#/temporadas/bra/2020", "#/comparar/bra/j", "#/comparar/bra/t/819/2029", "#/tecnicos/bra", "#/transferencias/bra", "#/transferencias/bra/819", "#/time/bra/819", `#/jogador/bra/${braPlayer.id}`, `#/jogo/bra/${bra.games[0].id}`,
   "#/lib", "#/lib/resumo", "#/lib/jogos", "#/lib/playoffs", "#/lib/mais", "#/estatisticas/lib", "#/estatisticas/lib/times", "#/temporadas/lib/2019", "#/comparar/lib/j", "#/comparar/lib/t/819/2029", "#/tecnicos/lib", "#/transferencias/lib", "#/time/lib/819",
@@ -245,6 +245,26 @@ async function checkStars(ctx, base, name) {
   await page.close();
 }
 
+// números avançados da NFL: a ordem da tabela, o treino só antes do jogo e a média dos últimos três jogos
+async function checkAdvanced(ctx, base, name) {
+  const page = await ctx.newPage(), fail = (t) => problems.push(`${name} números avançados: ${t}`);
+  await page.goto(`${base}/#/estatisticas/nfl/eficiencia`);
+  await page.waitForSelector(".eff tbody tr", { timeout: 15000 });
+  if (await page.locator(".eff-chart [data-eff]").count() !== 32) fail("faltam times no gráfico");
+  await page.click('.eff th[data-k="def"]');
+  await page.click('#eff-kind [data-k="run"]');
+  if (await page.locator(".eff tbody tr").first().locator(".sorted .rk").textContent() !== "1º") fail("a tabela não ficou na ordem da defesa");
+  const r = await page.evaluate(() => {
+    const u = { week: 17, players: { 1: { p: ["L", "Knee", ""], w: { 1: [10], 13: [60, 20, 5], 15: [70, 10, 5], 16: [80] } } } }, game = { k: "2-17", state: "pre", teams: [{ id: "9" }] };
+    leagueGames = () => [game];
+    const before = practiceText(u, "1", 9), other = practiceText(u, "1", 8);
+    game.state = "post";
+    return [before, other, practiceText(u, "1", 9), usageShort(u, "1", "WR"), practiceKeys(19).join(), signed(-0.001, 2)].join("|");
+  });
+  if (r !== "treino limitado (joelho)|||Últ. 3: snaps 70% · alvos 10%|3-1|0,00") fail(r);
+  await page.close();
+}
+
 // ficha do lutador do UFC: abre, deixa tirar uma informação e guarda a escolha
 async function checkFicha(ctx, base) {
   const page = await ctx.newPage(), fail = (t) => problems.push(`ficha do UFC: ${t}`);
@@ -367,7 +387,7 @@ async function checkSize(browser, base, name, [width, height]) {
   const empty = await page.evaluate(() => [...document.querySelectorAll(".fav-card")].filter((c) => c.querySelector("dt + dd ~ dd")?.innerText.trim() === "—").length);
   if (empty) problems.push(`${name} favoritos: time sem o último jogo`);
   if (!process.env.SO_DADOS) { await checkActions(ctx, base, name); await checkWinProb(ctx, base, name); }
-  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkStars(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
+  if (!process.env.SO_DADOS && name === "celular") { await checkTop(ctx, base); await checkOdds(ctx, base, name); await checkStars(ctx, base, name); await checkAdvanced(ctx, base, name); await checkFicha(ctx, base); await checkFighterLinks(ctx, base); }
   await ctx.close();
 }
 

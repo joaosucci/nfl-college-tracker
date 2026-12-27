@@ -169,6 +169,12 @@ Ano fechado não é baixado de novo. A tela está em `site/draft.js`.
 e `scripts/update_rates.py` a cotação do dólar. `site/contracts.js` mostra os valores na moeda escolhida para cada liga: liga nova
 com salários só precisa de `money` no `LEAGUES`. O teto de cada ano fica em `CAP`, no `update_contracts.py`.
 
+## Números avançados da NFL
+
+`scripts/update_nflverse.py` lê os arquivos do [nflverse](https://github.com/nflverse/nflverse-data) (CC BY 4.0: o crédito precisa aparecer na página) e grava
+`epa-nfl.json` (EPA e taxa de sucesso dos times) e `usage-nfl.json` (snaps, alvos e corridas por semana, último treino e Next Gen Stats).
+As telas estão em `site/advanced.js`. Número novo do Next Gen Stats entra em `NGS`, no script, e em `NGS_ROWS`, na tela, na mesma ordem.
+
 ## Preferências
 
 `#/preferencias` guarda no navegador a página em que o site abre, o tema (automático, claro ou escuro) e a unidade de

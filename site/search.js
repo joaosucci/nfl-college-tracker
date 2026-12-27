@@ -338,6 +338,7 @@ function searchPages() {
   add("Como funciona o college", "#/cfb/como-funciona", `how it works explicacao entender guia guide ${LEAGUE_WORDS.cfb} fbs fcs division conferencias conferences`);
   both("Estatísticas dos jogadores", (lg) => `#/estatisticas/${lg}`, "stats statistics player players lideres leaders ranking rankings melhores best numeros", ranked);
   both("Ranking de ataques e defesas", (lg) => `#/estatisticas/${lg}/times`, "estatisticas stats statistics dos times time team teams offense offenses offensive defense defenses defensive melhores best jardas yards pontos points ppg ypg ypp pf pa off def ofs to tos", ranked);
+  add("Eficiência dos times (EPA)", "#/estatisticas/nfl/eficiencia", `eficiencia efficiency epa expected points added pontos esperados sucesso success rate ataque defesa offense defense passe corrida avancadas advanced analytics ${LEAGUE_WORDS.nfl}`, { tags: "epa" });
   both("Power ranking", (lg) => `#/estatisticas/${lg}/power`, "powerranking rankings forca dos times strength melhores times best teams fpi pwr pr sos nota", { tags: "fpi sos" });
   both("Comparar jogadores", (lg) => `#/comparar/${lg}/j`, "comparador comparacao compare comparison versus vs player players lado a lado side by side", ranked);
   both("Comparar times", (lg) => `#/comparar/${lg}/t`, "comparador comparacao compare comparison versus vs team teams lado a lado side by side", ranked);

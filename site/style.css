@@ -2199,3 +2199,39 @@ table.tn-grp { width: 100%; }
   .tn-pro h1 + .muted { grid-column: 2; align-self: center; }
   .tn-pro .follow { grid-column: 3; grid-row: 2; align-self: center; }
 }
+
+/* Números avançados da NFL: eficiência, participação e Next Gen Stats */
+.eff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 1000px) { .eff { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 22px; } }
+.eff-chart { position: relative; padding: 10px; }
+.eff-chart svg { display: block; width: 100%; max-height: 74vh; overflow: visible; }
+.eff-chart text { fill: var(--muted); font-size: 11px; }
+.eff-axis, .eff-mean { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.eff-mean { stroke: var(--line); }
+.eff-chart circle { fill: transparent; }
+.eff-chart a:hover circle, .eff-chart a:focus-visible circle { fill: var(--panel-2); stroke: var(--line-strong); }
+.eff-tip { position: absolute; z-index: 2; display: grid; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); font-size: 12px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.eff-tip[hidden] { display: none; }
+.eff .legend a { text-decoration: underline; }
+#team-epa { margin-top: 14px; }
+table.odds-tbl.team-epa { margin: 0; }
+table.odds-tbl.team-epa tr:last-child td { border-bottom: 0; }
+.use-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.use-head span { color: var(--muted); }
+.use-head strong { color: var(--text); font-size: 15px; }
+.use-bars, .use-weeks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; text-align: center; }
+.use-bars { height: 54px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.use-bars span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.use-bars i { width: 100%; max-width: 22px; border-radius: 3px 3px 0 0; background: var(--gold); }
+.use small { font-size: 10px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.use-weeks { margin-top: -7px; }
+.ngs-list { display: grid; grid-template-columns: 1fr max-content; gap: 0 14px; margin: 0; }
+.ngs-list dt, .ngs-list dd { margin: 0; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ngs-list dt { color: var(--muted); }
+.ngs-list dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ngs-list dt:last-of-type, .ngs-list dd:last-of-type { border-bottom: 0; }
+.ngs-list .rk { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ngs-list .rk.best { color: #2e7d32; font-weight: 700; }
+[data-theme="dark"] .ngs-list .rk.best { color: #7cc781; }
+.fan-who .fan-use { font-size: 11px; letter-spacing: -.01em; }
+.practice:empty { display: none; }

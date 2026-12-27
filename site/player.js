@@ -134,15 +134,17 @@ async function renderPlayer(lg, id) {
         ${mine ? `<div class="line" style="margin-top:6px">${esc(kit(lg).line(mine))}</div>` : ""}
         ${mine ? `<a class="btn small cmp-btn" href="#/comparar/${lg}/j/${encodeURIComponent(id)}/-">Comparar</a>` : ""}
         ${inj ? `<div class="small neg inj-line">Lesão: ${esc(inj.status || "")} ${esc(inj.details?.type || "")}</div>` : ""}
+        <div class="small muted practice" id="practice"></div>
       </div>
     </div>
     ${sc ? scSeasonHTML(lg, mine) : ""}
     <h2>Perfil</h2>
     <div class="card"><dl class="bio">${bio.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
-    <div id="contract"></div>${sc ? '<div id="clubs"></div>' : ""}
+    <div id="contract"></div>${sc ? '<div id="clubs"></div>' : ""}${LEAGUES[lg].has.advanced ? '<div id="advanced"></div>' : ""}
     ${gamelog}
     ${career ? `<h2>Estatísticas por temporada</h2>${career}` : ""}`;
   if (sc) fillClubs(lg, id, location.hash);
   if (LEAGUES[lg].has.salary) fillContract(String(id), location.hash);
+  if (LEAGUES[lg].has.advanced) fillAdvanced(String(id), team.id, location.hash);
 }
 const CAT_BR = { passing: "Passe", rushing: "Corrida", receiving: "Recepção", defensive: "Defesa", scoring: "Pontuação", kicking: "Chutes", punting: "Punts", returning: "Retornos", defensiveInterceptions: "Interceptações", general: "Geral", averages: "Médias por jogo", totals: "Totais", miscellaneous: "Outros" };

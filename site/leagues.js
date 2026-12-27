@@ -19,7 +19,7 @@ const SPORTS = [
    first = primeira temporada passada que o site mostra (sem ela, só a atual); split = a temporada pega dois anos: true se a ESPN usa o ano do fim (NBA: 2027 é 2026-27), "start" se usa o do começo (futebol europeu: 2026 é 2026-27); money = moeda dos salários, se a liga tem contratos no site
    pro = liga profissional: experiência em anos e college de origem (no college, o ano do aluno)
    lang = o que pede à ESPN o jogo em português, onde ela tem
-   has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores)
+   has = partes que só algumas ligas têm: depth (depth chart), draft, salary (salários e salary cap), coordinators (coordenadores), advanced (EPA, participação e Next Gen Stats)
    transfers = [nome, começo do endereço] da página de transferências, se a liga tem
    cup = copa com grupos ou fase de liga e mata-mata (cup.js); shift = até este ano a ESPN chama a temporada pelo ano anterior; groups = sem tabela única; tables = o ano que a ESPN dá à
      classificação de uma temporada passada, quando é outro (0 = não tem); campaign = empate no mata-mata dá a vaga a quem fez a melhor campanha (sem isso, eram os
@@ -47,7 +47,7 @@ const LEAGUES = {
   nfl: {
     name: "NFL", sport: "fa", path: "football/nfl", board: "", photos: "nfl", start: true, first: 2002, money: "USD", pro: true,
     logo: "https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png",
-    has: { depth: true, draft: true, salary: true, coordinators: true },
+    has: { depth: true, draft: true, salary: true, coordinators: true, advanced: true },
     transfers: ["Transferências", "#/transferencias/"],
     games: () => [...(state.nfl?.playoffGames || []), ...(state.nfl?.games || [])],
     tabs: [["resumo", "Resumo", "#/nfl/resumo"], ["jogos", "Jogos", "#/nfl/jogos"], ["tabela", "Classificação", "#/nfl"], ["playoffs", "Playoffs", "#/nfl/playoffs"], ["fantasy", "Fantasy", "#/nfl/fantasy"],
