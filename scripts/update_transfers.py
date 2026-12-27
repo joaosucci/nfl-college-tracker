@@ -76,7 +76,7 @@ def table_rows(body: str) -> list:
             head = part[0] == "!"
             for c in split_top(part[1:], ("||", "!!") if head else ("||",)):
                 attrs, *text = split_top(c, ("|",))
-                if text and "[[" not in attrs and ("=" in attrs or not attrs.strip()):
+                if text and "[[" not in attrs and ("=" in attrs or not attrs.strip() or re.search(r':[^"]*"\s*$', attrs)):  # o último: 'width:50px;"', com o style= esquecido
                     cells.append((head, attrs, "|".join(text).strip()))
                 else:
                     cells.append((head, "", c.strip()))
@@ -218,7 +218,7 @@ def transfer_table(path: list, body: str, linked: bool) -> list:
         pound = lambda c: re.sub(r"\{\{\s*abbr\s*\|([^{}|]*£[^{}|]*)\|[^{}]*\}\}", r"\1", c, flags=re.I)  # {{abbr|£60m|€70m}}: vale a libra  # noqa: E731
         terms = " ".join(words(re.sub(r"\x03\d+\x04", "", pound(get(k)))) for k in ("v", "k", "k2"))
         paid = money(OPTION.sub("", terms))
-        free_agent = re.search(r"unattached|contract|free agent|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
+        free_agent = re.search(r"unattached|contract|free (?:agent|transfer)|retire|released|without club|^[-–—?]*$|^(none|n/a)$|tb[acd]", club, re.I)
         what = " ".join([h for h in path[-2:-1] if not re.search(r"transfer", h, re.I)] + [path[-1], club_head])
         gone = re.search(r"released|out of contract", what, re.I)
         k = "volta" if re.search(r"loan(?:s|ed)? (return|ended)|return(ed|ing)", what, re.I) else "fim" if gone else kind(terms, "loan" in what.lower())
