@@ -83,6 +83,7 @@ def norm(s):
 # correções manuais quando a ESPN/Wikipedia estão desatualizadas
 OVERRIDES = {
     ("nfl", "2"): {"name": "Highmark Stadium", "city": "Orchard Park, NY", "grass": True, "indoor": False, "capacity": 62000},  # estádio novo de 2026
+    ("esp", "101"): {"name": "Campo de Fútbol de Vallecas", "city": "Madri", "capacity": 14708},  # o artigo junta com o Butarque, onde jogou até setembro de 2026
 }
 
 
@@ -222,6 +223,8 @@ def main():
         d = json.load(open(os.path.join(DATA, f"{lg}.json")))
         raws = [futebol.wiki(lg, d["season"] + n) for n in (1, 0)]
         result[lg] = {**old.get(lg, {}), **futebol.stadiums(raws, teams_of(lg))}
+        for tid, v in result[lg].items():
+            v.update(OVERRIDES.get((lg, tid), {}))
         if lg == "brb":
             club_coaches(lg, d)
         print(f"{lg}: {len(result[lg])} estádios")

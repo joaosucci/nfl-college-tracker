@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 #   slugs = nomes de fase que nesta copa querem dizer outra coisa (vêm antes de PHASES); late = meses do ano seguinte em que a temporada ainda teve jogo
 # of = "da" ou "do" antes do nome (sem ele, "da"); country = país dos clubes de uma liga nacional (sem ele, a chave da liga)
 # words = a ESPN põe a mesma notícia em todas as ligas do clube: aqui só entra a que fala do campeonato
+# table = predefinição com a tabela, quando o artigo da temporada só a cita (é de lá que saem as zonas)
 # sem club_wiki, a liga não tem transferências: quase nenhum clube dela tem artigo da temporada, e os da Série A já estão no Brasileirão
 LEAGUES = {
     "bra": {
@@ -36,6 +37,14 @@ LEAGUES = {
     "eng": {
         "path": "soccer/eng.1", "name": "Premier League", "wiki": "{y}_Premier_League", "club_wiki": "{y} {club} season", "split": True,
         "zones": {**{n: "ucl" for n in range(1, 5)}, 5: "uel", **{n: "reb" for n in range(18, 21)}},
+    },
+    "esp": {
+        "path": "soccer/esp.1", "name": "LALIGA", "wiki": "{y}_La_Liga", "table": "Template:{y}_La_Liga_table", "club_wiki": "{y} {club} season", "split": True,
+        "zones": {**{n: "ucl" for n in range(1, 5)}, 5: "uel", 6: "uecl", **{n: "reb" for n in range(18, 21)}},
+    },
+    "ita": {
+        "path": "soccer/ita.1", "name": "Serie A", "wiki": "{y}_Serie_A", "club_wiki": "{y} {club} season", "split": True,
+        "zones": {**{n: "ucl" for n in range(1, 5)}, 5: "uel", 6: "uecl", **{n: "reb" for n in range(18, 21)}},
     },
     "lib": {
         "path": "soccer/conmebol.libertadores", "name": "Libertadores", "wiki": "{y}_Copa_Libertadores", "club_wiki": "{y} {club} season",
@@ -76,7 +85,10 @@ LEAGUES = {
 }
 # nomes que a Wikipedia escreve diferente da ESPN
 WIKI_TEAM = {"atleticomineiro": "atleticomg", "lduquito": "ligadequito", "junior": "atleticojunior", "universidadcentral": "ucvfc", "nacionalpotosi": "nacionalpotosi", "universidadcatolicaecuador": "universidadcatolicaquito",
-             "bodglimt": "bodoglimt", "porto": "fcporto", "roma": "asroma", "lask": "lasklinz", "viking": "vikingfk", "recoleta": "deportivorecoleta"}
+             "bodglimt": "bodoglimt", "porto": "fcporto", "roma": "asroma", "lask": "lasklinz", "viking": "vikingfk", "recoleta": "deportivorecoleta",
+             "athleticbilbao": "athleticclub", "deportivoacoruna": "deportivo", "deportivolacoruna": "deportivo", "rcceltadevigo": "celtavigo", "celtadevigo": "celtavigo", "botafogofr": "botafogo"}
+# cidades que têm nome em português
+CITIES = {"London": "Londres", "Seville": "Sevilha", "Madrid": "Madri", "A Coruña": "Corunha", "Rome": "Roma", "Milan": "Milão", "Turin": "Turim", "Naples": "Nápoles", "Florence": "Florença", "Venice": "Veneza", "Genoa": "Gênova", "Bologna": "Bolonha"}
 # fases de copa pelo nome da ESPN (event.season.slug): chave, nome no site
 PHASES = (
     (r"first-stage|first-round", "f1", "1ª fase"), (r"second-stage|second-round", "f2", "2ª fase"), (r"third-stage|third-round", "f3", "3ª fase"),
@@ -666,6 +678,8 @@ def zones(raw: str) -> dict:
 
 
 def _plain(cell: str) -> str:
+    cell = re.sub(r"\{\{\s*(?:nobreak|nowrap)\s*\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}", r"\1", cell, flags=re.I)
+    cell = re.sub(r"\{\{\s*nts\s*\|([\d,]+)\}\}", r"\1", cell, flags=re.I)
     cell = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->|\{\{[^{}]*\}\}|<[^>]+>", "", cell, flags=re.S)
     return re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]", r"\1", cell).replace("'''", "").strip()
 
@@ -696,6 +710,14 @@ def table(raw: str, head: str) -> list:
             i += 1
         rows.append(row)
     return rows
+
+
+def column(raw: str, head: str, name: str) -> int:
+    """Lugar da coluna (0, 1...) cujo título casa com "name" na tabela depois do título "head"; 1 se não achar."""
+    at = re.search(rf"==+\s*{head}[^=\n]*==+", raw)
+    top = re.search(r"\{\|.*?\n!(.*?)\n\|-", raw[at.end():] if at else "", re.S)
+    cells = [_plain(c.rsplit("|", 1)[-1] if "=" in c else c) for c in re.split(r"\n!|!!", top[1])] if top else []
+    return next((i for i, c in enumerate(cells) if re.search(name, c, re.I)), 1)
 
 
 def by_team(rows: list, teams: list) -> dict:
@@ -774,8 +796,9 @@ def coaches(raws: list, teams: list) -> dict:
     """Técnico de cada time. Os artigos vêm do mais novo para o mais velho: entre as temporadas, a troca aparece primeiro no da próxima."""
     out = {}
     for raw in raws:
+        col = column(raw, "Personnel", "manager|coach")
         for tid, r in by_team(table(raw, "Personnel"), teams).items():
-            name = re.sub(r"\s*\(.*?\)", "", r[1]).strip() if len(r) > 1 else ""
+            name = re.sub(r"\s*\(.*?\)", "", r[col]).strip() if len(r) > col else ""
             if re.search(r"vacant", name, re.I):
                 out.setdefault(tid, None)  # sem técnico: não vale o do artigo anterior
             elif name and not re.search(r"interim|TBD", name, re.I):
@@ -793,7 +816,7 @@ def stadiums(raws: list, teams: list) -> dict:
                 out.setdefault(tid, {"name": r[3], "city": r[1], **({"grass": not re.search("artificial", r[4], re.I), "indoor": False} if len(r) > 5 else {}), "capacity": int(cap) if cap else None})
             elif len(r) == 4:
                 cap = re.sub(r"\D", "", r[3])
-                out.setdefault(tid, {"name": r[2], "city": "Londres" if r[1] == "London" else r[1], "capacity": int(cap) if cap else None})
+                out.setdefault(tid, {"name": r[2], "city": CITIES.get(r[1], r[1]), "capacity": int(cap) if cap else None})
     return out
 
 
@@ -809,7 +832,7 @@ def build(lg: str, get_json, now: dt.datetime, saved: dict, plan: dict, matches:
     teams = [t for g in groups for t in g["teams"]]
     ids = [t["id"] for t in teams]
     raws = [wiki(lg, year + 1), wiki(lg, year)]
-    z = zones(raws[1]) or (saved.get("zones") if saved.get("season") == year else None) or LEAGUES[lg]["zones"]
+    z = zones(raws[1]) or zones(LEAGUES[lg].get("table") and wiki_page(LEAGUES[lg]["table"].format(y=span(lg, year))) or "") or (saved.get("zones") if saved.get("season") == year else None) or LEAGUES[lg]["zones"]
     d = {"season": year, "conferences": groups, "zones": z, "teamStats": team_stats(lg, get_json, year, ids)}
     keep, totals, _ = match_totals(lg, get_json, year, games, matches, now)
     return d, players(lg, get_json, year, ids, totals), coaches([*raws, wiki(lg, year - 1)], teams), keep

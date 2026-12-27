@@ -57,20 +57,40 @@ function nflBracketHTML({ key, confs, winner, match, points }) {
 }
 
 function renderNFLPlayoffs() {
+  drawNFLPlayoffs();
+  if (nflStarted()) return;
+  const here = location.hash, draw = () => { if (location.hash === here) drawNFLPlayoffs(); };
+  loadSchedule(["nfl"]).then(() => { draw(); return loadNeeds(draw); }).then(draw).catch((e) => console.error(e));
+}
+const nflStarted = () => (state.nfl.playoffGames || []).some((g) => g.completed);
+// a página se atualiza com o placar: a chave só é refeita quando muda; o resto troca no lugar
+function drawNFLPlayoffs() {
   const d = state.nfl;
   const games = d.playoffGames || [];
-  const started = games.some((g) => g.completed);
+  const started = nflStarted();
+  const table = !started && schedule.base.nfl ? liveStandings(nflRace()) : null; // sem o calendário, vale o seed da ESPN
   const bracket = nflBracketHTML({
     key: `nfl-${d.season}`,
-    confs: d.conferences.map((c) => ({ abbr: c.abbr, seeds: c.seeds.map((t) => ({ team: t, seed: +t.seed })) })),
+    confs: d.conferences.map((c) => ({ abbr: c.abbr, seeds: table ? table[c.abbr].slice(0, 7) : c.seeds.map((t) => ({ team: t, seed: +t.seed })) })),
     winner: (a, b) => winnerId(findGame(games, a.team.id, b.team.id)),
     match: (a, b) => brMatch("nfl", a, b, games),
   });
-  app.innerHTML = `${nflPostTabs("playoffs")}${started ? "" : '<p class="lede">Se a temporada acabasse hoje.</p>'}
-    ${bracket}
-    ${started ? "" : nflPictureHTML()}
-    ${oddsHTML("nfl", NFL_ODDS)}`;
-  bindBrackets(app);
+  const spec = JSON.stringify(brSpecs[`nfl-${d.season}`]);
+  const live = table && Object.values(table).flat().some((x) => x.g);
+  const lede = started ? "" : live ? "Se os jogos acabassem agora." : "Se a temporada acabasse hoje.";
+  const rest = `${started ? "" : nflPictureHTML(table)}${oddsHTML("nfl", NFL_ODDS)}`;
+  const box = app.dataset.view === location.hash && document.getElementById("po-bracket");
+  if (box) {
+    document.getElementById("po-lede").textContent = lede;
+    morphHTML(document.getElementById("po-rest"), rest);
+    if (drawNFLPlayoffs.spec === spec) return;
+    box.innerHTML = bracket;
+  } else {
+    app.innerHTML = `${nflPostTabs("playoffs")}<p class="lede" id="po-lede">${lede}</p><div id="po-bracket">${bracket}</div><div id="po-rest">${rest}</div>`;
+    app.dataset.view = location.hash;
+  }
+  drawNFLPlayoffs.spec = spec;
+  bindBrackets(app.querySelector("#po-bracket"));
 }
 
 function renderCFBPlayoffs() {
@@ -136,20 +156,30 @@ const PIC_SYM = {
 };
 // só o clincher da ESPN vale como garantido; 100% na projeção ainda não é vaga matemática
 const picPct = (v) => (v >= 99.5 ? "&gt;99%" : pctTxt(v));
-function nflPictureHTML() {
+// table: a classificação com os jogos em andamento (liveStandings); nula enquanto o calendário não chega
+function nflPictureHTML(table) {
   const d = state.nfl;
   const odds = d.odds?.teams || {};
   const pct = (id, k) => odds[id]?.[k];
   const inDiv = (t) => ["*", "z"].includes(t.clincher);
   const chance = (v, k) => { const x = picPct(v); return x === "—" ? '<span class="muted">—</span>' : `${x} <span class="pic-k">${k}</span>`; };
-  const row = (t, seed, note) => `<tr><td>${seed}</td><td class="l">${teamLink("nfl", t, t.clincher === "*" ? PIC_SYM.bye : "")}${note ? `<span class="pic-div">${esc(note)}</span>` : ""}</td><td>${esc(t.record)}</td><td>${hasSpot(t) ? PIC_SYM.po : chance(pct(t.id, "playoffs"), "P")}</td><td>${inDiv(t) ? PIC_SYM.div : chance(pct(t.id, "div"), "D")}</td></tr>`;
+  const live = table ? Object.fromEntries(Object.values(table).flat().map((x) => [x.team.id, x])) : {};
+  // jogo em andamento: posição verde ou vermelha conforme o placar, setas de quem subiu ou desceu e o que o time precisa
+  const place = (seed, x) => `<span class="lv-n ${x?.res || ""}">${seed}</span>${x?.move ? `<small class="lv-mv ${x.move > 0 ? "pos" : "neg"}" aria-label="${x.move > 0 ? "Subiu" : "Desceu"} ${Math.abs(x.move)}">${x.move > 0 ? "▲" : "▼"}${Math.abs(x.move)}</small>` : ""}`;
+  const now = (t, x) => {
+    const g = x?.g, need = needs.map[t.id], txt = need && (g ? g.id === need.game : true) ? needHTML(need, x?.res) : "";
+    if (!g && !txt) return "";
+    const me = g?.teams.find((y) => y.id === t.id), opp = g?.teams.find((y) => y.id !== t.id);
+    return `<div class="lv-line">${g ? `<a href="${gameHref("nfl", g.id)}"><b class="lv-sc ${x.res}">${esc(me.score)}–${esc(opp.score)}</b> x ${esc(opp.abbr)} · ${esc(g.status)}</a>` : ""}${txt}</div>`;
+  };
+  const row = (t, seed, note) => `<tr><td>${place(seed, live[t.id])}</td><td class="l">${teamLink("nfl", t, t.clincher === "*" ? PIC_SYM.bye : "")}${note ? `<span class="pic-div">${esc(note)}</span>` : ""}${now(t, live[t.id])}</td><td>${esc(live[t.id]?.record || t.record)}</td><td>${hasSpot(t) ? PIC_SYM.po : chance(pct(t.id, "playoffs"), "P")}</td><td>${inDiv(t) ? PIC_SYM.div : chance(pct(t.id, "div"), "D")}</td></tr>`;
   const conf = (c) => {
     const all = c.divisions.flatMap((dv) => dv.teams.map((t) => ({ ...t, dname: dv.name })));
     const byId = Object.fromEntries(all.map((t) => [t.id, t]));
-    const seeds = (c.seeds || []).map((s) => byId[s.id] || s).filter(Boolean);
+    const seeds = table ? table[c.abbr].slice(0, 7).map((x) => byId[x.team.id]) : (c.seeds || []).map((s) => byId[s.id] || s).filter(Boolean);
     const seedIds = new Set(seeds.map((t) => t.id));
     const rest = all.filter((t) => !seedIds.has(t.id));
-    const hunt = rest.filter((t) => t.clincher !== "e" && (pct(t.id, "playoffs") ?? 1) > 0).sort((a, b) => (pct(b.id, "playoffs") || 0) - (pct(a.id, "playoffs") || 0));
+    const hunt = rest.filter((t) => t.clincher !== "e" && (pct(t.id, "playoffs") ?? 1) > 0).sort((a, b) => (table ? live[a.id].seed - live[b.id].seed : (pct(b.id, "playoffs") || 0) - (pct(a.id, "playoffs") || 0)));
     const out = rest.filter((t) => !hunt.includes(t));
     const head = `<thead><tr><th>Seed</th><th class="l">Time</th><th>Camp.</th><th>Playoff</th><th>Divisão</th></tr></thead>`;
     return `<h3>${esc(c.name)}</h3><div class="scroll"><table class="odds-tbl picture">${head}<tbody>
@@ -157,20 +187,24 @@ function nflPictureHTML() {
       ${seeds.slice(0, 4).map((t, i) => row(t, i + 1, String(t.dname || "").replace(/^[AN]FC /, ""))).join("")}
       <tr class="grp"><td colspan="5">Wild cards (seeds 5 a 7)</td></tr>
       ${seeds.slice(4, 7).map((t, i) => row(t, i + 5, "")).join("")}
-      ${hunt.length ? `<tr class="grp"><td colspan="5">Na briga</td></tr>${hunt.map((t) => row(t, "", "")).join("")}` : ""}
+      ${hunt.length ? `<tr class="grp"><td colspan="5">Na briga</td></tr>${hunt.map((t) => row(t, live[t.id]?.seed || "", "")).join("")}` : ""}
       </tbody></table></div>
       ${out.length ? `<p class="muted small">Fora: ${out.map((t) => esc(t.short || t.abbr)).join(", ")}.</p>` : ""}`;
   };
   // jogos da semana que mais mexem na briga: quanto mais incerta a vaga dos dois times, mais importante
+  const tm = teamMap("nfl"), needOf = (g, t) => (needs.map[t.id]?.game === g.id ? needs.map[t.id] : null);
   const games = (d.games || []).filter((g) => !g.completed).map((g) => {
     const stake = g.teams.reduce((a, t) => { const p = (pct(t.id, "playoffs") ?? 0) / 100; return a + p * (1 - p); }, 0);
-    return { g, stake };
-  }).filter((x) => x.stake > 0.05).sort((a, b) => b.stake - a.stake).slice(0, 6);
-  const tm = teamMap("nfl");
-  const side = (t) => `<span>${img(tm[t.id]?.logo || t.logo, "", "dlogo")} <b>${esc(tm[t.id]?.abbr || t.abbr)}</b> <span class="muted small">${hasSpot(tm[t.id] || t) ? "100%" : picPct(pct(t.id, "playoffs"))}</span></span>`;
-  const gamesHTML = games.length ? `<h3>Jogos que mais mexem na briga</h3><div class="card pic-games">${games.map(({ g }) => {
+    return { g, stake, live: isLiveNow(g), decides: g.teams.some((t) => needText(needOf(g, t))) };
+  }).filter((x) => x.stake > 0.05 || x.decides).sort((a, b) => b.live - a.live || b.decides - a.decides || b.stake - a.stake);
+  const shown = games.slice(0, Math.max(6, games.filter((x) => x.live || x.decides).length));
+  const side = (g, t, on) => {
+    const x = tm[t.id] || t, res = on ? scoreRes(g, t.id) : "";
+    return `<div class="pg-t">${img(x.logo || t.logo)}<div><b>${esc(x.short || t.abbr)}</b> <span class="muted small">${x.clincher === "e" ? "" : hasSpot(x) ? "100%" : picPct(pct(t.id, "playoffs"))}</span>${needOrOdds(x, needOf(g, t), res)}</div>${on ? `<strong class="lv-sc ${res}">${esc(t.score)}</strong>` : ""}</div>`;
+  };
+  const gamesHTML = shown.length ? `<h3>Jogos que mais mexem na briga</h3><div class="card pic-games">${shown.map(({ g, live: on }) => {
     const [away, home] = g.teams.slice().sort((a) => (a.homeAway === "away" ? -1 : 1));
-    return `<a href="${gameHref("nfl", g.id)}">${side(away)}<i>@</i>${side(home)}<span class="muted small">${g.state === "in" ? '<span class="live">AO VIVO</span>' : esc(fmtDate(g.date))}</span></a>`;
+    return `<a href="${gameHref("nfl", g.id)}"><small class="pg-when">${on ? `<span class="live">Ao vivo</span> ${esc(g.status)}` : esc(fmtDate(g.date).replace(".", ""))}</small>${side(g, away, on)}${side(g, home, on)}</a>`;
   }).join("")}</div>` : "";
   const bye = allTeams("nfl").some((t) => t.clincher === "*");
   const legend = `<span class="pic-legend">${bye ? `<span>${PIC_SYM.bye} seed 1 e folga</span>` : ""}<span>${PIC_SYM.div} garantiu a divisão</span><span>${PIC_SYM.po} garantiu os playoffs</span><span><b class="pic-k">% P</b> chance de playoff</span><span><b class="pic-k">% D</b> chance de divisão</span></span>`;
