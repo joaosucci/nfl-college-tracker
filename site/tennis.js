@@ -113,7 +113,7 @@ async function tnLive() {
 // ------------------------------------------------------------------ nomes, rodadas e fotos
 const tnHref = (id) => `#/jogador/ten/${encodeURIComponent(id)}`;
 const tnPageHref = (tid, day) => gameHref("ten", day ? `${tid}~${day}` : tid).replace("%7E", "~");
-const tnPic = (id, name, cls = "mma-pic") => `<img class="${cls}" src="${headshot("ten", esc(id))}" alt="" data-n="${esc(name)}" loading="lazy" onerror="photoFail(this)">`;
+const tnPic = (id, name, cls = "mma-pic") => `<img class="${cls}" src="${headshot("ten", esc(id), cls === "player-photo" ? 350 : 250)}" alt="" data-n="${esc(name)}" loading="lazy" onerror="photoFail(this)">`;
 // quem está no ranking ou jogou nesta temporada; guardado porque cada partida pergunta várias vezes
 const tnAth = (id) => { const c = state.ten?.conferences; if (tn.from !== c) { tn.from = c; tn.map = Object.fromEntries((c || []).flatMap((x) => x.teams).map((t) => [t.id, t])); } return tn.map?.[id]; };
 const tnName = (id) => tn.people[id]?.[0] || tnAth(id)?.name || "";
@@ -233,7 +233,7 @@ async function renderTnCalendar(lg) {
   const months = new Map();
   Object.values(tn.briefs).sort((a, b) => (a.d < b.d ? -1 : 1)).forEach((g) => { const k = tnMonth(g); if (!months.has(k)) months.set(k, []); months.get(k).push(g); });
   const names = [...months.keys()];
-  if (!names.length) { app.innerHTML = '<p class="muted">Não consegui carregar os torneios agora.</p>'; return; }
+  if (!names.length) { app.innerHTML = failHTML("os torneios"); return; }
   const now = names.find((n) => months.get(n).some((g) => new Date(g.e) > Date.now())) || names.at(-1), cur = months.has(tnView.month) ? tnView.month : now, at = names.indexOf(cur);
   const xs = months.get(cur).filter((g) => tnView.tour === "all" || g.t[tnView.tour] != null);
   const arrow = (i, ic, label) => `<button type="button" data-tn-month="${esc(names[i] || "")}" aria-label="${label}" ${names[i] ? "" : "disabled"}>${icon(ic)}</button>`;
@@ -348,7 +348,7 @@ async function renderTnTour(lg, arg) {
   if (!over || !tnAll(tid).length) {
     try { await fetchAll(); if (location.hash === here) draw(false); } catch (e) {
       if (location.hash !== here) return;
-      if (g) draw(false); else app.innerHTML = '<p class="muted">Não consegui carregar este torneio agora.</p>';
+      if (g) draw(false); else app.innerHTML = failHTML("este torneio");
     }
   }
   clearInterval(tnTimer);
@@ -491,7 +491,7 @@ async function renderTnPlayer(lg, id) {
   const [a, st, past, h2h, champs] = await Promise.all([espn(core).catch(() => ({})), espn(`${core}/statistics`).catch(() => null), tnFile("past-ten"), tnFile("h2h-ten"), tnFile("champions-ten"), tnSeason(), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], name = t?.name || a.displayName || tnName(id) || Object.values(past).flat().flatMap((r) => Object.values(r[4])).find((w) => w[0] === id)?.[1];
-  if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este tenista agora.</p>'; return; }
+  if (!name) { app.innerHTML = failHTML("este tenista"); return; }
   const wonNow = Object.values(tn.briefs).filter((g) => +g.i.split("-")[1] >= state.ten.season).flatMap((g) => ["1", "2"].filter((k) => g.w?.[k]?.[0] === id).map(() => [g.i, g.n, g.e.slice(0, 10), g.t])), side = state.ten.conferences.find((c) => c.teams.some((x) => x.id === id))?.k;
   const titles = [...wonNow, ...Object.values(past).flat().filter((r) => Object.values(r[4]).some((w) => w[0] === id)).reverse()].filter((r) => !/^865-/.test(r[0])), women = side === "w" || (!side && Object.values(past).flat().some((r) => r[4][2]?.[0] === id));
   const slams = [...(champs.total?.m || []), ...(champs.total?.w || [])].find((x) => x[2] === id)?.[3] || titles.filter((r) => Object.values(r[3]).includes("GS")).length;

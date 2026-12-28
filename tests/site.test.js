@@ -396,11 +396,12 @@ async function checkSize(browser, base, name, [width, height]) {
       const r = await page.evaluate(() => {
         const shown = (q) => { const e = document.querySelector(q); return !!e && getComputedStyle(e).display !== "none"; };
         const text = document.getElementById("app").innerText;
-        return { text: text.slice(0, 60), size: text.length, wide: document.documentElement.scrollWidth - screen.width, /* o celular alarga a janela junto com a página */ bad: text.match(/.{0,20}(undefined|NaN|\[object).{0,20}/)?.[0], broken: /Algo deu errado/.test(text), bar: shown(".bottom-bar"), tabs: shown(".masthead .tabs"), league: document.body.classList.contains("in-league") };
+        return { title: document.title, text: text.slice(0, 60), size: text.length, wide: document.documentElement.scrollWidth - screen.width, /* o celular alarga a janela junto com a página */ bad: text.match(/.{0,20}(undefined|NaN|\[object).{0,20}/)?.[0], broken: /Algo deu errado/.test(text), bar: shown(".bottom-bar"), tabs: shown(".masthead .tabs"), league: document.body.classList.contains("in-league") };
       });
       const fail = (t) => problems.push(`${name} ${at}: ${t}`);
       if (r.broken || r.size < 20) fail(`página vazia ou com erro ("${r.text}")`);
       if (r.bad) fail(`texto estranho: ${r.bad}`);
+      if (r.title === "Sport Stats" && !/^#\/(jogo|jogador)\//.test(at) && !/não encontrado/.test(r.text)) fail("sem título próprio na aba do navegador"); // jogo e jogador dependem da ESPN
       if (r.wide > 1) fail(`passa ${r.wide}px da largura da tela`);
       if (r.bar !== (name === "celular")) fail("barra de baixo no tamanho errado");
       if (name !== "celular" && !r.tabs) fail("menu do topo sumiu");

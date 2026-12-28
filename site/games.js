@@ -278,7 +278,7 @@ async function renderLeagueGames(lg) {
   }
   const weeks = new Map();
   leagueGames(lg).forEach((g) => { if (!g.week) return; if (!weeks.has(g.week)) weeks.set(g.week, []); weeks.get(g.week).push(g); });
-  if (!weeks.size) { app.innerHTML = '<p class="muted">Não consegui carregar os jogos agora.</p>'; return; }
+  if (!weeks.size) { app.innerHTML = failHTML("os jogos"); return; }
   const names = [...weeks.keys()];
   const now = names.find((n) => weeks.get(n).some((g) => g.state !== "post")) || names[names.length - 1];
   const cur = weeks.has(weekView[lg]) ? weekView[lg] : now, at = names.indexOf(cur);

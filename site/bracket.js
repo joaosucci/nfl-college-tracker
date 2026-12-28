@@ -80,7 +80,7 @@ function brDraw(spec, stack) {
   boxes += brBox(spec.final, colX(cols), mid, " final");
 
   const champ = [spec.final.match.a, spec.final.match.b].find((s) => s?.res === "win");
-  if (champ) boxes += `<div class="bk-champ" style="left:${colX(cols) - gap / 2}px;width:${BRK.w + gap}px;top:${mid - BRK.cap - BRK.row - 112}px">${img(champ.team.logo)}<b>Campeão</b></div>`;
+  if (champ) boxes += `<div class="bk-champ" style="left:${colX(cols) - gap / 2}px;width:${BRK.w + gap}px;top:${mid - BRK.cap - BRK.row - 112}px">${img(champ.team.logo, "", "", 220)}<b>Campeão</b></div>`;
 
   const head = (i, t, sub) => `<div class="bk-head" style="left:${colX(i) - gap / 2}px;width:${BRK.w + gap}px">${sub ? `<small>${esc(sub)}</small>` : ""}${esc(t)}</div>`;
   const heads = spec.heads.map((t, i) => (stack ? head(i, t) : head(i, t, spec.leftTitle) + head(total - 1 - i, t, spec.rightTitle))).join("") + head(cols, spec.finalTitle)

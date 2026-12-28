@@ -2,7 +2,7 @@ name: Testar o site
 
 on:
   pull_request:
-    paths: ["site/**", "tests/**", "scripts/fantasy*", ".github/workflows/**"]
+    paths: ["site/**", "tests/**", "scripts/**", ".github/workflows/**"]
   workflow_call:
     inputs:
       so_dados:
@@ -25,6 +25,7 @@ jobs:
           node-version: "22"
       # usa o Chrome que já vem na máquina do GitHub
       - run: npm i --no-save --no-package-lock playwright-core@1.56.1
+      - run: python3 -m unittest discover -s tests/py
       - run: node --test tests/fantasy.test.mjs
       - run: node --test tests/shots.test.mjs
       - run: node tests/site.test.js

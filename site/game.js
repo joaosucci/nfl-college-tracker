@@ -179,7 +179,7 @@ async function renderGame(lg, id, sim = null) {
   try {
     d = sim ? sim.d : await espn(`${espnSite(lg)}/summary?event=${encodeURIComponent(id)}${LEAGUES[lg].lang || ""}`);
   } catch (e) {
-    if (first) app.innerHTML = '<p class="muted">Não consegui carregar este jogo agora.</p>';
+    if (first) app.innerHTML = failHTML("este jogo");
     return;
   }
   // o futebol usa a rodada, os últimos jogos e o artilheiro, que vêm dos dados do site
@@ -321,7 +321,7 @@ function previewHTML(d, lg, home, away) {
   };
   // últimos 5 jogos
   const l5 = Object.fromEntries((d.lastFiveGames || []).map((x) => [x.team?.id, x.events || []]));
-  const form = (t) => `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4><div class="form">${(l5[t.id] || []).slice().reverse().map((e) => `<span class="fg ${e.gameResult === "W" ? "w" : e.gameResult === "L" ? "l" : ""}" title="${esc(e.atVs)} ${esc(e.opponent?.displayName || "")}"><b>${esc(e.gameResult || "")}</b> ${esc(e.atVs)} ${esc(e.opponent?.abbreviation || "")} <span class="muted">${esc(e.score || "")}</span></span>`).join("") || '<span class="muted small">—</span>'}</div></div>`;
+  const form = (t) => `<div><h4>${img(t.logo, "", "dlogo")} ${esc(t.shortDisplayName || t.abbreviation)}</h4><div class="form">${(l5[t.id] || []).slice().reverse().map((e) => `<span class="fg ${e.gameResult === "W" ? "w" : e.gameResult === "L" ? "l" : ""}" title="${esc(e.atVs)} ${esc(e.opponent?.displayName || "")}"><b>${{ W: "V", L: "D", T: "E" }[e.gameResult] || ""}</b> ${esc(e.atVs)} ${esc(e.opponent?.abbreviation || "")} <span class="muted">${esc(e.score || "")}</span></span>`).join("") || '<span class="muted small">—</span>'}</div></div>`;
   // lesões
   const inj = Object.fromEntries((d.injuries || []).map((x) => [x.team?.id, x.injuries || []]));
   const injList = (t) => {
@@ -346,17 +346,17 @@ async function loadH2H(lg, home, away, season, here) {
   const el = document.getElementById("h2h");
   if (!el) return;
   if (!games.length) { el.innerHTML = `<p class="muted small">Não se enfrentaram nas últimas ${years.length} temporadas regulares.</p>`; return; }
-  let wh = 0, wa = 0;
+  let wh = 0, wa = 0, ties = 0;
   const rows = games.map((e) => {
     const c = e.competitions[0];
     const s = (id) => c.competitors.find((x) => x.team?.id === id);
     const h = s(home.team.id), a = s(away.team.id);
     const sc = (x) => (typeof x.score === "object" ? x.score.displayValue : x.score);
-    if (h.winner) wh++; else if (a.winner) wa++;
-    const w = h.winner ? home.team.abbreviation : a.winner ? away.team.abbreviation : "Empate";
-    return `<li><span class="muted small">${new Date(e.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })}</span> <b>${esc(w)}</b> venceu · ${esc(away.team.abbreviation)} ${esc(sc(a))} x ${esc(sc(h))} ${esc(home.team.abbreviation)}</li>`;
+    if (h.winner) wh++; else if (a.winner) wa++; else ties++;
+    const w = h.winner ? home.team.abbreviation : a.winner ? away.team.abbreviation : "";
+    return `<li><span class="muted small">${new Date(e.date).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" })}</span> ${w ? `<b>${esc(w)}</b> venceu` : "<b>Empate</b>"} · ${esc(away.team.abbreviation)} ${esc(sc(a))} x ${esc(sc(h))} ${esc(home.team.abbreviation)}</li>`;
   });
-  el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b> <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${seasonName(lg, years[years.length - 1])})</span></p><ul class="news">${rows.join("")}</ul>`;
+  el.innerHTML = `<p><b>${esc(home.team.abbreviation)} ${wh} x ${wa} ${esc(away.team.abbreviation)}</b>${ties ? ` · ${ties} empate${ties > 1 ? "s" : ""}` : ""} <span class="muted small">nos últimos ${games.length} encontros (temporada regular, desde ${seasonName(lg, years[years.length - 1])})</span></p><ul class="news">${rows.join("")}</ul>`;
 }
 
 // ------------------------------------------------------------------ Onde assistir no Brasil
