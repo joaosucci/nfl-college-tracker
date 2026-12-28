@@ -185,6 +185,7 @@ async function renderGame(lg, id, sim = null) {
   // o futebol usa a rodada, os últimos jogos e o artilheiro, que vêm dos dados do site
   if (kit(lg).soccer) await loadSchedule([lg]);
   await players;
+  if (lg === "nfl") await loadFourth();
   if (location.hash !== here) return;
   const comp = d.header?.competitions?.[0] || {};
   const status = comp.status?.type || {};
@@ -200,6 +201,10 @@ async function renderGame(lg, id, sim = null) {
   const note = cupTie ? [cupWeek(lg, cupTie), cupTie.note].filter(Boolean).join(" · ") : d.header?.gameNote || comp.notes?.[0]?.headline || (K.soccer && leagueGames(lg).find((g) => g.id === id)?.week) || "";
   const showScore = status.state && status.state !== "pre";
   const live = status.state === "in";
+  if (fa && live && !d.situation && !comp.situation) { // ao vivo a ESPN não manda a situação: vale o fim da última jogada
+    const p = pfPlays(d).pop();
+    if (p?.end) d.situation = { possession: p.end.team?.id, downDistanceText: p.end.down >= 1 && status.name !== "STATUS_HALFTIME" ? p.end.downDistanceText : "", lastPlay: { id: p.id, text: p.text } };
+  }
   const teamBlock = (c) => {
     const t = c.team || {};
     const rec = (c.record || []).map((r) => r.summary || r.displayValue).filter(Boolean).slice(0, fa ? 9 : 2).map((r, i) => (K.record ? (i ? `${r} pts` : K.record(r)) : r));
@@ -216,7 +221,7 @@ async function renderGame(lg, id, sim = null) {
   const sit = d.situation || comp.situation;
   const ctx = fa && pfContext(d, lg);
   const lastPlay = sit?.lastPlay && (pfPlays(d).find((p) => p.id === sit.lastPlay.id || p.text === sit.lastPlay.text) || sit.lastPlay);
-  const sitHTML = live && sit && fa ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}</div>` : "";
+  const sitHTML = live && sit && fa ? `<div class="situation">${sit.downDistanceText ? `<b>${esc(sit.downDistanceText)}</b>` : ""}${sit.lastPlay?.text ? `<div class="muted small">Última jogada: ${foulHTML(lastPlay, ctx)}</div>` : ""}${lg === "nfl" ? fourthNow(d, comp, home, away) : ""}</div>` : "";
   const scoring = (fa && d.scoringPlays || []).slice().reverse().map((p) => `<li class="sc-row"><span class="rep-score">${esc(p.awayScore)}-${esc(p.homeScore)}</span>${img(p.team?.logo, "", "dlogo")}<span><span class="muted small">${esc(qLabel(p.period?.number || 0))} ${esc(p.clock?.displayValue || "")}</span> ${foulHTML(p, ctx)}</span></li>`).join("");
   const when = comp.date ? new Date(comp.date).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
   const pre = status.state === "pre";
@@ -239,7 +244,7 @@ async function renderGame(lg, id, sim = null) {
       ${scoring ? `<details class="sec" open><summary><h2>Pontuações</h2></summary><ul class="news">${scoring}</ul></details>` : ""}`],
     ["confrontos", "Confrontos", pv ? pv.h2h : K.h2h ? K.h2h(d, lg, home, away, id) : ""],
     ["odds", "Odds", odds],
-    ["jogadas", "Jogadas", drives ? replay + drives : ""],
+    ["jogadas", "Jogadas", drives ? replay + (lg === "nfl" ? fourthList(d, home, away) : "") + drives : ""],
     ["estatisticas", "Estatísticas", box],
     ["times", K.lineups ? "Escalações" : "Times", (pv ? pv.injuries : "") + teams],
   ].filter(([k, , html]) => k === "resumo" || html);

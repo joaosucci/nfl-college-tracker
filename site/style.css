@@ -2304,3 +2304,62 @@ table.tn-grp { width: 100%; }
 @keyframes wait { to { opacity: .45; } }
 @keyframes wait-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wait, .wait * { animation: none !important; } }
+
+/* Números avançados da NFL: eficiência, participação e Next Gen Stats */
+.eff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 1000px) { .eff { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 22px; } }
+.eff-chart { position: relative; padding: 10px; }
+.eff-chart svg { display: block; width: 100%; max-height: 74vh; overflow: visible; }
+.eff-chart text { fill: var(--muted); font-size: 11px; }
+.eff-axis, .eff-mean { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.eff-mean { stroke: var(--line); }
+.eff-chart circle { fill: transparent; }
+.eff-chart a:hover circle, .eff-chart a:focus-visible circle { fill: var(--panel-2); stroke: var(--line-strong); }
+.eff-tip { position: absolute; z-index: 2; display: grid; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); font-size: 12px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.eff-tip[hidden] { display: none; }
+.eff .legend a { text-decoration: underline; }
+#team-epa { margin-top: 14px; }
+table.odds-tbl.team-epa { margin: 0; }
+table.odds-tbl.team-epa tr:last-child td { border-bottom: 0; }
+.use-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.use-head span { color: var(--muted); }
+.use-head strong { color: var(--text); font-size: 15px; }
+.use-bars, .use-weeks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; text-align: center; }
+.use-bars { height: 54px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.use-bars span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.use-bars i { width: 100%; max-width: 22px; border-radius: 3px 3px 0 0; background: var(--gold); }
+.use small { font-size: 10px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.use-weeks { margin-top: -7px; }
+.ngs-list { display: grid; grid-template-columns: 1fr max-content; gap: 0 14px; margin: 0; }
+.ngs-list dt, .ngs-list dd { margin: 0; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ngs-list dt { color: var(--muted); }
+.ngs-list dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ngs-list dt:last-of-type, .ngs-list dd:last-of-type { border-bottom: 0; }
+.ngs-list .rk { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ngs-list .rk.best { color: #2e7d32; font-weight: 700; }
+[data-theme="dark"] .ngs-list .rk.best { color: #7cc781; }
+.fan-who .fan-use { font-size: 11px; letter-spacing: -.01em; }
+.practice:empty { display: none; }
+
+/* 4ª descida: as escolhas ao vivo e a lista na aba Jogadas */
+.fourth { margin-top: 10px; }
+.fourth h3 { margin: 0; font-size: 15px; }
+.fourth p { margin: 0 0 8px; }
+.fourth-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.fourth-row div { display: grid; justify-items: center; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.fourth-row b { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fourth-row small { min-height: 1.4em; color: var(--muted); }
+.fourth-row .best { border-color: #2e7d32; box-shadow: inset 0 0 0 1px #2e7d32; }
+.fourth-row .best b { color: #2e7d32; }
+[data-theme="dark"] .fourth-row .best { border-color: #7cc781; box-shadow: inset 0 0 0 1px #7cc781; }
+[data-theme="dark"] .fourth-row .best b { color: #7cc781; }
+.fourth-list { margin: 0; padding: 0 12px; list-style: none; }
+.fourth-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.fourth-list li:last-child { border-bottom: 0; }
+.fourth-list li > div { flex: 1; min-width: 0; }
+.fourth-opts { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fourth-opts b { font-weight: 400; }
+.fourth-opts .did, .fourth-opts .did b { color: var(--text); font-weight: 700; }
+.fourth-ok { color: #2e7d32; }
+.fourth-lost { font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .fourth-ok { color: #7cc781; }
