@@ -8,6 +8,7 @@
 //          pick: valor do toque, quando dá para escolher o vencedor; mark: "hit"|"miss", palpite certo ou errado
 //   kid nulo = de onde vem o time ainda não está decidido (guarda o lugar, sem linha)
 //   kid.loose = o jogo aparece no lugar, mas sem linha (na NFL o cruzamento é refeito a cada rodada)
+"use strict";
 
 const BRK = { w: 138, row: 38, cap: 22, head: 44 };
 const brViews = {}; // zoom e posição de cada chave, para não perder quando a página atualiza

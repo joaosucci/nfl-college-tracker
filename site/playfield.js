@@ -1,3 +1,4 @@
+"use strict";
 /* Campo animado do jogo ao vivo.
    Dado real (ESPN): quem fez a jogada, de onde saiu, onde terminou, jardas, lado (left/middle/right),
    onde o passe foi recebido ou interceptado, faltas e pontuação.

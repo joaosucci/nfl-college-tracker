@@ -2,6 +2,7 @@
    Esporte novo: uma linha em SPORTS e um arquivo com o SPORT_KIT dele. Liga nova: uma entrada em LEAGUES, os dados em data/<liga>.json e data/schedule-<liga>.json
    (scripts/) e quem busca o placar em LIVE (live.js). Aba que a liga não tem fica fora de "tabs". */
 "use strict";
+const app = document.getElementById("app"); // aqui, no primeiro arquivo, porque vários já o usam ao carregar
 
 // A ESPN guarda escudos e fotos em 500 pixels ou mais; este endereço dela devolve o arquivo já no tamanho pedido.
 const smallPic = (u, w = 96) => String(u || "").replace(/^https:\/\/a\.espncdn\.com(\/(?:i|redesign)\/.+\.png)$/, `https://a.espncdn.com/combiner/i?img=$1&w=${w}&transparent=true`);

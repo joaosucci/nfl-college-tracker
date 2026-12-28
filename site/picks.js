@@ -1,6 +1,7 @@
 // ------------------------------------------------------------------ O que assistir hoje
 // Nota de cada jogo, de 0 a 1: força dos dois times (45%), equilíbrio esperado (35%) e peso na briga por playoff (20%).
 // Usa o FPI e as chances de playoff da ESPN, já salvos em state[liga].odds.
+"use strict";
 function pickScore(lg, g) {
   const T = state[lg]?.odds?.teams || {};
   const home = g.teams.find((t) => t.homeAway === "home") || g.teams[0];

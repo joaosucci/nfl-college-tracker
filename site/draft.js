@@ -1,5 +1,6 @@
 // Draft da NFL e da NBA: picks de cada ano por rodada, e os prospects do próximo. Dados de scripts/update_draft.py.
 // #/draft, #/draft/ANO, #/draft/ANO/TIME, e o mesmo na NBA depois de #/draft/nba ("ultimo" no lugar do ano = o draft mais recente)
+"use strict";
 async function renderDraft(lg, year, team) {
   state.draft = state.draft || {};
   const dir = lg === "nfl" ? "draft" : `draft/${lg}`;
