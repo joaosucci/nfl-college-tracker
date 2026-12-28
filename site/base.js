@@ -6,7 +6,6 @@ const state = {
   nflView: "div", cfbConf: null, cfbRank: "cfp", statsLg: "nfl", statsTop: 3, editFavs: false, rosterView: "campo", coachLg: "nfl", coaches: null, closedBoards: [], gamesFilter: JSON.parse(localStorage.getItem("gamesFilter") || "{}"), reportFilter: JSON.parse(localStorage.getItem("reportFilter") || "{}"),
   liveAt: null,
 };
-const app = document.getElementById("app");
 
 // ------------------------------------------------------------------ utilidades
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

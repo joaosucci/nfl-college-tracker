@@ -82,7 +82,7 @@ async function renderMap(lg) {
   }).join("");
   const hidden = (state.mapHidden ||= { nfl: [], cfb: [] })[lg];
   const list = groups.map((g, gi) => `<li class="${hidden.includes(g.key) ? "off" : ""}" data-g="${gi}"><input type="checkbox" class="map-vis" data-g="${gi}" aria-label="Mostrar ${esc(g.label)} no mapa" ${hidden.includes(g.key) ? "" : "checked"}><button class="map-grp" data-g="${gi}" style="--c:${g.color}"><span class="sw"></span><span class="nm">${esc(g.label)}</span><span class="ct">${g.teams.length}</span></button>
-    <div class="map-teams" data-g="${gi}">${g.teams.map((t) => `<a href="#/time/${lg}/${esc(t.id)}" data-id="${esc(t.id)}"><img src="${esc(logoUrl(t.logo))}" alt="" loading="lazy" onerror="imgFail(this)">${esc(t.short || t.name)}<span class="muted">${esc(t.record || "")}</span></a>`).join("")}</div></li>`).join("");
+    <div class="map-teams" data-g="${gi}">${g.teams.map((t) => `<a href="#/time/${lg}/${esc(t.id)}" data-id="${esc(t.id)}"><img src="${picUrl(t.logo, 96)}" alt="" loading="lazy" onerror="imgFail(this)">${esc(t.short || t.name)}<span class="muted">${esc(t.record || "")}</span></a>`).join("")}</div></li>`).join("");
   app.innerHTML = `
     <h1>Mapa</h1>
     <label class="map-toggle"><input type="checkbox" id="map-areas-on" ${mapAreasOn(lg) ? "checked" : ""}> Pintar a área de todas as ${lg === "nfl" ? "divisões" : "conferências"}</label>

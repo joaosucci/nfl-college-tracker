@@ -1,3 +1,4 @@
+"use strict";
 /* Melhores momentos: as jogadas que mais mudaram a chance de vitória, em sequência no campo animado (playfield.js).
    Só aparece em jogo encerrado. A chance de vitória é a da ESPN; sem ela, valem as pontuações. */
 

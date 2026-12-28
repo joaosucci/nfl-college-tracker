@@ -4,7 +4,7 @@
 "use strict";
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
 const { chromium } = require("playwright-core");
-const SITE = path.join(__dirname, "../site");
+const SITE = process.env.SITE ? path.resolve(process.env.SITE) : path.join(__dirname, "../site");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png" };
 const read = (f) => JSON.parse(fs.readFileSync(path.join(SITE, "data", f)));
 

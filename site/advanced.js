@@ -26,7 +26,7 @@ function epaChart(teams, kind) {
   return `<div class="card eff-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ataque e defesa de cada time, em EPA por jogada">
       <path class="eff-axis" d="M${L} 0V${H - B}H${W}"/><path class="eff-mean" d="M${mx} 0V${H - B}M${L} ${my}H${W}"/>
       <text x="${W}" y="${H - 6}" text-anchor="end">Ataque melhor →</text><text transform="translate(14 0) rotate(-90)" text-anchor="end">Defesa melhor →</text>
-      ${ids.map((id) => `<a href="#/time/nfl/${id}" data-eff="${id}" aria-label="${esc(tm[id].name)}"><circle cx="${sx(x(id))}" cy="${sy(y(id))}" r="14"/><image href="${esc(logoUrl(tm[id].logo))}" x="${sx(x(id)) - 11}" y="${sy(y(id)) - 11}" width="22" height="22"/></a>`).join("")}
+      ${ids.map((id) => `<a href="#/time/nfl/${id}" data-eff="${id}" aria-label="${esc(tm[id].name)}"><circle cx="${sx(x(id))}" cy="${sy(y(id))}" r="14"/><image href="${picUrl(tm[id].logo, 96)}" x="${sx(x(id)) - 11}" y="${sy(y(id)) - 11}" width="22" height="22"/></a>`).join("")}
     </svg><div class="eff-tip" hidden></div></div>`;
 }
 const EFF_COLS = [["off", "Ataque", -1], ["def", "Defesa", 1], ["net", "Saldo", -1], ["offS", "Sucesso ataque", -1], ["defS", "Sucesso defesa", 1]];

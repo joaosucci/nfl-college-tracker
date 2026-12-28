@@ -24,11 +24,14 @@ jobs:
         with:
           node-version: "22"
       # usa o Chrome que já vem na máquina do GitHub
-      - run: npm i --no-save --no-package-lock playwright-core@1.56.1
+      - run: npm i --no-save --no-package-lock playwright-core@1.56.1 esbuild@0.28.2
       - run: python3 -m unittest discover -s tests/py
       - run: node --test tests/fantasy.test.mjs
       - run: node --test tests/shots.test.mjs
       - run: node --test tests/fourth.test.mjs
+      # as páginas são testadas como vão ao ar: com os arquivos juntos e encolhidos
+      - run: cp -r site pronto && node scripts/juntar.mjs pronto
       - run: node tests/site.test.js
         env:
+          SITE: pronto
           SO_DADOS: ${{ inputs.so_dados && '1' || '' }}

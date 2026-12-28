@@ -25,20 +25,26 @@ export function allowed(secret, given, now = Date.now()) {
   return String(secret || "").length > 40 && given === secret && now - at < TTL && at <= now + 60e3;
 }
 
-// open() devolve o banco; depois de reiniciar é preciso pedir de novo
+const step = async (name, run) => { try { return await run(); } catch (e) { throw new Error(`${name}: ${e?.message || e}`); } };
+// open() devolve o banco; depois de reiniciar é preciso pedir de novo, e ele pode demorar um pouco a responder
 async function rewind(open, mark) {
-  const undo = await open().prepare(mark);
+  const undo = await step("marcar a volta", () => open().prepare(mark));
   try { await open().restart(); } catch { /* reiniciar derruba a própria chamada */ }
+  await step("voltar a abrir", async () => {
+    for (let i = 0; ; i++) {
+      try { return await open().tally(); } catch (e) { if (i === 5) throw e; await new Promise((ok) => setTimeout(ok, 1000)); }
+    }
+  });
   return undo;
 }
 
 export async function rehearse(open) {
-  await open().note("antes");
-  const mark = await open().markAt();
-  await open().markAt(Date.now() - 1000); // a busca pela hora também responde
-  await open().note("depois");
+  await step("gravar", () => open().note("antes"));
+  const mark = await step("marca de agora", () => open().markAt());
+  await step("marca pela hora", () => open().markAt(Date.now() - 1000)); // é a busca que a volta de verdade usa
+  await step("gravar de novo", () => open().note("depois"));
   await rewind(open, mark);
-  const got = await open().note();
+  const got = await step("ler", () => open().note());
   return { ok: got === "antes", leu: got };
 }
 
@@ -46,6 +52,9 @@ export async function recover(req, env) {
   let b;
   try { b = await req.json(); } catch { b = null; }
   if (!allowed(env.RECUPERAR, b?.chave)) return json({ error: "não existe" }, 404);
+  try { return await answer(b, env); } catch (e) { return json({ error: String(e?.message || e) }, 500); }
+}
+async function answer(b, env) {
   if (b.alvo === "ensaio") return json(await rehearse(() => env.CONTAS.get(env.CONTAS.idFromName("ensaio"))));
   const space = env[HOME[b.alvo]];
   if (!space) return json({ error: "alvo desconhecido" }, 400);

@@ -52,6 +52,12 @@ test("nos avisos, esquece o placar velho; o ensaio confere o que voltou", async 
   assert.deepEqual(await rehearse(() => bank.one ||= bank()), { ok: true, leu: "antes" });
 });
 
+test("quando algo falha, a resposta diz em que passo", async () => {
+  const b = bank();
+  b.markAt = async () => { throw new Error("sem histórico"); };
+  assert.deepEqual(await ask({ CONTAS: space(b) }, { chave: KEY, alvo: "ensaio" }), [500, { error: "marca de agora: sem histórico" }]);
+});
+
 test("no Worker: conta as linhas dos dois bancos", { timeout: 60e3 }, async (t) => {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL("../src/worker.js", import.meta.url))], bundle: true, format: "esm", external: ["cloudflare:workers"], write: false });
   const mf = new Miniflare(convertV4MiniflareOptions({

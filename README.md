@@ -29,6 +29,8 @@ cd site && python3 -m http.server 8000
 
 `tests/site.test.js` abre as páginas principais nos tamanhos de celular, tablet e computador, com os dados salvos e sem a ESPN. Roda em cada pull request e antes de cada publicação; se falhar, o site continua na versão anterior. Quando a rotina só atualiza os dados, os testes de toque ficam de fora (`SO_DADOS=1`): uma falha neles não pode segurar os dados novos.
 
+Ao publicar, `scripts/juntar.mjs` junta os scripts e estilos do `index.html` em `tudo.js` e `tudo.css`, encolhidos; o teste usa essa versão. Todo arquivo de `site/` precisa de `"use strict"` no começo, e o que é usado ao carregar tem de vir de um script anterior. Para testar junto: `cp -r site pronto && node scripts/juntar.mjs pronto && SITE=pronto node tests/site.test.js`.
+
 ```bash
 npm i --no-save playwright-core@1.56.1 && node tests/site.test.js
 ```
