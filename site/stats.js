@@ -183,7 +183,7 @@ function drawBoards(lg) {
     return `<details class="card board${small ? " small" : ""}" id="board-${b.k}" ${closed.has(b.k) ? "" : "open"}><summary><h3>${esc(b.label)}</h3></summary><ol>${list
       .map((p, i) => {
         const t = teams[p.t];
-        return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" data-n="${esc(p.n)}" loading="lazy" onerror="photoFail(this)"></a>
+        return `<li><span class="n">${i + 1}</span><a href="${playerHref(lg, p.id)}" tabindex="-1" aria-hidden="true"><img class="shot" src="${headshot(lg, esc(p.id))}" alt="" data-n="${esc(p.n)}" loading="lazy" onerror="photoFail(this)"></a>
           <span class="who"><a href="${playerHref(lg, p.id)}"><b>${esc(p.n)}</b></a><span>${p.p ? `${esc(p.p)} · ` : ""}${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.short)}</a>` : "—"}</span></span>
           <span class="val${p.live ? " now" : ""}"${p.live ? ' title="Em jogo agora"' : ""}>${esc(kit(lg).val(b, p[b.k]))}</span></li>`;
       })

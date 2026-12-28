@@ -125,7 +125,7 @@ async function f1Calendar() {
   const here = location.hash;
   if (!f1Weeks.length) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule(["f1"]); if (location.hash !== here) return; }
   const years = [...new Set(f1Weeks.map((w) => w.y))];
-  if (!years.length) { app.innerHTML = '<p class="muted">Não consegui carregar as corridas agora.</p>'; return; }
+  if (!years.length) { app.innerHTML = failHTML("as corridas"); return; }
   const on = years.includes(f1Year) ? f1Year : f1Next()?.y || years[0], weeks = f1Season(on);
   const fresh = paint(`<h2 class="sr-only">Corridas</h2>${f1YearSeg(years, on)}${f1Races("f1", on, weeks)}`);
   const at = weeks.findIndex((w) => w === f1Next());
@@ -306,7 +306,7 @@ function f1Garage() {
     return `<section class="card gl"><a class="gl-head" href="${t ? `#/time/f1/${t.id}` : "#/f1/grid"}">${t ? img(t.logo) : ""}<b>${esc(team)}</b>${icon("right")}</a>${xs.map(([id, name, n]) => `${pic(id, name)}${n ? ` nº ${esc(n)}` : ""}${on !== state.f1.season && !had[team]?.includes(id) ? ' <span class="tag">Novo na equipe</span>' : ""}</small></span></a>`).join("")}</section>`;
   }).join("")}</div>`);
 }
-const f1Photo = (d, cls = "shot") => (d.photo ? `<img class="${cls}" src="${safeUrl(d.photo)}" alt="" data-n="${esc(d.name)}" loading="lazy" onerror="photoFail(this)">` : `<span class="${cls} no-photo" aria-hidden="true">${esc(initials(d.name))}</span>`);
+const f1Photo = (d, cls = "shot") => (d.photo ? `<img class="${cls}" src="${picUrl(d.photo, 250)}" alt="" data-n="${esc(d.name)}" loading="lazy" onerror="photoFail(this)">` : `<span class="${cls} no-photo" aria-hidden="true">${esc(initials(d.name))}</span>`);
 
 // ------------------------------------------------------------------ campeões e temporadas passadas
 async function f1Champions() {
@@ -336,7 +336,7 @@ async function f1Past(lg, year) {
   app.innerHTML = '<p class="muted">Carregando…</p>';
   const d = await f1File(y).catch(() => null);
   if (location.hash !== here) return;
-  if (!d) { app.innerHTML = '<p class="muted">Não consegui carregar esta temporada agora.</p>'; return; }
+  if (!d) { app.innerHTML = failHTML("esta temporada"); return; }
   const { list } = f1Stats(d), by = Object.fromEntries(list.map((x) => [x.id, x]));
   const draw = () => {
     const head = `<div class="seg fill" data-f1-past>${[["pilotos", "Pilotos"], ["equipes", "Equipes"], ["corridas", "Corridas"], ["evolucao", "Evolução"], ["stats", "Números"]].map(([k, n]) => `<button type="button" data-p="${k}" class="${k === f1PastTab ? "on" : ""}">${n}</button>`).join("")}</div>`;
@@ -497,7 +497,7 @@ async function f1Who(lg, id) {
     : f1Bio([["Títulos", list(x.titles)], ["Idade", age ? `${age} anos` : ""], ["Nascimento", [x.born?.split("-").reverse().join("/"), esc(f1Place(x.from))].filter(Boolean).join(" · ")], ["Estreia", esc(x.debut)], ["Primeira vitória", esc(x.win1)], [`Em ${state.f1.grid?.season}`, was ? (future ? esc(future[0]) : "Fora do grid") : ""], ["Equipes", !cur && past ? [...new Set(past.s.map((r) => r[1]))].map(esc).join(", ") : ""]])}`;
   const t = cur && f1TeamBy(cur.team);
   app.innerHTML = `<div class="team-page"><div class="team-top" style="--team:${f1Color(team ? team.name : cur?.team || past?.s[0]?.[1])}">
-      ${team ? img(x.logo) : f1Photo(x, "f1-face")}
+      ${team ? img(x.logo, "", "", 200) : f1Photo(x, "f1-face")}
       <div><h1>${esc(x.name)}</h1><div class="muted f1-sub">${team ? (f1Began() ? `${x.seed}º no campeonato` : esc(x.base || "")) : `${img(x.logo, "", "f1-flag")}${cur ? `<span>${t ? `<a href="#/time/f1/${t.id}">${esc(cur.team)}</a>` : esc(cur.team || "")}${cur.num ? ` · nº ${esc(cur.num)}` : ""}</span>` : `${past.s.at(-1)[0]} a ${past.s[0][0]}`}`}</div></div>
       ${team || cur ? followHTML(`f1:${id}`) : ""}</div>${team || cur ? panelHTML(`f1:${id}`) : ""}
     ${tabsHTML([["resumo", "Resumo", resumo], ["corridas", season ? `Corridas ${state.f1.season}` : "", season], ["anos", table ? "Temporadas" : "", table]], season || f1WhoTab.k !== "corridas" ? f1WhoTab.k : "resumo")}</div>`;

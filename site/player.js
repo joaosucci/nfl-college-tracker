@@ -59,6 +59,16 @@ function playerCard(lg, p, label) {
     <div class="line">${marksHTML(lg, p) || esc(kit(lg).line(p))}</div></div></div></div>`;
 }
 
+// Parte do corpo que a ESPN informa na lesão ("Knee - ACL"); a que não está aqui aparece como veio
+const INJ_PART = {
+  Knee: "joelho", Ankle: "tornozelo", Hamstring: "posterior da coxa", Concussion: "concussão", Shoulder: "ombro", Foot: "pé", Quadriceps: "quadríceps", Calf: "panturrilha",
+  Groin: "virilha", Back: "costas", Illness: "doença", Achilles: "tendão de Aquiles", Thumb: "polegar", Wrist: "punho", Personal: "motivo pessoal", Hip: "quadril", Abdomen: "abdômen",
+  Elbow: "cotovelo", Neck: "pescoço", Toe: "dedo do pé", Ribs: "costelas", "Lower Leg": "perna", Leg: "perna", Hand: "mão", Oblique: "oblíquo", Shin: "canela", Biceps: "bíceps", Head: "cabeça",
+  Pectoral: "peitoral", Finger: "dedo da mão", Forearm: "antebraço", Collarbone: "clavícula", Migraine: "enxaqueca", Heel: "calcanhar", Triceps: "tríceps", Chest: "peito", Teeth: "dentes",
+  Rest: "descanso", "Coach's Decision": "decisão do técnico", Thigh: "coxa", Arm: "braço", Eye: "olho", Nose: "nariz", Face: "rosto", Jaw: "mandíbula", Glute: "glúteo", Undisclosed: "não divulgada",
+  Meniscus: "menisco", "AC Joint": "articulação acromioclavicular", ACL: "LCA", MCL: "LCM", PCL: "LCP", LCL: "LCL", "ACL + MCL": "LCA e LCM",
+};
+const injPart = (s) => String(s || "").split(" - ").map((x) => INJ_PART[x] || x).join(", ");
 // ------------------------------------------------------------------ Página do jogador
 async function renderPlayer(lg, id) {
   app.innerHTML = '<p class="muted">Carregando jogador…</p>';
@@ -67,7 +77,7 @@ async function renderPlayer(lg, id) {
   try {
     [info, stats, log] = await Promise.all([espn(base), kit(lg).soccer ? null : espn(`${base}/stats`).catch(() => null), espn(`${base}/gamelog${LEAGUES[lg].cup ? `?season=${state[lg].season}&league=${LEAGUES[lg].path.split("/")[1]}` : ""}`).catch(() => null)]);
   } catch (e) {
-    app.innerHTML = '<p class="muted">Não consegui carregar este jogador agora.</p>';
+    app.innerHTML = failHTML("este jogador");
     return;
   }
   if (location.hash !== `#/jogador/${lg}/${id}`) return;
@@ -128,12 +138,12 @@ async function renderPlayer(lg, id) {
 
   app.innerHTML = `
     <div class="team-head" style="--team:${teamColor(lg, t)}">
-      <img class="player-photo" src="${headshot(lg, esc(id))}" alt="" data-n="${esc(a.displayName || "")}" onerror="photoFail(this)">
+      <img class="player-photo" src="${headshot(lg, esc(id), 350)}" alt="" data-n="${esc(a.displayName || "")}" onerror="photoFail(this)">
       <div><h1>${esc(a.displayName || mine?.n || "")} ${status}</h1>
         <div class="muted">${t ? `<a href="#/time/${lg}/${esc(t.id)}">${esc(t.name)}</a> · ` : team.displayName ? esc(team.displayName) + " · " : ""}${sc ? esc(kit(lg).pos[posOf(a.position?.abbreviation)] || "") : esc(a.position?.abbreviation || "")} ${esc(a.displayJersey || "")}</div>
         ${mine ? `<div class="line" style="margin-top:6px">${esc(kit(lg).line(mine))}</div>` : ""}
         ${mine ? `<a class="btn small cmp-btn" href="#/comparar/${lg}/j/${encodeURIComponent(id)}/-">Comparar</a>` : ""}
-        ${inj ? `<div class="small neg inj-line">Lesão: ${esc(inj.status || "")} ${esc(inj.details?.type || "")}</div>` : ""}
+        ${inj ? `<div class="small neg inj-line">Lesão: ${esc([injPart(inj.details?.type), INJ_STATUS[inj.status]?.[0] || inj.status].filter(Boolean).join(" · "))}</div>` : ""}
         <div class="small muted practice" id="practice"></div>
       </div>
     </div>

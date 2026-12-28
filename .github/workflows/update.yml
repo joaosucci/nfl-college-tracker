@@ -24,6 +24,8 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write # saude.py abre uma issue quando uma fonte para
+  actions: read
 
 concurrency:
   group: pages
@@ -90,6 +92,11 @@ jobs:
             done
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Avisar se alguma fonte parou
+        if: always() && github.event_name != 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/saude.py --avisar || echo "::warning::saude.py falhou"
 
   # rede de segurança: abrir /status acorda o serviço de avisos, caso ele tenha parado
   avisos:

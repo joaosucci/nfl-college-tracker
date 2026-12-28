@@ -61,7 +61,7 @@ function route(keepScroll = false, force = false) {
   if (need) {
     const here = location.hash;
     app.innerHTML = '<p class="muted">Carregando…</p>';
-    loadLeague(need).then(() => { if (location.hash === here) route(); }, () => { if (location.hash === here) app.innerHTML = '<p class="muted">Não consegui carregar esta liga agora.</p>'; });
+    loadLeague(need).then(() => { if (location.hash === here) route(); }, () => { if (location.hash === here) app.innerHTML = failHTML("esta liga"); });
     return;
   }
   // página que só existe no futebol americano, aberta com outra liga: vai para o resumo dela
@@ -130,6 +130,20 @@ document.addEventListener("click", (e) => {
   if (e.target.closest?.('a[data-tab="jogos"], .brand') && /^(#\/?jogos)?$/.test(location.hash)) { gamesView.day = null; gamesView.sport = "all"; route(); }
 });
 
+// Título da aba do navegador e do histórico: o nome da página, a liga e a temporada passada aberta
+function pageTitle() {
+  const text = (x) => x?.textContent.trim() || "", bar = document.getElementById("league"), at = bar.hidden ? null : leagueAt();
+  const parts = [text(app.querySelector("h1")) || text(bar.querySelector(".lgbar-tabs [aria-current]")) || (at?.year ? "Temporada" : ""), at && LG_NAME[at.lg], at?.year && seasonName(at.lg, at.year)];
+  const title = [...new Set([...parts.filter(Boolean), "Sport Stats"])].join(" · ");
+  if (document.title !== title) document.title = title;
+}
+new MutationObserver(pageTitle).observe(app, { childList: true });
+
+// aviso no alto enquanto o aparelho estiver sem internet
+const offlineBar = () => { document.getElementById("offline").hidden = navigator.onLine; };
+["online", "offline"].forEach((t) => window.addEventListener(t, offlineBar));
+offlineBar();
+
 // app instalável no celular (PWA)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
@@ -142,7 +156,8 @@ async function bringLeagues() {
   try {
     await Promise.all(Object.keys(LEAGUES).filter((lg) => LEAGUES[lg].start).map(loadLeague));
   } catch (e) {
-    app.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
+    console.error(e);
+    app.innerHTML = failHTML("o site");
     return;
   }
   checkVersion();

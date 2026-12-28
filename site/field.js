@@ -31,7 +31,7 @@ async function fetchDepth(lg, id) {
   }
   if (!(key in cache)) {
     try {
-      const r = await fetch(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/depthcharts`, { cache: "no-cache" });
+      const r = await grab(`${espnSite(lg)}/teams/${encodeURIComponent(id)}/depthcharts`, "no-cache");
       cache[key] = r.ok ? await r.json() : null;
     } catch (e) { cache[key] = null; }
   }
@@ -260,7 +260,7 @@ const isPhone = () => matchMedia("(max-width: 720px)").matches;
 
 function bindField(lg, container, info) {
   let pop = null, undim = null;
-  const close = () => { if (pop) { pop.remove(); pop = null; } undim?.(); undim = null; container.querySelectorAll(".dot.sel").forEach((d) => d.classList.remove("sel")); };
+  const close = () => { if (pop) { pop.remove(); pop = null; } undim?.(); undim = null; document.removeEventListener("click", close); container.querySelectorAll(".dot.sel").forEach((d) => d.classList.remove("sel")); };
   container.querySelectorAll(".dot").forEach((b) =>
     b.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -278,6 +278,7 @@ function bindField(lg, container, info) {
         <p style="margin:8px 0 0"><a class="btn small" href="${playerHref(lg, b.dataset.id)}">Ver página do jogador</a></p>`;
       pop.addEventListener("click", (ev) => ev.stopPropagation());
       pop.querySelector(".x").addEventListener("click", close);
+      document.addEventListener("click", close); // toque fora fecha; o toque dentro do card não chega aqui
       if (isPhone()) {
         // no celular vira um card no meio da tela, com o fundo escurecido
         pop.classList.add("modal");
@@ -298,7 +299,6 @@ function bindField(lg, container, info) {
       pop.style.top = `${top}px`;
     })
   );
-  document.addEventListener("click", (e) => { if (pop && !pop.contains(e.target)) close(); });
 }
 
 // ------------------------------------------------------------------ Formação dos dois times na página do jogo
@@ -325,7 +325,7 @@ async function fillLineup(lg, tid, el, here) {
     el.innerHTML = `<div class="formation-head"><div class="card"><h3>Ataque · ${esc(base.offName || "")}</h3>${t2.offTxt}</div><div class="card"><h3>Defesa · ${esc(base.defName || "")}</h3>${t2.defTxt}</div></div>${fieldHTML(lg, f, info)}`;
     bindField(lg, el, info);
   } catch (e) {
-    el.innerHTML = '<p class="muted">Não consegui carregar a formação deste time agora.</p>';
+    el.innerHTML = failHTML("a formação deste time");
   }
 }
 function lineupsHTML(lg, away, home) {

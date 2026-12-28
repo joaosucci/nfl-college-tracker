@@ -24,7 +24,7 @@ self.addEventListener("fetch", (e) => {
         if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
         return res;
       })
-      .catch(() => caches.match(key).then((r) => r || caches.match(new URL("./", self.location).href)))
+      .catch(() => caches.match(key).then((r) => r || (req.mode === "navigate" && caches.match(new URL("./", self.location).href)) || Response.error()))
   );
 });
 

@@ -115,7 +115,7 @@ async function renderSeasons(lg, year) {
   let champ = "";
   if (fin) {
     const w = fin.teams.find((x) => x.winner), l = fin.teams.find((x) => !x.winner);
-    if (w && l) champ = `<div class="champ card">${img(w.logo, "", "champ-logo")}<div><div class="rep-tag">Campeão ${lg === "nfl" ? `· Super Bowl ${romanSB(year - 1965)}` : "nacional"}</div><h2>${esc(w.name || "")}</h2><div class="muted">${esc(w.score)} x ${esc(l.score)} sobre o ${esc(l.name || "")}${fin.venue ? ` · ${esc(fin.venue)}` : ""}</div><a href="${gameHref(lg, fin.id)}">Ver o jogo ›</a></div></div>`;
+    if (w && l) champ = `<div class="champ card">${img(w.logo, "", "champ-logo", 240)}<div><div class="rep-tag">Campeão ${lg === "nfl" ? `· Super Bowl ${romanSB(year - 1965)}` : "nacional"}</div><h2>${esc(w.name || "")}</h2><div class="muted">${esc(w.score)} x ${esc(l.score)} sobre o ${esc(l.name || "")}${fin.venue ? ` · ${esc(fin.venue)}` : ""}</div><a href="${gameHref(lg, fin.id)}">Ver o jogo ›</a></div></div>`;
   }
   const bcs = lg === "cfb" && year < 2014;
   const postHTML = post.length
@@ -128,7 +128,7 @@ async function renderSeasons(lg, year) {
       const rows = (dv.standings?.entries || []).map((e) => {
         const st = Object.fromEntries((e.stats || []).map((s) => [s.name, s]));
         return { t: e.team, w: +(st.wins?.value || 0), rec: st.overall?.displayValue || `${st.wins?.displayValue}-${st.losses?.displayValue}`, seed: seeds[e.team.id], pct: +(st.winPercent?.value || 0) };
-      }).sort((a, b) => b.pct - a.pct);
+      }).sort((a, b) => b.pct - a.pct || (a.seed || 99) - (b.seed || 99)); // empate na campanha: o campeão da divisão tem o seed melhor
       return `<table class="box past-st"><thead><tr><th class="l">${esc(dv.name)}</th><th>Campanha</th><th>Seed</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="l">${img(r.t.logos?.[0]?.href, "", "dlogo")} ${esc(r.t.shortDisplayName || r.t.displayName)}</td><td>${esc(r.rec)}</td><td>${r.seed || ""}</td></tr>`).join("")}</tbody></table>`;
     }).join("")}</div>`).join("")}</div></details>`;
   }

@@ -30,8 +30,8 @@ const mmaRound = (f) => (f.p ? `${f.p}º round${f.t ? `, ${f.t}` : ""}` : "");
 // ------------------------------------------------------------------ dados
 const mmaFiles = {};
 const mmaFile = (name) => (mmaFiles[name] = mmaFiles[name] || load(`${name}-ufc`).catch((e) => { console.error(e); delete mmaFiles[name]; return {}; }));
-const mmaPic = (id, name, cls = "mma-pic") => (id ? `<img class="${cls}" src="${headshot("ufc", esc(id))}" alt="" data-n="${esc(name)}" loading="lazy" onerror="photoFail(this)">` : `<span class="${cls} no-photo">?</span>`);
-const mmaFlag = (cc) => (/^[a-z]{2,3}$/.test(cc || "") ? `<img class="mma-flag" src="https://a.espncdn.com/i/teamlogos/countries/500/${cc}.png" alt="" loading="lazy" onerror="this.remove()">` : "");
+const mmaPic = (id, name, cls = "mma-pic") => (id ? `<img class="${cls}" src="${headshot("ufc", esc(id), cls === "player-photo" ? 350 : 250)}" alt="" data-n="${esc(name)}" loading="lazy" onerror="photoFail(this)">` : `<span class="${cls} no-photo">?</span>`);
+const mmaFlag = (cc) => (/^[a-z]{2,3}$/.test(cc || "") ? `<img class="mma-flag" src="${picUrl(`https://a.espncdn.com/i/teamlogos/countries/500/${cc}.png`)}" alt="" loading="lazy" onerror="this.remove()">` : "");
 const mmaHref = (id) => `#/jogador/ufc/${encodeURIComponent(id)}`;
 // nome (ou foto) que abre a página do lutador; sem id na ESPN, fica só o texto
 const mmaLink = (id, inner, cls = "") => (id ? `<a class="mma-who ${cls}" href="${mmaHref(id)}">${inner}</a>` : inner);
@@ -187,7 +187,7 @@ async function renderMmaEvent(lg, id) {
       draw(fights, { ...(known() || { name: d.event?.name, place: [d.venue?.fullName, d.venue?.address?.city].filter(Boolean).join(" · "), date: d.event?.date }), ...(all || on ? { state: all ? "post" : "in" } : {}) }, true);
     } catch (e) {
       if (location.hash !== here) return;
-      if (!g && !fights) app.innerHTML = '<p class="muted">Não consegui carregar este evento agora.</p>';
+      if (!g && !fights) app.innerHTML = failHTML("este evento");
       else if (!saved) draw([], g, true);
     }
     // entre uma luta e outra nenhuma está "ao vivo": vale o evento ter começado e ainda ter luta por fazer
@@ -378,7 +378,7 @@ async function renderMmaFighter(lg, id) {
   const [info, cards, , champs, years, tapology, career] = await Promise.all([espn(`${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`).catch(() => null), mmaFile("cards"), mmaLoadRanks(), mmaFile("champions"), mmaFile("past"), mmaFile("tapology"), mmaCareer(id), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], a = info?.athlete || {}, mine = mmaFightsOf(lg, cards, id), saved = mine[0]?.me || {}, name = a.displayName || t?.name || saved.n;
-  if (!name) { app.innerHTML = '<p class="muted">Não consegui carregar este lutador agora.</p>'; return; }
+  if (!name) { app.innerHTML = failHTML("este lutador"); return; }
   const stat = Object.fromEntries((a.statsSummary?.statistics || []).map((s) => [s.abbreviation, String(s.displayValue || "").split("-").map(Number)]));
   const [w, l, d = 0] = stat["W-L-D"] || String(t?.record || saved.r || "").split("-").map(Number), [ko = 0, koL = 0] = stat["(T)KO"] || [], [sub = 0, subL = 0] = stat.SUB || [];
   // os dois números da ESPN podem não fechar em lutador antigo: aí não há como separar as decisões

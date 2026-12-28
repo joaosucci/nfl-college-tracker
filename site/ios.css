@@ -5,8 +5,8 @@
 :root, [data-theme="light"] {
   --bg: #f2f2f7; --panel: #fff; --panel-2: #f2f2f7;
   --line: rgba(60,60,67,.16); --line-strong: rgba(60,60,67,.3);
-  --text: #111113; --muted: #68686e; --accent: #c4271d; --accent-soft: #fbe6e4;
-  --win: #1f7a3d; --loss: #b8281e; --gold: #a86f00;
+  --text: #111113; --muted: #626268; --accent: #c4271d; --accent-soft: #fbe6e4;
+  --win: #1f7a3d; --loss: #b8281e; --gold: #966300;
   --fill: rgba(118,118,128,.13); --head: #dddde3; --head-muted: #55555b; --thumb: #fff; --press: rgba(60,60,67,.1);
   --glass: rgba(255,255,255,.72); --glass-edge: rgba(255,255,255,.85); --glass-line: rgba(0,0,0,.07); --glass-shadow: 0 8px 28px rgba(0,0,0,.16);
 }
@@ -28,8 +28,10 @@ h1, h2 { letter-spacing: -.015em; }
 h3 { letter-spacing: 0; }
 .when-day > span { display: block; }
 .when-day > span::first-letter { text-transform: uppercase; }
-[data-theme="dark"] .btn.primary { background: #d93a30; border-color: #d93a30; }
+[data-theme="dark"] .btn.primary, [data-theme="dark"] .ir-btn { background: #d4352b; border-color: #d4352b; }
 .gl-head { background: var(--head); }
+.gl-head .live { color: #b8221a; } /* o vermelho de sempre some um pouco no cinza do cabeçalho */
+[data-theme="dark"] .gl-head .live { color: #ff8078; }
 .gl-head > span:not(:has(.live)), .gl-head > .ic:last-child { color: var(--head-muted); }
 
 @media (max-width: 720px) {
@@ -106,7 +108,7 @@ h3 { letter-spacing: 0; }
   .tiles a:active, .when-day:active { transform: scale(.97); transition-duration: .09s; }
   .balls button:active .lg-ball { transform: scale(.88); transition-duration: .09s; }
   .balls .lg-ball { transition: transform .32s var(--spring), background-color .2s, color .2s; }
-  .gr.clickable, .top-row, .gl-head, .gl-more, .sr-row, .search-results a { transition: background-color .35s; }
+  .gr.clickable, .top-row, .gl-head, .gl-more, .search-results a { transition: background-color .35s; }
   .gr.clickable:hover, tbody tr:hover td { background: none; }
   .gr.clickable:active:not(:has(a.gr-team:active)), .top-row:active, a.gl-head:active, .gl-more:active, .search-results a:active { background: var(--press); transition-duration: 0s; }
   a:hover, .btn:hover { color: inherit; }
@@ -146,7 +148,7 @@ h3 { letter-spacing: 0; }
   .tiles a { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
   .rep-card b, .top-name b { text-wrap: pretty; }
   .ir-btn { border-radius: 10px; }
-  .rep-kick, .fav-card dt { letter-spacing: 0; }
+  .fav-card dt { letter-spacing: 0; }
 
   /* bolinhas dos esportes */
   .balls { gap: 2px; margin-bottom: 6px; }

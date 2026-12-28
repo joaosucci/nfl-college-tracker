@@ -92,7 +92,7 @@ const CFB_DIFF = [
   ["Toque ilegal no chute", "No college não há perda de jardas: a bola fica no local do toque.", "Illegal touching", "Passe: 5 jardas · Chute: bola no local"],
   ["Atrapalhar a contagem", "No college são 5 jardas; na NFL, 15.", "Disconcerting signals", "5 jardas"],
   ["Lineman adiantado", "No college o lineman pode avançar até 3 jardas num passe; na NFL só 1 jarda.", "Ineligible man downfield"],
-  ["Contato ilegal", "Não existe a regra das 5 jardas do college: o contato é permitido até o passe ser lançado, desde que não vire interferência ou holding.", "Illegal contact"],
+  ["Contato ilegal", "No college não existe a regra das 5 jardas: o contato é permitido até o passe ser lançado, desde que não vire interferência ou holding.", "Illegal contact"],
   ["Recepção", "No college basta um pé dentro do campo para a recepção valer. Na NFL são dois pés."],
   ["Relógio de jogada", "No college são 40 s (ou 25 s após paradas). Desde 2023 o relógio segue rodando após uma first down, exceto nos últimos 2 minutos de cada tempo."],
   ["Prorrogação", "No college cada time ataca a partir da jarda 25 adversária, sem relógio. A partir da 3ª prorrogação são só tentativas de 2 pontos. Na NFL a prorrogação tem 10 minutos com relógio."],
@@ -320,7 +320,7 @@ const BASICS = [
     ["Onside kick", "Kickoff curto e de propósito, para o time que chutou tentar recuperar a bola. Usado quando está perdendo no fim do jogo. Hoje é raro e difícil de dar certo."],
     ["Challenge e replay", "O técnico pode desafiar uma marcação jogando uma bandeira vermelha (<b>challenge</b>). Os árbitros revisam no vídeo. Algumas jogadas (pontos e turnovers) são revisadas automaticamente."],
     ["Playoffs da NFL", "14 times vão aos playoffs: 7 de cada conferência (AFC e NFC). Os 4 campeões de divisão são os seeds 1 a 4 e os 3 melhores restantes são <b>wild cards</b> (seeds 5 a 7). Só o seed 1 folga na primeira rodada (bye). O campeão de cada conferência vai ao Super Bowl."],
-    ["College Football Playoff", "No college, 12 times vão aos playoffs (CFP), escolhidos por um comitê. Os 5 campeões de conferência mais bem colocados têm vaga garantida e os 4 primeiros do ranking folgam na primeira rodada. Os outros times bons jogam os <b>bowls</b>, jogos de fim de temporada com patrocinadores."],
+    ["College Football Playoff", "No college, 12 times vão aos playoffs (CFP), escolhidos por um comitê. Têm vaga garantida os campeões da SEC, Big Ten, Big 12 e ACC, o melhor time do Group of 6 e Notre Dame, se terminar entre os 12 primeiros. Os 4 primeiros do ranking folgam na primeira rodada. Os outros times bons jogam os <b>bowls</b>, jogos de fim de temporada com patrocinadores."],
   ] },
 ];
 const basicsHTML = () => BASICS.map((g, gi) => `<h2>${g.lvl}</h2>${g.items.map(([t, d], i) => `<details class="card guide basic" ${gi === 0 ? "open" : ""}><summary><h3>${t}</h3></summary><p>${d}</p></details>`).join("")}`).join("");

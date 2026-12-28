@@ -1019,7 +1019,7 @@ async function renderSim(lg = SIM_GAME.lg, id = SIM_GAME.id) {
     try { full = await simLoad(g, gid); } catch (e) { full = null; }
     if (location.hash !== here) return;
     const list = full ? pfPlays(full).filter(pfAnimatable) : [];
-    if (!list.length) { app.innerHTML = '<p class="muted">Não consegui carregar as jogadas deste jogo para simular.</p>'; return; }
+    if (!list.length) { app.innerHTML = failHTML("as jogadas deste jogo para simular"); return; }
     Object.assign(S, { lg: g, id: gid, list, i: Math.max(0, playId ? list.findIndex((p) => p.id === playId) : Math.min(5, list.length - 1)), auto });
     await draw(true);
   };
