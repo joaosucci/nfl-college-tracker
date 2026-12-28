@@ -129,7 +129,7 @@ function drawTeamSchedule() {
     }
     return `<a class="sched-row ${st === "in" ? "is-live" : ""} ${i === next ? "is-next" : ""}" href="${gameHref(lg, e.id)}">
       <span class="sd"><span class="small muted">${esc(tag)}</span><span>${esc(when)}</span></span>
-      <span class="so"><span class="muted small">${where}</span> ${logo ? `<img src="${esc(logoUrl(logo))}" alt="" loading="lazy" onerror="imgFail(this)">` : ""}${rank}${esc(opT.shortDisplayName || opT.displayName || opT.abbreviation || "")}</span>
+      <span class="so"><span class="muted small">${where}</span> ${logo ? `<img src="${picUrl(logo, 96)}" alt="" loading="lazy" onerror="imgFail(this)">` : ""}${rank}${esc(opT.shortDisplayName || opT.displayName || opT.abbreviation || "")}</span>
       <span class="sr">${res}</span></a>`;
   };
   rows.forEach((r) => { if (r.st === "post") { if (r.win) rec.w++; else if (r.myScore === r.opScore) rec.t++; else rec.l++; } });
