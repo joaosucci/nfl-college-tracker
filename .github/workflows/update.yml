@@ -134,7 +134,8 @@ jobs:
           echo "$V" > site/version.txt
           sed -i "s/__V__/$V/g" site/index.html
       - name: Juntar e encolher os arquivos (se falhar, vão separados)
-        run: (npm i --no-save --no-package-lock esbuild@0.28.2 && node scripts/juntar.mjs site) || echo "::warning::juntar.mjs falhou: o site foi ao ar com os arquivos separados"
+        run: |
+          (npm i --no-save --no-package-lock esbuild@0.28.2 && node scripts/juntar.mjs site) || echo "::warning::juntar.mjs falhou: o site foi ao ar com os arquivos separados"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
