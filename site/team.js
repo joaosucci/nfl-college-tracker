@@ -188,7 +188,7 @@ async function renderTeam(lg, id) {
         ${K.soccer ? "" : `<div class="ir-wrap"><button class="ir-btn" id="ir-btn" title="Injury report: jogadores lesionados">${fa ? "IR" : "Lesões"} <span id="ir-count"></span></button><div class="ir-pop modal" id="ir-pop" hidden><div class="modal-head"><h3>${fa ? "Injury report" : "Lesões"}</h3><button class="x" aria-label="Fechar">×</button></div><div class="modal-body" id="injuries"><p class="muted">Carregando lesões…</p></div></div></div>`}</div>
         ${teamOddsLine(lg, id)}
         ${fa ? "" : '<div class="stadium" id="coach"></div>'}<div class="stadium" id="stadium"></div></div>
-      <div id="team-next"></div>
+      <div id="team-next"></div>${LEAGUES[lg].has.advanced ? '<div id="team-epa"></div>' : ""}
       <h2>Destaques do elenco</h2><div id="highlights"><p class="muted">Carregando jogadores…</p></div>`],
     ["jogos", "Jogos", '<div id="schedule"><p class="muted">Carregando jogos…</p></div>'],
     ["elenco", "Elenco", `<div class="team-bar">${fa ? `<div class="seg" id="roster-view"><button data-v="campo" class="${state.rosterView === "campo" ? "on" : ""}">Campo</button><button data-v="lista" class="${state.rosterView === "lista" ? "on" : ""}">Lista completa</button></div>` : ""}
@@ -222,6 +222,7 @@ async function renderTeam(lg, id) {
   window.addEventListener("hashchange", closeIR, { once: true });
   }
   if (LEAGUES[lg].has.salary) fillCap(id, location.hash);
+  if (LEAGUES[lg].has.advanced) fillTeamEpa(id, location.hash);
   loadTeamSchedule(lg, id, location.hash);
   loadStadiums().then((st) => {
     const v = st[lg]?.[id];
@@ -265,10 +266,10 @@ async function renderTeam(lg, id) {
     return;
   }
   if (location.hash !== `#/time/${lg}/${id}`) return;
-  if (irBtn) fetchLeagueInjuries(lg).then((league) => {
+  if (irBtn) Promise.all([fetchLeagueInjuries(lg), LEAGUES[lg].has.advanced ? loadAdv("usage-nfl") : null, loadSchedule()]).then(([league, usage]) => {
     const el = document.getElementById("injuries");
     if (el && location.hash === `#/time/${lg}/${id}`) {
-      el.innerHTML = injuryHTML(lg, id, roster, depth, statsById, league);
+      el.innerHTML = injuryHTML(lg, id, roster, depth, statsById, league, usage);
       const n = el.querySelectorAll("tbody tr").length;
       const cnt = document.getElementById("ir-count");
       if (cnt) cnt.textContent = n ? String(n) : "";
@@ -339,7 +340,7 @@ async function fetchLeagueInjuries(lg) {
   }
   return cache[key];
 }
-function injuryHTML(lg, id, roster, depth, statsById, league) {
+function injuryHTML(lg, id, roster, depth, statsById, league, usage) {
   const rows = {};
   (roster.athletes || []).forEach((g) => g.items.forEach((a) => {
     const inj = a.injuries?.[0];
@@ -374,9 +375,9 @@ function injuryHTML(lg, id, roster, depth, statsById, league) {
   const fmt = (d) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit" }) : "");
   return `<div class="card scroll"><table class="inj"><thead><tr><th class="l">Jogador</th><th class="l">Pos.</th><th class="l">Situação</th><th class="l hide-sm">Atualizado</th><th class="l">Nota da ESPN</th></tr></thead><tbody>${list
     .map((r) => {
-      const [label, cls] = INJ_STATUS[r.status] || [r.status, "q"];
+      const [label, cls] = INJ_STATUS[r.status] || [r.status, "q"], prac = practiceText(usage, r.id, id).replace(/ \(.*/, "");
       return `<tr><td class="l"><a href="${playerHref(lg, r.id)}"><b>${esc(r.name)}</b></a>${r.starter ? ' <span class="starter">starter</span>' : ""}</td>
-        <td class="l">${esc(r.pos)}</td><td class="l"><span class="inj-st ${cls}">${esc(label)}</span></td><td class="l hide-sm muted">${esc(fmt(r.date))}</td>
+        <td class="l">${esc(r.pos)}</td><td class="l"><span class="inj-st ${cls}">${esc(label)}</span>${prac ? `<div class="small muted">${esc(prac)}</div>` : ""}</td><td class="l hide-sm muted">${esc(fmt(r.date))}</td>
         <td class="l small muted note-cell">${esc(r.note || "")}</td></tr>`;
     })
     .join("")}</tbody></table></div>`;

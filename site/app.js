@@ -108,6 +108,7 @@ function route(keepScroll = false, force = false) {
       if (LEAGUES[b]) state.statsLg = b;
       if (c === "times") renderTeamRank(state.statsLg);
       else if (c === "power") renderPower(state.statsLg);
+      else if (c === "eficiencia" && LEAGUES[state.statsLg].has.advanced) renderEfficiency(state.statsLg);
       else {
         state.statsJump = nav.back ? null : c || null; // ao voltar, vale o lugar em que a pessoa estava
         renderStats();

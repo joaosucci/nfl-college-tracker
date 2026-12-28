@@ -63,6 +63,7 @@ jobs:
           python scripts/update_stadiums.py || true
           python scripts/update_depth.py || true
           python scripts/update_athletes.py || true
+          python scripts/update_nflverse.py || echo "::warning::update_nflverse.py falhou: EPA, participação e treinos da NFL não atualizaram"
           python scripts/fantasy.py || echo "::warning::fantasy.py falhou: pontos e preços do fantasy não atualizaram"
           python scripts/update_ufc.py || echo "::warning::update_ufc.py falhou: ranking e campeões do UFC não atualizaram"
           python scripts/update_tapology.py || true

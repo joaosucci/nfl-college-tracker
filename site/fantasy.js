@@ -15,6 +15,8 @@ const fan1 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 1
 const fanCur = () => fan.data.rounds.find((r) => !r.done);
 const fanPrice = (r, id) => r.price[id] ?? fan.data.rules.price.min[fan.data.players[id]?.[2]] ?? 0; // quem chegou com a rodada aberta entra no mínimo
 const fanCost = (team, r) => Math.round(team.reduce((s, id) => s + (id ? fanPrice(r, id) : 0), 0) * 10) / 10;
+// participação nos últimos jogos e o último treino, para ajudar na escolha
+const fanUse = (id) => [usageShort(fan.usage, id, fan.data.players[id]?.[2]), practiceText(fan.usage, id, fan.data.players[id]?.[1])].filter(Boolean).map((x) => `<small class="fan-use">${esc(x)}</small>`).join("");
 const fanEd = (ed) => fan.srv?.eds.find((e) => e.ed === ed);
 const fanMe = () => fanEd(fan.srv?.ed)?.players.find((p) => p.me);
 const fanWallet = () => fanMe()?.wallet ?? fan.data.rules.budget;
@@ -149,7 +151,7 @@ async function renderFantasy() {
   app.innerHTML = '<p class="muted">Carregando…</p>';
   fan.naming = false;
   try {
-    await Promise.all([contaReady, loadSchedule(["nfl"]), fanLoad()]);
+    await Promise.all([contaReady, loadSchedule(["nfl"]), fanLoad(), loadAdv("usage-nfl").then((d) => { fan.usage = d; })]);
     // com um toque ainda por gravar, vale o que está neste aparelho
     if (conta.me && !fan.busy && !fan.dirty) {
       if (!conta.url) throw new Error("sem serviço");
@@ -191,7 +193,7 @@ function fanListHTML() {
   list.sort(([a], [b]) => fanPrice(r, b) - fanPrice(r, a) || (fanAvg(b) || 0) - (fanAvg(a) || 0));
   return list.slice(0, 80).map(([id, [name]]) => {
     const p = fanPrice(r, id), avg = fanAvg(id), no = i !== null && p > room + 1e-6;
-    const body = `${fanPic(id)}<span class="fan-who"><b>${esc(name)}</b><small>${fanInj(id)} ${esc(fanGameText(id, r.k))}</small></span><span class="fan-val"><b>${fan1(p)}</b><small>${avg === null ? "—" : `méd. ${fan1(avg)}`}</small></span>`;
+    const body = `${fanPic(id)}<span class="fan-who"><b>${esc(name)}</b><small>${fanInj(id)} ${esc(fanGameText(id, r.k))}</small>${fanUse(id)}</span><span class="fan-val"><b>${fan1(p)}</b><small>${avg === null ? "—" : `méd. ${fan1(avg)}`}</small></span>`;
     return i === null ? `<div class="fan-main">${body}</div>` : `<button type="button" class="fan-main" data-fan-take="${id}" ${no ? "disabled" : ""}>${body}</button>`;
   }).join("") || `<p class="gl-empty">${words.length ? "Ninguém com esse nome" : "Ninguém cabe no saldo"}</p>`;
 }
