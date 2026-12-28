@@ -27,6 +27,20 @@ function photoFail(el) {
   el.replaceWith(s);
 }
 // Tela de "não deu para carregar": sem internet, diz isso; "Tentar de novo" abre a mesma página outra vez.
+// Desenho cinza da página enquanto os dados não chegam: lista de jogos ou, com "head", a ficha de uma pessoa. O texto é para o leitor de tela.
+const WAIT_ROW = '<div class="wait-row"><i></i><b></b><s></s></div>';
+function waitHTML(kind) {
+  const list = `<div class="card">${WAIT_ROW.repeat(kind ? 5 : 7)}</div>`;
+  return `<div class="wait">${kind ? '<div class="wait-head"><i></i><span><b></b><s></s></span></div>' : ""}${list}<p class="sr-only" role="status">Carregando…</p></div>`;
+}
+// Página do jogo: o topo já sai com o que a lista de jogos sabe
+function waitGame(lg, id) {
+  const g = leagueGames(lg).find((x) => String(x.id) === String(id)), at = (k, i) => g?.teams.find((t) => t.homeAway === k) || g?.teams[i];
+  const pair = g?.teams.every(isKnown) ? sides(lg, at("away", 1), at("home", 0)) : [null, null], shown = g && g.state !== "pre";
+  const side = (t) => `<div class="bowl-team"${t ? ` style="--tc:${teamColor(lg, t)}"` : ""}>${t ? img(t.logo) : "<i></i>"}<span><b>${t ? esc(t.name || t.abbr) : ""}</b><span class="small">&nbsp;</span></span><span class="big">${t && shown ? esc(t.score) : ""}</span></div>`;
+  return `<div class="game-page wait"><h1>${pair[0] ? pair.map((t) => esc(shortName(lg, t))).join(" x ") : "&nbsp;"}</h1><p class="lede">&nbsp;<br>&nbsp;</p>
+    <div class="card bowl-head">${pair.map(side).join("")}<div class="status">&nbsp;</div></div><div class="card">${WAIT_ROW.repeat(5)}</div><p class="sr-only" role="status">Carregando…</p></div>`;
+}
 const failHTML = (what, retry = true) => `<div class="fail muted"><p>${navigator.onLine ? `Não consegui carregar ${what} agora.` : "Você está sem internet."}</p>${retry ? '<button type="button" class="btn small" data-retry>Tentar de novo</button>' : ""}</div>`;
 document.addEventListener("click", (e) => { if (e.target.closest?.("[data-retry]")) { if (loadedLeagues().length) route(); else location.reload(); } });
 // Resposta que não chega em 15 s conta como falha, para a página não ficar em "Carregando" para sempre.

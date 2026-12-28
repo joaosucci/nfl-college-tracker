@@ -112,7 +112,7 @@ function homePage(lg, html, cls = "") {
 
 async function renderLeagueHome(lg) {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const [rep, players] = await Promise.all([loadReport(), loadPlayers(lg).catch(() => []), loadSchedule()]);
   if (location.hash !== here) return;
   const tm = teamMap(lg);

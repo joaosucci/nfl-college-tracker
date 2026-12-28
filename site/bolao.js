@@ -162,7 +162,7 @@ function drawBolao() {
 }
 async function renderBolao() {
   const here = location.hash;
-  app.innerHTML = `${nflPostTabs("palpites")}<p class="muted">Carregando…</p>`;
+  app.innerHTML = `${nflPostTabs("palpites")}${waitHTML()}`;
   bolao.naming = false;
   await Promise.all([contaReady, loadSchedule()]);
   if (conta.me) {

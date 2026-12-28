@@ -33,9 +33,12 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let n = {};
   try { n = e.data.json().notification || {}; } catch { /* mostra o texto padrão */ }
-  e.waitUntil(self.registration.showNotification(n.title || "Sport Stats", {
+  const show = self.registration.showNotification(n.title || "Sport Stats", {
     body: n.body || "", lang: "pt-BR", tag: n.tag, icon: "icons/icon-192.png", data: { url: n.navigate },
-  }));
+  });
+  // avisos que chegaram desde a última visita, contados pelo serviço; o site zera ao abrir
+  const count = Number(n.app_badge) && Promise.resolve(self.navigator.setAppBadge?.(Number(n.app_badge))).catch(() => {});
+  e.waitUntil(Promise.all([show, count]));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

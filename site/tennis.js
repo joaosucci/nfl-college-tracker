@@ -229,7 +229,7 @@ function tnTourRow(g) {
 const tnBrief = (name) => { const p = name.split(" "); return name.includes("/") || p.length < 2 ? name : `${p[0][0]}. ${p.slice(1).join(" ")}`; };
 async function renderTnCalendar(lg) {
   const here = location.hash;
-  if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; delete app.dataset.view; }
+  if (!schedule.base[lg]) { app.innerHTML = waitHTML(); await loadSchedule([lg]); if (location.hash !== here) return; delete app.dataset.view; }
   const months = new Map();
   Object.values(tn.briefs).sort((a, b) => (a.d < b.d ? -1 : 1)).forEach((g) => { const k = tnMonth(g); if (!months.has(k)) months.set(k, []); months.get(k).push(g); });
   const names = [...months.keys()];
@@ -282,7 +282,7 @@ function tnGroups(ms) {
 let tnTimer = null;
 async function renderTnTour(lg, arg) {
   const here = location.hash, [tid, day] = decodeURIComponent(arg).split("~"), year = +tid.split("-")[1];
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando torneio…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   await loadSchedule([lg]);
   if (location.hash !== here) return;
   let g = tnTour(tid);
@@ -386,7 +386,7 @@ function tnLastLine(x, id) {
 }
 async function renderTnHome(lg) {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   const [rep] = await Promise.all([loadReport(), tnSeason(), loadSchedule([lg])]);
   if (location.hash !== here) return;
   tnReady();
@@ -460,7 +460,7 @@ function tnBoards(side) {
 }
 async function renderTnStats(lg) {
   const here = location.hash;
-  if (app.dataset.view !== here) app.innerHTML = '<p class="muted">Carregando…</p>';
+  if (app.dataset.view !== here) app.innerHTML = waitHTML();
   await Promise.all([tnSeason(), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const draw = () => {
@@ -487,7 +487,7 @@ const tnPlace = (c) => ({ "Great Britain": "Grã-Bretanha", USA: "Estados Unidos
 const tnCountry = (cc) => TN_LAND[cc] || "";
 async function renderTnPlayer(lg, id) {
   const here = location.hash, core = `${espnCore(lg)}/athletes/${encodeURIComponent(id)}`;
-  app.innerHTML = '<p class="muted">Carregando tenista…</p>';
+  app.innerHTML = waitHTML("head");
   const [a, st, past, h2h, champs] = await Promise.all([espn(core).catch(() => ({})), espn(`${core}/statistics`).catch(() => null), tnFile("past-ten"), tnFile("h2h-ten"), tnFile("champions-ten"), tnSeason(), loadSchedule([lg])]);
   if (location.hash !== here) return;
   const t = teamMap(lg)[id], name = t?.name || a.displayName || tnName(id) || Object.values(past).flat().flatMap((r) => Object.values(r[4])).find((w) => w[0] === id)?.[1];
@@ -526,7 +526,7 @@ async function renderTnPlayer(lg, id) {
 // ------------------------------------------------------------------ anos anteriores e favoritos
 async function renderTnPast(lg, year) {
   const here = location.hash;
-  app.innerHTML = '<p class="muted">Carregando…</p>';
+  app.innerHTML = waitHTML();
   const d = await tnFile("past-ten"), y = pastYear(lg, year), months = {};
   if (location.hash !== here) return;
   (d[y] || []).forEach((r) => (months[MMA_MONTHS[r[2].slice(5, 7) - 1]] ||= []).push(r));

@@ -49,7 +49,7 @@ fim e de novo meia hora após o último jogo, quando a ESPN já corrigiu as esta
 
 Precisa do segredo `GITHUB_KEY` no Worker (Cloudflare → `sport-stats-avisos` → Settings → Variables and Secrets): um *fine-grained
 token* do GitHub só deste repositório, com a permissão *Actions: Read and write*. Sem ele, tudo segue pelo agendamento.
-O campo `rotina` do `GET /status` mostra o último pedido e o erro, se houver (`HTTP 401` = chave vencida ou errada).
+O campo `rotina` do estado do serviço (abaixo) mostra o último pedido e o erro, se houver (`HTTP 401` = chave vencida ou errada).
 
 ## Organização das páginas
 
@@ -245,9 +245,21 @@ só com o site aberto pelo ícone na tela de início.
 - `.github/workflows/avisos.yml` testa e publica. Precisa do segredo `CLOUDFLARE_API_TOKEN` e grava o endereço em `site/push.json`;
   sem esse arquivo, a opção não aparece no site.
 - A chave que assina os avisos nasce no próprio Worker e fica guardada nele. Apagar o Worker obriga todos a ligar os avisos de novo.
-- `GET /status` mostra a última consulta e os últimos avisos, sem dados dos aparelhos. `POST /simular` manda um evento simulado só ao
+- `POST /status` com `{"code": "<código do dono>"}` mostra a última consulta e os últimos avisos, sem dados dos aparelhos. O `GET /status`,
+  aberto a todos, só acorda o serviço. `POST /simular` manda um evento simulado só ao
   aparelho dono do código mostrado nas Preferências.
 
 ```bash
 cd avisos && npm ci && npm test
 ```
+
+### Recuperar contas, palpites, fantasy ou avisos
+
+O Cloudflare guarda 30 dias de histórico dos dois bancos (`avisos/src/recuperar.js`). Se algo se perder, em **Actions → Recuperar dados → Run workflow**:
+
+1. `ensaio` prova que a volta no tempo funciona, num banco à parte. Não mexe em nada de verdade.
+2. `contas` (contas, preferências, palpites e fantasy) ou `avisos` (aparelhos inscritos), sem marcar "Voltar de verdade", só conta quantas linhas há em cada tabela.
+3. Com a hora de Brasília de antes do problema e "Voltar de verdade" marcado, o banco inteiro volta àquele momento, e tudo o que foi gravado depois dele some.
+   O resultado traz `desfazer`: colar esse código no campo "marca" e rodar de novo anula a volta.
+
+Quem entrou na conta depois da hora escolhida precisa entrar de novo.

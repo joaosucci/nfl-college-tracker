@@ -60,7 +60,7 @@ function route(keepScroll = false, force = false) {
   const need = [a, b].find((x) => LEAGUES[x] && !state[x]);
   if (need) {
     const here = location.hash;
-    app.innerHTML = '<p class="muted">Carregando…</p>';
+    app.innerHTML = waitHTML();
     loadLeague(need).then(() => { if (location.hash === here) route(); }, () => { if (location.hash === here) app.innerHTML = failHTML("esta liga"); });
     return;
   }
@@ -165,7 +165,7 @@ async function bringLeagues() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
   showUpdated();
   document.getElementById("refresh").addEventListener("click", onRefreshClick);
-  window.addEventListener("hashchange", () => { state.editFavs = false; route(); restoreScroll(); });
+  window.addEventListener("hashchange", () => window.movePage(() => { state.editFavs = false; route(); restoreScroll(); }));
   openHome();
   route();
   bringLeagues();

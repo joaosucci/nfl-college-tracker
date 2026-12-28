@@ -8,6 +8,7 @@ import { CORS, json } from "./http.js";
 import { accounts, accountOf, Contas } from "./contas.js";
 import { Rotina, GAME_EVERY } from "./rotina.js";
 import { toHours, inQuiet, wantsMorning, morningOf, nextMorning, morningText, yesterdayUrl, dayOf } from "./manha.js";
+import { Rewind, recover } from "./recuperar.js";
 import { newVapid, vapidToken, pushHost, send } from "./push.js";
 
 const FAST = 5e3; // com jogo
@@ -34,8 +35,9 @@ export default {
     const vigia = env.VIGIA.get(env.VIGIA.idFromName("unico"));
     try {
       if (req.method === "GET" && path === "/chave") return json({ key: await vigia.key() });
-      if (req.method === "GET" && path === "/status") return json(await vigia.status());
-      if (req.method !== "POST" || !["/sync", "/sair", "/teste", "/simular", "/dono"].includes(path)) return json({ error: "não existe" }, 404);
+      if (req.method === "GET" && path === "/status") { await vigia.status(); return json({ ok: true }); } // acorda a vigia; os detalhes pedem o código do dono
+      if (req.method === "POST" && path === "/recuperar") return recover(req, env);
+      if (req.method !== "POST" || !["/sync", "/sair", "/visto", "/teste", "/simular", "/dono", "/status"].includes(path)) return json({ error: "não existe" }, 404);
       const text = await req.text();
       if (text.length > 60e3) return json({ error: "grande demais" }, 413);
       let body;
@@ -50,7 +52,7 @@ export default {
   },
 };
 
-export class Vigia extends DurableObject {
+export class Vigia extends Rewind(DurableObject) {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -107,6 +109,8 @@ export class Vigia extends DurableObject {
     return { agora: new Date().toISOString(), aparelhos: this.subs.length, proxima: alarm && new Date(alarm).toISOString(), ligas: this.info, rotina: this.rotina.status(), avisos: this.log };
   }
 
+  forgetGames() { this.sql.exec("DELETE FROM games"); this.games.clear(); }
+
   // dono e uso do dia de um aparelho; "change" grava
   personKey(s) { return s.account ? `g:${s.account}` : s.code; }
   person(s, change) {
@@ -157,10 +161,15 @@ export class Vigia extends DurableObject {
 
   async post(path, b, ip, account) {
     if (path === "/simular") return this.simulate(b);
+    if (path === "/status") {
+      if (!this.allow(`dono:${ip}`, 10, 3600e3)) return [429, { error: "muitas tentativas" }];
+      return clean(b?.code) === clean(this.ownerCode) ? [200, await this.status()] : [403, { error: "código errado" }];
+    }
     const endpoint = b?.sub?.endpoint;
     if (typeof endpoint !== "string" || endpoint.length > 1000 || !pushHost(endpoint)) return [400, { error: "inscrição inválida" }];
     const old = this.subs.find((s) => s.endpoint === endpoint);
     if (path === "/sair") { if (old) this.drop(old); return [200, {}]; }
+    if (path === "/visto") { if (old) this.badge(old, 0); return [200, {}]; }
     if (path === "/dono") {
       if (!old) return [404, { error: "aparelho não inscrito" }];
       if (!this.allow(`dono:${ip}`, 10, 3600e3)) return [429, { error: "muitas tentativas" }];
@@ -182,6 +191,7 @@ export class Vigia extends DurableObject {
     if (!old && !moved && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
     const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode(), account: (old || moved)?.account || "", hours: (old || moved)?.hours, done: (old || moved)?.done || "" };
     if (moved) this.drop(moved, true);
+    if (old || moved) this.badge(s, 0); // abriu o site
     // a coluna "favs" guarda as escolhas; "types" sobrou da primeira versão
     this.sql.exec("INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?)", endpoint, JSON.stringify(s.keys), JSON.stringify(s.rules), "[]", s.code, s.at);
     if (old) this.subs[this.subs.indexOf(old)] = s; else this.subs.push(s);
@@ -203,6 +213,7 @@ export class Vigia extends DurableObject {
   drop(s, keep) {
     if (!keep) for (const t of ["hours", "held"]) this.sql.exec(`DELETE FROM ${t} WHERE code = ?`, s.code);
     if (!keep) { this.sql.exec("DELETE FROM links WHERE code = ?", s.code); this.sql.exec("DELETE FROM people WHERE code = ?", s.code); this.people.delete(s.code); }
+    if (!keep) this.badge(s, 0);
     this.sql.exec("DELETE FROM subs WHERE endpoint = ?", s.endpoint);
     this.subs = this.subs.filter((x) => x.endpoint !== s.endpoint);
   }
@@ -243,7 +254,23 @@ export class Vigia extends DurableObject {
     return all[origin].t;
   }
 
+  // número no ícone do app: quantos avisos chegaram desde a última visita
+  badge(s, change) {
+    const all = this.get("badges") || {}, n = change ? Math.max(0, (all[s.code] || 0) + change) : 0;
+    if (n === (all[s.code] || 0)) return n;
+    if (n) all[s.code] = n; else delete all[s.code];
+    this.put("badges", all);
+    return n;
+  }
+
   async deliver(s, message, ttl) {
+    const counts = ttl !== TTL.test;
+    if (counts) message = { ...message, notification: { ...message.notification, app_badge: String(this.badge(s, 1)) } };
+    const status = await this.push(s, message, ttl);
+    if (counts && !(status >= 200 && status < 300)) this.badge(s, -1);
+    return status;
+  }
+  async push(s, message, ttl) {
     try {
       const status = await send(s, message, ttl, await this.vapid(), await this.token(pushHost(s.endpoint)));
       if (status === 404 || status === 410) this.drop(s); // desinstalou ou bloqueou

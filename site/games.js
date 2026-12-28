@@ -270,7 +270,7 @@ function pickWeek(name) {
 }
 async function renderLeagueGames(lg) {
   if (!schedule.base[lg]) {
-    app.innerHTML = '<p class="muted">Carregando…</p>';
+    app.innerHTML = waitHTML();
     const here = location.hash;
     await loadSchedule([lg]);
     if (location.hash !== here) return;

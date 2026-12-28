@@ -86,7 +86,7 @@ function reportPartHTML([title, count, body], rep) {
 async function renderReport(lg) {
   const f = state.reportFilter;
   if (LEAGUES[lg]) f[lg] = true; // link direto para uma liga: garante que ela aparece
-  app.innerHTML = `<h1>Notícias</h1><p class="muted">Carregando…</p>`;
+  app.innerHTML = `<h1>Notícias</h1>${waitHTML()}`;
   const rep = await loadReport();
   await Promise.all(Object.keys(LEAGUES).filter((x) => rep[x] && !state[x]).map((x) => loadLeague(x).catch(() => {}))); // escudos e nomes dos times
   if (location.hash.replace(/^#\/?/, "").split("/")[0] !== "report") return;

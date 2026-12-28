@@ -17,8 +17,8 @@
   --head-text: #f3f1ec;
   --shadow: 0 1px 2px rgba(0,0,0,.05);
   /* letras: o ios.css troca pela fonte do próprio aparelho, sem caixa alta */
-  --font: "Barlow", "Helvetica Neue", Arial, sans-serif;
-  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --display: -apple-system, "SF Pro Text", system-ui, sans-serif;
   --cond: 1; /* tamanho dos títulos e placares em relação à fonte estreita */
   --caps: uppercase;
   --track: 1;
@@ -1324,7 +1324,7 @@ h1 + .seg.fill { margin-top: 10px; }
 [data-theme="dark"] .gl-head img { padding: 2px; border-radius: 50%; background: #fff; }
 .gl-head .ic { width: 17px; height: 17px; color: var(--muted); }
 .gl-head.mine > .ic:first-child { width: 22px; height: 22px; margin: 0 3px; color: var(--gold); fill: currentColor; }
-.gl-list { display: grid; }
+.gl-list { display: grid; grid-template-columns: minmax(0, 1fr); }
 .gr { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .gl-list .gr:last-child { border-bottom: 0; }
 .gr.clickable { cursor: pointer; }
@@ -2281,6 +2281,29 @@ table.tn-grp { width: 100%; }
   .tn-pro h1 + .muted { grid-column: 2; align-self: center; }
   .tn-pro .follow { grid-column: 3; grid-row: 2; align-self: center; }
 }
+
+/* desenho da página enquanto carrega; só aparece se demorar, para não piscar */
+.wait { animation: wait-in .2s .12s backwards; }
+.wait.game-page { animation: none; } /* o topo já tem o que mostrar */
+.wait .card + .card { margin-top: 14px; }
+.wait-row, .wait-head { display: flex; align-items: center; gap: 12px; }
+.wait-row { padding: 11px 2px; border-bottom: 1px solid var(--line); }
+.wait-row:last-child { border: 0; }
+.wait-head { margin: 8px 0 18px; }
+.wait-head > span { flex: 1; }
+.wait-row > *, .wait-head i, .wait-head b, .wait-head s, .wait .bowl-team > i, .wait .bowl-team b:empty { display: block; border-radius: 6px; background: var(--fill, var(--panel-2)); animation: wait 1.3s ease-in-out infinite alternate; }
+.wait-row i { flex: none; width: 24px; height: 24px; border-radius: 50%; }
+.wait-row b { width: 46%; height: 12px; }
+.wait-row:nth-child(even) b { width: 34%; }
+.wait-row s { width: 32px; height: 12px; margin-left: auto; }
+.wait-head i { flex: none; width: 84px; height: 84px; border-radius: 50%; }
+.wait-head b { width: 62%; height: 20px; }
+.wait-head s { width: 38%; height: 12px; margin-top: 10px; }
+.wait .bowl-team > i { flex: none; width: 28px; height: 28px; border-radius: 50%; }
+.wait .bowl-team b:empty { width: 55%; height: 14px; }
+@keyframes wait { to { opacity: .45; } }
+@keyframes wait-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wait, .wait * { animation: none !important; } }
 
 /* Números avançados da NFL: eficiência, participação e Next Gen Stats */
 .eff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }

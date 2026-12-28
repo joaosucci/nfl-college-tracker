@@ -144,7 +144,7 @@ function scZonesHTML(zones) {
 }
 async function renderSoccer(lg) {
   const here = location.hash;
-  if (!schedule.base[lg]) { app.innerHTML = '<p class="muted">Carregando…</p>'; await loadSchedule([lg]); if (location.hash !== here) return; }
+  if (!schedule.base[lg]) { app.innerHTML = waitHTML(); await loadSchedule([lg]); if (location.hash !== here) return; }
   const groups = scGroups(lg), zones = scZones(lg);
   if (!groups.length) { // copa antes do sorteio dos grupos
     const ties = cupTies(leagueGames(lg), lg);
@@ -379,7 +379,7 @@ function scTableFrom(games, teams) {
 async function renderSoccerSeason(lg, year) {
   year = pastYear(lg, year);
   const here = location.hash;
-  app.innerHTML = `<p class="muted">Carregando a temporada ${seasonName(lg, year)}…</p>`;
+  app.innerHTML = waitHTML();
   const [table, stats] = await settle([espn(`${espnStand(lg)}/standings?season=${year}`), espn(`${espnSite(lg)}/statistics?season=${year}`)]);
   if (location.hash !== here) return;
   let groups = (table?.children || []).map((c) => ({ name: c.name, teams: c.standings.entries.map(scStandRow).sort((a, b) => a.seed - b.seed) }));

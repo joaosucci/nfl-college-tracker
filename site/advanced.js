@@ -32,7 +32,7 @@ function epaChart(teams, kind) {
 const EFF_COLS = [["off", "Ataque", -1], ["def", "Defesa", 1], ["net", "Saldo", -1], ["offS", "Sucesso ataque", -1], ["defS", "Sucesso defesa", 1]];
 async function renderEfficiency(lg) {
   const here = location.hash;
-  if (!document.querySelector(".eff")) app.innerHTML = `${statsHead(lg, "eficiencia")}<p class="muted">Carregando…</p>`;
+  if (!document.querySelector(".eff")) app.innerHTML = `${statsHead(lg, "eficiencia")}${waitHTML()}`;
   const d = await loadAdv("epa-nfl");
   if (location.hash !== here) return;
   if (!d) { app.innerHTML = `${statsHead(lg, "eficiencia")}<p class="muted">Ainda não há números desta temporada.</p>`; return; }

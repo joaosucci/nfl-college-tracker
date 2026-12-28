@@ -17,7 +17,7 @@ async function renderCompare(lg, mode, a, b) {
     if (location.hash !== here) return;
   }
   if (mode === "j") {
-    app.innerHTML = `${seg}<p class="muted">Carregando jogadores…</p>`;
+    app.innerHTML = `${seg}${waitHTML("head")}`;
     const ps = await loadPlayers(lg);
     if (!location.hash.startsWith(`#/comparar/${lg}`)) return;
     const byId = Object.fromEntries(ps.map((p) => [p.id, p]));

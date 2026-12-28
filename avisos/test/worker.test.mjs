@@ -74,6 +74,11 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   ]);
   assert.equal(inbox[1].navigate, "https://joaosucci.github.io/nfl-college-tracker/#/jogo/nfl/1");
 
+  // número no ícone: conta por aparelho e zera quando a pessoa abre o site
+  const badges = (to) => inbox.filter((n) => n.to === to).map((n) => n.app_badge);
+  assert.deepEqual([badges("fan"), badges("league")], [["1", "2", "3"], ["1"]]);
+  assert.equal((await post("/visto", { sub: phones.league.sub }))[0], 200);
+
   // notícias e transferências: a primeira consulta só anota; depois, cada um recebe o que pediu
   inbox.length = 0;
   articles = [article(1, 26, "Antiga")];
@@ -87,6 +92,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   await until(() => inbox.length >= 4);
   await wait(6000); // não repete
   assert.deepEqual(inbox.map((n) => `${n.to}: ${n.body}`).sort(), ["fan: Contratou: K Tres Silva (waivers, ex-Baltimore)", "fan: Do time", "league: De outro time", "league: Do time"]);
+  assert.deepEqual([badges("fan").sort(), badges("league").sort()], [["1", "2"], ["1", "2"]]);
   assert.equal(inbox.find((n) => n.body === "Do time").navigate, "https://www.espn.com/nfl/story/_/id/2");
 
   assert.equal((await post("/simular", { code: "ERRADO", lg: "nfl", prev: event("in", 0, 0), event: event("in", 3, 0) }))[0], 403);
@@ -94,6 +100,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
   const [, sim] = await post("/simular", { code: code.toLowerCase(), lg: "nfl", prev: event("in", 0, 0), event: event("in", 3, 0) });
   assert.equal(sim.notices[0].status, 201);
   assert.equal(inbox.at(-1).title, "Simulação · Field goal: Seahawks");
+  assert.equal(inbox.at(-1).app_badge, undefined); // teste e simulação não contam
   assert.equal((await post("/teste", { sub: phones.fan.sub }))[1].status, 201);
 
   // limite por dia: "league" já gastou 3 dos 5; no quinto chega o aviso do limite, e depois nada. O dono segue recebendo
@@ -111,7 +118,7 @@ test("inscreve, vigia, avisa só quem escolheu e simula", { timeout: 90e3 }, asy
 
   gone = true; // desinstalou: a inscrição some
   await post("/teste", { sub: phones.fan.sub });
-  const s = await (await mf.dispatchFetch("http://x/status")).json();
+  const s = await (await mf.dispatchFetch("http://x/status", { method: "POST", body: JSON.stringify({ code: "SEGREDO123" }) })).json();
   assert.equal(s.aparelhos, 2);
   assert.ok(!JSON.stringify(s).includes("push.apple.com") && !JSON.stringify(s).includes(code));
 });

@@ -71,7 +71,7 @@ const INJ_PART = {
 const injPart = (s) => String(s || "").split(" - ").map((x) => INJ_PART[x] || x).join(", ");
 // ------------------------------------------------------------------ Página do jogador
 async function renderPlayer(lg, id) {
-  app.innerHTML = '<p class="muted">Carregando jogador…</p>';
+  app.innerHTML = waitHTML("head");
   const base = `${espnWeb(lg)}/athletes/${encodeURIComponent(id)}`;
   let info, stats, log;
   try {
