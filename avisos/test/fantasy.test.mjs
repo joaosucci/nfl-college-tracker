@@ -1,7 +1,7 @@
 // Fantasy: travas, saldo e o que cada um vê do time dos outros. O serviço inteiro (contas e gravação) está em contas.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { replay, refusal, hide, readLocks, cost } from "../src/fantasy.js";
+import { replay, refusal, hide, readLocks, cost, checkup } from "../src/fantasy.js";
 
 const slots = ["QB", "RB", "FLEX", "DEF"];
 const players = { q1: ["Q1", "1", "QB"], q2: ["Q2", "2", "QB"], r1: ["R1", "1", "RB"], r2: ["R2", "2", "RB"], w2: ["W2", "2", "WR"], D1: ["D1", "1", "DEF"] };
@@ -53,4 +53,12 @@ test("os outros só veem quem já começou a jogar", () => {
 test("travas pelo placar da ESPN", () => {
   const ev = (state, date, ...ids) => ({ date: new Date(date).toISOString(), status: { type: { state } }, competitions: [{ competitors: ids.map((id) => ({ team: { id } })) }] });
   assert.deepEqual(readLocks({ events: [ev("pre", 9e3, "1", "2"), ev("in", 9e3, "3", "4"), ev("post", 100, "5", "6")] }, now), { 1: 9e3, 2: 9e3, 3: now, 4: now, 5: 100, 6: 100 });
+});
+
+test("aviso de fechamento: o que falta no time", () => {
+  const p = { players: { ...players, q1: ["Q1", "1", "QB", "Out"], r2: ["R2", "9", "RB", ""] } };
+  assert.equal(checkup(p, undefined, locks), "Você ainda não montou o time.");
+  assert.equal(checkup(p, { team: [null, null], cap: null }, locks), "Você ainda não montou o time.");
+  assert.equal(checkup(p, { team: ["q1", "r2", null, "D1"], cap: null }, locks), "Falta 1 vaga. Q1 está fora. R2 não joga nesta rodada. Falta o capitão.");
+  assert.equal(checkup(p, { team: ["q2", "r1", "w2", "D1"], cap: "q2" }, locks), "Seu time está completo.");
 });

@@ -76,3 +76,17 @@ export function hide(t, data, locks, now) {
   const seen = (id) => (id && now < (locks[data.players[id]?.[1]] ?? Infinity) ? "?" : id);
   return { ...t, team: t.team.map(seen), cap: seen(t.cap) };
 }
+
+// O que falta no time, em uma frase, para o aviso de fechamento.
+const AWAY = { Out: "está fora", "Injured Reserve": "está lesionado", Suspension: "está suspenso", Cut: "está sem time" };
+export function checkup({ players }, t, locks) {
+  const ids = (t?.team || []).filter(Boolean);
+  if (!ids.length) return "Você ainda não montou o time.";
+  const empty = t.team.length - ids.length;
+  const away = ids.filter((id) => players[id]).map((id) => [players[id][0], AWAY[players[id][3]] || (players[id][1] in locks ? "" : "não joga nesta rodada")]).filter(([, why]) => why);
+  return [
+    empty && (empty === 1 ? "Falta 1 vaga." : `Faltam ${empty} vagas.`),
+    ...away.slice(0, 3).map(([name, why]) => `${name} ${why}.`), away.length > 3 && `E mais ${away.length - 3} que não ${away.length === 4 ? "joga" : "jogam"}.`,
+    !t.cap && "Falta o capitão.",
+  ].filter(Boolean).join(" ") || "Seu time está completo.";
+}

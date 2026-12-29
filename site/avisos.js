@@ -54,7 +54,7 @@ const notices = {
   get on() { return !!this.rules && this.supported && Notification.permission === "granted"; },
   has(key, type) { return this.on && !!this.rules[key]?.includes(type); },
 
-  // resumo da manhã e horário de silêncio: { manha: true, silencio: [0, 7] }; quem envia é avisos/src/manha.js
+  // resumo da manhã, horário de silêncio e aviso do fantasy: { manha: true, silencio: [0, 7], fantasy: true }; quem envia é avisos/src/manha.js
   get hours() { try { return JSON.parse(localStorage.getItem("avisosHora")) || {}; } catch { return {}; } },
   async setHours(change) {
     await this.allow();
@@ -251,7 +251,7 @@ function paintNotices() {
   const hours = notices.on ? notices.hours : {}, quiet = hours.silencio;
   each("[data-hour]", (b) => {
     // com silêncio, o resumo vem sempre: é nele que aparece o que ficou guardado
-    attr(b, "aria-checked", !!quiet || (b.dataset.hour === "manha" && !!hours.manha));
+    attr(b, "aria-checked", b.dataset.hour === "fantasy" ? !!hours.fantasy : !!quiet || (b.dataset.hour === "manha" && !!hours.manha));
     b.disabled = b.dataset.hour === "manha" && !!quiet;
   });
   each("[data-morning]", (el) => text(el, `às ${quiet && (quiet[0] < quiet[1] ? quiet[0] <= 8 && 8 < quiet[1] : quiet[0] <= 8 || 8 < quiet[1]) ? quiet[1] : 8}h`));
@@ -282,8 +282,8 @@ document.addEventListener("click", (e) => {
   else {
     notices.busy = true;
     // começa dentro do toque: o iPhone exige para pedir a permissão
-    const { manha, silencio } = notices.on ? notices.hours : {};
-    (sw ? notices.toggle(sw, type) : hour === "manha" ? notices.setHours({ manha: !manha }) : hour ? notices.setHours({ silencio: silencio ? null : [0, 7] }) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
+    const { manha, silencio, fantasy } = notices.on ? notices.hours : {};
+    (sw ? notices.toggle(sw, type) : hour === "manha" ? notices.setHours({ manha: !manha }) : hour === "fantasy" ? notices.setHours({ fantasy: !fantasy }) : hour ? notices.setHours({ silencio: silencio ? null : [0, 7] }) : notices.test()).catch((err) => { notices.msg = err.message; }).then(() => { notices.busy = false; paintNotices(); });
   }
   paintNotices();
 });

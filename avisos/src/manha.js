@@ -10,13 +10,13 @@ const MAX_GAMES = 8, MAX_OTHER = 3;
 const local = (t) => new Date(t + BR); // ler só com getUTC*
 export const dayOf = (t) => local(t).toISOString().slice(0, 10);
 
-// O que o aparelho escolheu: { manha, silencio: [início, fim] em horas ou null, times: ["nfl:26"] }
+// O que o aparelho escolheu: { manha, silencio: [início, fim] em horas ou null, times: ["nfl:26"], fantasy: aviso de fechamento da rodada }
 export function toHours(v) {
   const isHour = (h) => Number.isInteger(h) && h >= 0 && h < 24;
   const q = Array.isArray(v?.silencio) ? v.silencio.slice(0, 2) : [];
   const quiet = q.length === 2 && q.every(isHour) && q[0] !== q[1] ? q : null;
   const teams = (Array.isArray(v?.times) ? v.times : []).filter((k) => /^[a-z0-9]{2,8}:\d{1,10}$/.test(k) && Object.hasOwn(LEAGUES, k.split(":")[0])).slice(0, 200);
-  return { manha: v?.manha === true, silencio: quiet, times: teams };
+  return { manha: v?.manha === true, silencio: quiet, times: teams, fantasy: v?.fantasy === true };
 }
 
 const within = ([from, to], h) => (from < to ? h >= from && h < to : h >= from || h < to);

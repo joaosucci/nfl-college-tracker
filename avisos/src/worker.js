@@ -5,7 +5,7 @@ import { LEAGUES, eventsOf } from "./leagues.js";
 import { readEvent, diff, isBackwards, SOON } from "./games.js";
 import { FEEDS } from "./feeds.js";
 import { CORS, json } from "./http.js";
-import { accounts, accountOf, Contas } from "./contas.js";
+import { accounts, accountOf, Contas, newCode, cleanCode as clean } from "./contas.js";
 import { Rotina, GAME_EVERY } from "./rotina.js";
 import { toHours, inQuiet, wantsMorning, morningOf, nextMorning, morningText, yesterdayUrl, dayOf } from "./manha.js";
 import { Rewind, recover } from "./recuperar.js";
@@ -17,12 +17,13 @@ const EARLY = 3 * 60e3; // começa a vigiar antes do horário marcado
 const LATE = 4 * 3600e3; // jogo atrasado: até quando insistir
 const GAP = 5 * 60e3; // sem consultar há mais que isso, pontos antigos não viram aviso
 const CONFIRM = 20e3; // placar que diminui só vale se continuar assim
+const FAN_BEFORE = 2 * 3600e3; // aviso do fantasy: quanto antes da primeira trava da rodada
 const MAX_SUBS = 40; // o João e umas poucas pessoas; o site é público, e isto impede um estranho de gastar o plano grátis
 const MAX_CALLS = 48; // o plano grátis permite 50 chamadas externas por vez, contando a ESPN
 const MAX_SENDS = 40;
 const TYPES = ["soon", "start", "score", "quarter", "close", "final", "moves", "news"];
 const GAME_TYPES = TYPES.filter((t) => t !== "moves" && t !== "news");
-const TTL = { soon: 900, start: 600, quarter: 600, close: 300, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, test: 300 };
+const TTL = { soon: 900, start: 600, quarter: 600, close: 300, news: 6 * 3600, moves: 12 * 3600, score: 900, final: 4 * 3600, morning: 4 * 3600, fantasy: 2 * 3600, test: 300 };
 
 export { Contas };
 
@@ -70,7 +71,7 @@ export class Vigia extends Rewind(DurableObject) {
     this.people = new Map([...this.sql.exec("SELECT * FROM people")].map((p) => [p.code, p])); // limite por conta ou, sem conta, por aparelho
     if (!this.get("ownerCode")) {
       // uma vez só, na chegada desta versão: o único aparelho inscrito até aqui é o do dono
-      this.put("ownerCode", newCode());
+      this.put("ownerCode", newCode(10));
       if (this.subs.length === 1) this.person(this.subs[0], { owner: 1 });
     }
     this.games = new Map([...this.sql.exec("SELECT * FROM games")].map((r) => [r.key, JSON.parse(r.json)]));
@@ -189,7 +190,7 @@ export class Vigia extends Rewind(DurableObject) {
     // o iPhone trocou o endereço da inscrição: o código do aparelho mostra que é o mesmo, com o mesmo limite
     const moved = !old && b.code && this.subs.find((s) => s.code === clean(b.code));
     if (!old && !moved && (this.subs.length >= MAX_SUBS || !this.allow(`ip:${ip}`, 10, 3600e3))) return [429, { error: "limite de aparelhos" }];
-    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode(), account: (old || moved)?.account || "", hours: (old || moved)?.hours, done: (old || moved)?.done || "" };
+    const s = { endpoint, keys: { p256dh, auth }, rules: toRules(b.rules || b.favs, b.types), at: Date.now(), code: (old || moved)?.code || newCode(10), account: (old || moved)?.account || "", hours: (old || moved)?.hours, done: (old || moved)?.done || "" };
     if (moved) this.drop(moved, true);
     if (old || moved) this.badge(s, 0); // abriu o site
     // a coluna "favs" guarda as escolhas; "types" sobrou da primeira versão
@@ -321,9 +322,9 @@ export class Vigia extends Rewind(DurableObject) {
     await Promise.all(leagues.filter((lg) => now - (this.tried[lg] || 0) > FAST - 1500 && (live.has(lg) || now - (this.polled[lg] || 0) >= this.every(lg, now))).map((lg) => this.poll(lg)));
     await this.rotina.run(now);
     await Promise.all(feeds.filter((f) => now - Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) >= f.every).map((f) => this.feed(f)));
-    const morning = await this.mornings(now);
+    const morning = await this.mornings(now), fantasy = await this.fantasy(now);
     await this.flush();
-    if (!leagues.length && !feeds.length && !morning) return this.ctx.storage.deleteAlarm();
+    if (!leagues.length && !feeds.length && !morning && !fantasy) return this.ctx.storage.deleteAlarm();
     // próxima: em 5 s com jogo; senão, pouco antes do próximo jogo ou em uma hora
     const mine = [...this.games.values()].filter((g) => leagues.includes(g.lg) && this.watched(g));
     // sobrou aviso na fila (muitos aparelhos): cada execução pode mandar mais 40, então emenda outra já
@@ -336,7 +337,27 @@ export class Vigia extends Rewind(DurableObject) {
     checks.push(...feeds.map((f) => Math.max(this.feedAt[f.name] || 0, this.feedTried[f.name] || 0) + f.every));
     checks.push(this.rotina.next());
     if (morning) checks.push(morning);
+    if (fantasy) checks.push(fantasy);
     await this.ctx.storage.setAlarm(Math.max(Math.min(...starts, ...checks), Date.now() + FAST));
+  }
+
+  // Fantasy: avisa uma vez, antes da primeira trava da rodada, quem ligou isso e entrou com a conta. Devolve quando olhar de novo (0 = ninguém quer)
+  async fantasy(now) {
+    const to = this.subs.filter((s) => s.hours?.fantasy && s.account);
+    if (!to.length) return this.fanNext = 0;
+    if (now < (this.fanNext || 0)) return this.fanNext;
+    let r;
+    try {
+      this.calls++;
+      r = await this.env.CONTAS.get(this.env.CONTAS.idFromName("unico")).fantasyCheck([...new Set(to.map((s) => s.account))]);
+    } catch (e) { console.log("fantasy", String(e)); return this.fanNext = now + 5 * 60e3; }
+    const due = r && r.at - FAN_BEFORE;
+    if (r && now >= due && now < r.at && this.get("fantasyDone") !== r.key) {
+      this.put("fantasyDone", r.key);
+      const hour = new Date(r.at).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+      for (const s of to) this.queue([s], "fantasy", this.message(`Fantasy: o primeiro jogo começa às ${hour}`, r.todo[s.account], "#/nfl/fantasy", `fantasy-${r.key}`), "fantasy", now);
+    }
+    return this.fanNext = r && due > now ? Math.min(due, now + SLOW) : now + SLOW;
   }
 
   // Resumo da manhã de quem já está na hora; devolve quando é o próximo (0 = ninguém quer)
@@ -518,9 +539,3 @@ function toRules(v, types) {
 }
 
 const gameHash = (g) => `#/jogo/${g.lg}/${g.page || g.id}`;
-const clean = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-function newCode() {
-  // sem letras e números que se confundem (0/O, 1/I/L)
-  const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  return [...crypto.getRandomValues(new Uint8Array(10))].map((x) => abc[x % abc.length]).join("");
-}

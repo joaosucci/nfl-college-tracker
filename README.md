@@ -142,6 +142,8 @@ passou, mesmo que o adversário tenha sido outro. O ranking mostra só o nome qu
 - `scripts/fantasy.py` calcula pontos e preços depois dos jogos e grava `site/data/fantasy-nfl.json`, com os valores junto. Os preços de uma rodada aberta não mudam mais.
   `EDITIONS` diz quais rodadas valem e em qual edição; cada edição começa com o orçamento cheio. No começo de uma temporada, rodar com `--seed`.
 - `avisos/src/fantasy.js` guarda os times, confere saldo e vagas, trava cada jogador quando o jogo dele começa e só então o mostra aos outros.
+- Ligas: quem cria recebe um código de 6 letras, que também vale como link (`#/nfl/fantasy/CÓDIGO`). Ficam em `avisos/src/contas.js`; a liga que esvazia some.
+- Aviso de fechamento: quem liga em `#/nfl/fantasy` recebe um aviso 2 h antes do primeiro jogo da rodada, com o que falta no time (`fantasy` em `avisos/src/worker.js`).
 - `site/fantasy.js` é a tela; `site/fantasy-points.js` repete a conta de pontos para os jogos ao vivo (`tests/fantasy.test.mjs` compara as duas contas).
 
 ## Melhores momentos
