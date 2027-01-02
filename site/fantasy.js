@@ -3,13 +3,14 @@
    que só mostra o jogador dos outros depois que o jogo dele começa. Nos jogos ao vivo, os pontos são feitos aqui (fantasy-points.js). */
 "use strict";
 
-const fan = { data: null, srv: null, at: 0, dataAt: 0, team: null, cap: null, busy: false, dirty: false, naming: false, msg: "", pick: null };
+const fan = { data: null, srv: null, at: 0, dataAt: 0, team: null, cap: null, busy: false, dirty: false, naming: false, msg: "", pick: null, code: "" };
 const onFan = () => location.hash.startsWith("#/nfl/fantasy");
 const FAN_NAMES = { "3-1": "Wild Card", "3-2": "Divisional", "3-3": "Finais de conferência", "3-4": "Super Bowl", "3-5": "Super Bowl" };
 const FAN_SHORT = { "3-1": "WC", "3-2": "Div.", "3-3": "Conf.", "3-4": "SB", "3-5": "SB" };
 const FAN_EDS = { teste: "Edição de teste", playoffs: "Playoffs" };
 const FAN_INJ = { Out: "fora", "Injured Reserve": "lesionado", Questionable: "dúvida", Doubtful: "improvável", Suspension: "suspenso", Cut: "sem time" };
 const FAN_WHY = { saldo: "Saldo insuficiente.", trava: "O jogo desse jogador já começou.", fechado: "A rodada já fechou.", time: "Esse jogador saiu da lista." };
+const FAN_LEAGUE = { codigo: "Nenhuma liga tem esse código.", nome: "Dê um nome à liga.", ligas: "Você já está em 10 ligas.", cheia: "Essa liga já tem 50 pessoas." };
 const fanWeek = (k) => FAN_NAMES[k] || `Semana ${k.slice(2)}`;
 const fan1 = (x) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fanCur = () => fan.data.rounds.find((r) => !r.done);
@@ -51,6 +52,10 @@ function fanRound(r) {
   });
   return out;
 }
+// escolhas deste aparelho: lista ou campo, e a liga do ranking (id; "" = todos)
+const fanPref = (k, v) => { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k) || ""; };
+const fanField = () => fanPref("fanVer") !== "lista";
+const fanLeague = () => fan.srv.leagues?.find((l) => String(l.id) === fanPref("fanLiga"));
 const fanSum = (t, pts) => Math.round(t.team.reduce((s, id) => s + (pts[id] || 0) * (id && id === t.cap ? fan.data.rules.captain : 1), 0) * 10) / 10;
 // baixa os box scores que faltam, só dos jogos em que alguém que aparece na página joga
 async function fanFetch() {
@@ -102,34 +107,66 @@ function fanRow(slot, i, t, r, pts, edit) {
   const cap = t.cap === id, on = fanStarted(id) || id in pts || !!r.done, x = (pts[id] || 0) * (cap ? fan.data.rules.captain : 1);
   const body = `${tag}${fanPic(id)}<span class="fan-who"><b>${esc(fan.data.players[id]?.[0] || "Jogador")}</b><small>${on ? "" : fanInj(id)} ${esc(fanGameText(id, r.k))}</small></span><span class="fan-val">${on ? `<b>${fan1(x)}</b>` : ""}<small>${fan1(fanPrice(r, id))}</small></span>`;
   const main = edit && !on ? `<button type="button" class="fan-main" data-fan-slot="${i}">${body}</button>` : `<a class="fan-main" href="${id[0] === "D" ? `#/time/nfl/${id.slice(1)}` : playerHref("nfl", id)}">${body}</a>`;
-  const badge = edit ? `<button type="button" class="fan-cap" data-fan-cap="${id}" aria-pressed="${cap}" aria-label="Capitão" ${on || (t.cap && fanStarted(t.cap)) ? "disabled" : ""}>C</button>` : cap ? '<span class="fan-cap" aria-label="Capitão" data-on>C</span>' : '<span class="fan-cap" hidden></span>';
+  const badge = edit ? fanCapHTML(id, t, on) : cap ? '<span class="fan-cap" aria-label="Capitão" data-on>C</span>' : '<span class="fan-cap" hidden></span>';
   return `<div class="fan-row">${main}${badge}</div>`;
 }
-const fanRows = (t, r, pts, edit) => fan.data.rules.slots.map((s, i) => fanRow(s, i, t, r, pts, edit)).join("");
+const fanRows = (t, r, pts, edit) => (fanField() ? fanFieldHTML(t, r, pts, edit) : fan.data.rules.slots.map((s, i) => fanRow(s, i, t, r, pts, edit)).join(""));
+// o ataque como fica na jogada: recebedores na linha, QB e corredores atrás; kicker e defesa no fundo
+const FAN_LINES = [["WR", "TE", "FLEX", "WR"], ["RB", "QB", "RB"], ["K", "DEF"]];
+function fanFieldHTML(t, r, pts, edit) {
+  const left = fan.data.rules.slots.map((s, i) => [s, i]);
+  const lines = FAN_LINES.map((line) => line.map((s) => left.splice(left.findIndex(([x]) => x === s), 1)[0]));
+  return `<div class="fan-field">${lines.map((line) => `<div>${line.map(([s, i]) => fanSpot(s, i, t, r, pts, edit)).join("")}</div>`).join("")}</div>`;
+}
+function fanSpot(slot, i, t, r, pts, edit) {
+  const id = t.team[i];
+  if (!id || id === "?") return `<div class="fan-spot">${edit ? `<button type="button" class="fan-on" data-fan-slot="${i}" aria-label="Escolher ${slot}"><span class="fan-pic fan-plus">+</span><b>${slot}</b></button>` : `<span class="fan-on"><span class="fan-pic fan-plus"></span><b>${slot}</b><small>${id ? "Não jogou" : "Vazia"}</small></span>`}</div>`;
+  const cap = t.cap === id, on = fanStarted(id) || id in pts || !!r.done, x = (pts[id] || 0) * (cap ? fan.data.rules.captain : 1), [name, , , inj] = fan.data.players[id] || ["Jogador"];
+  // "Smith-Njigba", "St. Brown", "Harrison Jr."; a defesa, pelo apelido do time
+  const short = id[0] === "D" ? fanTeam(id)?.short || name : name.split(" ").slice(1).join(" ") || name;
+  const body = `${fanPic(id)}<b>${esc(short)}</b><small>${on ? `<strong>${fan1(x)}</strong>` : inj ? `<em class="fan-inj">${FAN_INJ[inj] || esc(inj)}</em>` : fan1(fanPrice(r, id))}</small>`;
+  const label = `aria-label="${esc(`${slot}: ${name}, ${fanGameText(id, r.k)}`)}"`;
+  const main = edit && !on ? `<button type="button" class="fan-on" data-fan-slot="${i}" ${label}>${body}</button>` : `<a class="fan-on" href="${id[0] === "D" ? `#/time/nfl/${id.slice(1)}` : playerHref("nfl", id)}" ${label}>${body}</a>`;
+  return `<div class="fan-spot">${main}${edit ? fanCapHTML(id, t, on) : cap ? '<span class="fan-cap" aria-label="Capitão" data-on>C</span>' : ""}</div>`;
+}
+const fanCapHTML = (id, t, on) => `<button type="button" class="fan-cap" data-fan-cap="${id}" aria-pressed="${t.cap === id}" aria-label="Capitão" ${on || (t.cap && fanStarted(t.cap)) ? "disabled" : ""}>C</button>`;
 
 function fanTeamHTML() {
   const r = fanCur(), pts = fanRound(r), t = { team: fan.team, cap: fan.cap }, on = fan.team.some((id) => id && (fanStarted(id) || id in pts));
   return `<section class="card gl fan"><div class="gl-head"><b>${fanWeek(r.k)}</b><span>${on ? `<strong>${fan1(fanSum(t, pts))} pts</strong> · ` : ""}Saldo <strong>${fan1(fanWallet() - fanCost(fan.team, r))}</strong></span></div>${fanRows(t, r, pts, true)}</section>`;
 }
 function fanRankHTML(ed) {
-  const { players } = fanEd(ed) || { players: [] }, rounds = fan.data.rounds.filter((r) => r.ed === ed);
-  if (!players.length) return "";
+  const all0 = fanEd(ed)?.players || [], rounds = fan.data.rounds.filter((r) => r.ed === ed), lg = fanLeague();
+  // na liga aparece também quem ainda não montou o time
+  const players = lg ? lg.members.map((m) => all0.find((p) => p.id === m.id) || { ...m, wallet: fan.data.rules.budget, rounds: {} }) : all0;
+  if (!all0.length && !(lg && ed === fan.srv.ed)) return "";
   const all = Object.fromEntries(rounds.map((r) => [r.k, fanRound(r)]));
   const begun = rounds.filter((r) => r.done || fanGames(r.k).some((g) => g.state !== "pre"));
   const rows = players.map((p) => { const by = begun.map((r) => (p.rounds[r.k] ? fanSum(p.rounds[r.k], all[r.k]) : null)); return { p, by, sum: by.reduce((a, b) => a + (b || 0), 0) }; })
     .sort((a, b) => b.sum - a.sum || b.p.wallet - a.p.wallet || a.p.id - b.p.id);
   const name = (p) => (p.me && fan.naming
     ? `<form data-fan-name><input class="btn" name="name" maxlength="20" value="${esc(p.name)}" aria-label="Seu nome no ranking" autocomplete="off" required><button class="btn primary">Salvar</button></form>`
-    : `<button type="button" class="bolao-who" data-fan-view="${ed}:${p.id}">${esc(p.name)}</button>${p.me ? '<button type="button" class="bolao-edit" data-fan-edit aria-label="Mudar seu nome no ranking" title="Mudar nome">✎</button>' : ""}`);
+    : `${Object.keys(p.rounds).length ? `<button type="button" class="bolao-who" data-fan-view="${ed}:${p.id}">${esc(p.name)}</button>` : esc(p.name)}${p.me ? '<button type="button" class="bolao-edit" data-fan-edit aria-label="Mudar seu nome no ranking" title="Mudar nome">✎</button>' : ""}`);
   const cols = begun.length > 1 ? begun : [];
-  return `<h2>${ed === fan.srv.ed ? "Ranking" : `Ranking · ${FAN_EDS[ed]}`}</h2><table class="odds-tbl bolao"><thead><tr><th>#</th><th class="l">Nome</th>${cols.map((r) => `<th>${FAN_SHORT[r.k] || `Sem. ${r.k.slice(2)}`}</th>`).join("")}<th>Moedas</th><th>Pontos</th></tr></thead><tbody>${rows
+  return `${ed === fan.srv.ed ? "" : `<h2>${FAN_EDS[ed]}</h2>`}<table class="odds-tbl bolao"><thead><tr><th>#</th><th class="l">Nome</th>${cols.map((r) => `<th>${FAN_SHORT[r.k] || `Sem. ${r.k.slice(2)}`}</th>`).join("")}<th>Moedas</th><th>Pontos</th></tr></thead><tbody>${rows
     .map((x) => `<tr class="${x.p.me ? "me" : ""}"><td>${rows.findIndex((y) => y.sum === x.sum && y.p.wallet === x.p.wallet) + 1}</td><td class="l">${name(x.p)}</td>${cols.length ? x.by.map((v) => `<td>${v === null ? "—" : fan1(v)}</td>`).join("") : ""}<td>${fan1(x.p.wallet)}</td><td><b>${fan1(x.sum)}</b></td></tr>`).join("")}</tbody></table>`;
 }
+// de quem é o ranking: todos ou uma liga; na liga, o código para chamar os amigos
+function fanLeaguesHTML() {
+  const list = fan.srv.leagues || [], lg = fanLeague();
+  const tab = (id, name) => `<button type="button" data-fan-league="${id}" class="${id === (lg ? String(lg.id) : "") ? "on" : ""}">${esc(name)}</button>`;
+  return `<div class="fan-lgs"><h2>Ranking</h2><button type="button" class="btn" data-fan-new>+ Liga</button></div>${list.length ? `<div class="seg fan-seg">${tab("", "Todos")}${list.map((l) => tab(String(l.id), l.name)).join("")}</div>` : ""}${
+    lg ? `<div class="fan-lg"><span>Código <b>${lg.code}</b></span><button type="button" class="btn primary" data-fan-invite>Convidar</button><button type="button" class="btn" data-fan-leave>Sair</button></div>` : ""}`;
+}
+// aviso de fechamento, igual aos outros avisos (avisos.js cuida do toque)
+const fanNoticeHTML = () => (!noticesShown() || !notices.supported ? "" : '<div class="pref fan-notice"><span>Avisar 2 h antes do primeiro jogo<small class="pref-msg" data-nmsg role="status" hidden></small></span><button type="button" class="sw" role="switch" data-hour="fantasy" aria-label="Avisar 2 horas antes do primeiro jogo da rodada"></button></div>');
 // troca só o que mudou, sem fechar o que a pessoa está digitando
 function fanPaint() {
   const box = document.getElementById("fan-team"), rank = document.getElementById("fan-rank");
   if (box) morphHTML(box, fan.srv.open ? fanTeamHTML() : "");
-  if (rank && !(fan.naming && rank.querySelector("form"))) morphHTML(rank, [...fan.srv.eds].reverse().map((e) => fanRankHTML(e.ed)).join(""));
+  if (rank && !(fan.naming && rank.querySelector("form"))) { morphHTML(rank, fanLeaguesHTML() + [...fan.srv.eds].reverse().map((e) => fanRankHTML(e.ed)).join("") + (fan.srv.open ? fanNoticeHTML() : "")); paintNotices(); }
+  const see = document.querySelector("[data-fan-see]");
+  if (see) see.textContent = fanField() ? "Ver lista" : "Ver campo";
   fanStatus();
 }
 function morphHTML(box, html) { const t = document.createElement("template"); t.innerHTML = html; morphChildren(box, t.content); }
@@ -143,10 +180,12 @@ function drawFan() {
     paintConta();
     return;
   }
-  app.innerHTML = `<div class="bolao-top"><b>Fantasy${r?.ed === "teste" || next ? " · edição de teste" : ""}</b><span id="fan-status" role="status"></span></div>${wait}<div class="fan-cols"><div id="fan-team"></div><div id="fan-rank"></div></div>`;
+  app.innerHTML = `<div class="bolao-top"><b>Fantasy${r?.ed === "teste" || next ? " · edição de teste" : ""}</b><span id="fan-status" role="status"></span>${fan.srv.open ? '<button type="button" class="btn" data-fan-see></button>' : ""}</div>${wait}<div class="fan-cols"><div id="fan-team"></div><div id="fan-rank"></div></div>`;
   fanPaint();
 }
-async function renderFantasy() {
+// "#/nfl/fantasy/ABC234" é o convite de uma liga
+async function renderFantasy(code) {
+  if (code) { fan.code = cleanFanCode(code); history.replaceState(history.state, "", conta.me ? "#/nfl/fantasy" : `#/nfl/fantasy/${fan.code}`); }
   const here = location.hash;
   app.innerHTML = waitHTML();
   fan.naming = false;
@@ -164,7 +203,10 @@ async function renderFantasy() {
   }
   if (location.hash !== here) return;
   drawFan();
-  if (conta.me) { await fanFetch(); if (location.hash === here) fanPaint(); }
+  if (!conta.me) return;
+  if (fan.code && fan.srv) { const c = fan.code; fan.code = ""; await fanEnter({ join: c }); }
+  await fanFetch();
+  if (location.hash === here) fanPaint();
 }
 // placar novo com a página aberta
 async function updateFantasy() {
@@ -180,6 +222,29 @@ async function updateFantasy() {
     await fanFetch();
   } catch (e) { console.error(e); }
   if (onFan() && conta.me) fanPaint();
+}
+
+// ------------------------------------------------------------------ ligas
+const cleanFanCode = (s) => String(s).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+// cria, entra ou sai; devolve o motivo se não deu
+async function fanEnter(league) {
+  let r;
+  try { r = await fanPost({ league }); } catch { if (!conta.me) { drawFan(); return ""; } fan.msg = "Sem conexão. Tente de novo."; fanPaint(); return fan.msg; }
+  fan.srv.leagues = r.leagues;
+  if (!fan.busy && !fan.dirty) fanTake(r);
+  if (r.joined) fanPref("fanLiga", r.joined);
+  fan.msg = r.refused ? FAN_LEAGUE[r.refused] : r.joined && league.join ? `Você entrou na liga ${fanLeague().name}.` : "";
+  fanPaint();
+  return fan.msg && r.refused ? fan.msg : "";
+}
+const openFanNew = () => openSheet("Ligas", `<form class="fan-form" data-fan-form="create"><label>Criar uma liga<input class="btn" name="v" maxlength="20" placeholder="Nome da liga" autocomplete="off" required></label><button class="btn primary">Criar</button></form>
+  <form class="fan-form" data-fan-form="join"><label>Entrar com um código<input class="btn" name="v" maxlength="9" placeholder="ABC234" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label><button class="btn primary">Entrar</button></form><p class="pref-msg" data-fan-err role="alert"></p>`, '<button type="button" class="btn" data-sheet-close>Fechar</button>');
+async function fanInvite(button) {
+  const lg = fanLeague(), url = `${location.origin}${location.pathname}#/nfl/fantasy/${lg.code}`, text = `Entre na minha liga do fantasy da NFL, ${lg.name}. Código: ${lg.code}`;
+  try {
+    if (navigator.share) await navigator.share({ title: lg.name, text, url });
+    else { await navigator.clipboard.writeText(`${text}\n${url}`); button.textContent = "Copiado"; }
+  } catch { /* fechou sem mandar; o código está na tela */ }
 }
 
 // ------------------------------------------------------------------ escolha do jogador
@@ -211,7 +276,7 @@ function openFanTeam(ed, id, k) {
   const p = fanEd(ed)?.players.find((x) => x.id === id), rounds = fan.data.rounds.filter((r) => r.ed === ed && p?.rounds[r.k]), r = rounds.find((x) => x.k === k) || rounds.at(-1);
   if (!r) return;
   const pts = fanRound(r), t = p.rounds[r.k];
-  openSheet(`${esc(p.name)} · ${fan1(fanSum(t, pts))}`, `${rounds.length > 1 ? fanSeg(rounds.map((x) => [`${ed}:${id}:${x.k}`, FAN_SHORT[x.k] || fanWeek(x.k)]), `${ed}:${id}:${r.k}`, "data-fan-view") : ""}<div class="fan">${fanRows(t, r, pts, false)}</div>`, '<button type="button" class="btn" data-sheet-close>Fechar</button>');
+  openSheet(`${esc(p.name)} · ${fan1(fanSum(t, pts))}`, `${rounds.length > 1 ? fanSeg(rounds.map((x) => [`${ed}:${id}:${x.k}`, FAN_SHORT[x.k] || fanWeek(x.k)]), `${ed}:${id}:${r.k}`, "data-fan-view") : ""}<section class="fan">${fanRows(t, r, pts, false)}</section>`, '<button type="button" class="btn" data-sheet-close>Fechar</button>');
 }
 
 document.addEventListener("click", (e) => {
@@ -234,9 +299,25 @@ document.addEventListener("click", (e) => {
     (pos || all).parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === (pos || all)));
     fanList();
   } else if (view) { const [ed, id, k] = get(view, "view").split(":"); openFanTeam(ed, +id, k); }
+  else if (at("see")) { fanPref("fanVer", fanField() ? "lista" : "campo"); fanPaint(); }
+  else if (at("league")) { fanPref("fanLiga", get(at("league"), "league")); fan.naming = false; fanPaint(); }
+  else if (at("new")) openFanNew();
+  else if (at("invite")) fanInvite(at("invite"));
+  else if (at("leave")) openSheet(`Sair da liga ${esc(fanLeague().name)}?`, "<p>Seu time continua igual. Para voltar, use o código.</p>", '<button type="button" class="btn danger" data-fan-quit>Sair</button><button type="button" class="btn" data-sheet-close>Ficar</button>');
+  else if (at("quit")) { document.getElementById("sheet").close(); fanEnter({ leave: fanLeague().id }); }
   else if (at("edit")) { fan.naming = true; fanPaint(); app.querySelector("[data-fan-name] input")?.select(); }
 });
 document.addEventListener("input", (e) => { if (e.target.matches?.("[data-fan-q]")) { fan.pick.q = e.target.value; fanList(); } });
+document.addEventListener("submit", async (e) => {
+  const kind = e.target.getAttribute?.("data-fan-form");
+  if (!kind) return;
+  e.preventDefault();
+  const button = e.target.querySelector("button"), v = e.target.elements.v.value;
+  button.disabled = true;
+  const err = await fanEnter({ [kind]: kind === "join" ? cleanFanCode(v) : v });
+  button.disabled = false;
+  if (err) document.querySelector("#sheet [data-fan-err]").textContent = err; else document.getElementById("sheet").close();
+});
 app.addEventListener("submit", async (e) => {
   if (!e.target.matches("[data-fan-name]")) return;
   e.preventDefault();

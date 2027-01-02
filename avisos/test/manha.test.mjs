@@ -13,7 +13,7 @@ const br = (s) => Date.parse(`${s}-03:00`);
 
 test("horas do silêncio e do resumo", () => {
   const night = toHours({ silencio: [0, 7], times: ["nfl:26", "xyz:1", "nfl:c8"] });
-  assert.deepEqual(night, { manha: false, silencio: [0, 7], times: ["nfl:26"] });
+  assert.deepEqual(night, { manha: false, silencio: [0, 7], times: ["nfl:26"], fantasy: false });
   for (const bad of [null, {}, { silencio: [7, 7] }, { silencio: [0, 24] }, { silencio: "0" }]) assert.equal(toHours(bad).silencio, null);
   assert.ok(wantsMorning(night) && !wantsMorning(toHours({})));
   assert.deepEqual(["2026-12-22T23:59:59", "2026-12-23T00:00:00", "2026-12-23T06:59:59", "2026-12-23T07:00:00"].map((t) => inQuiet(night, br(t))), [false, true, true, false]);

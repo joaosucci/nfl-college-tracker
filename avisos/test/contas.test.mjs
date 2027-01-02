@@ -176,3 +176,30 @@ test("fantasy: grava por conta, esconde dos outros e some com a conta", async (t
   await post("/apagar", { token: ana.token });
   assert.deepEqual((await send(bia)).eds[0].players, []);
 });
+
+test("fantasy: ligas com código", async (t) => {
+  const data = { season: 2026, players: {}, rules: { budget: 100, minBudget: 100, slots: ["QB"], price: { min: {} } }, rounds: [{ k: "2-17", ed: "teste", price: {}, games: {} }] };
+  const { post, enter } = await start(t, undefined, () => Response.json({ events: [] }), data);
+  const ana = await enter("ana"), bia = await enter("bia"), caio = await enter("caio");
+  const send = async (who, league) => (await post("/fantasy", { token: who.token, league }))[1];
+  let r = await send(ana, { create: "  Os   Craques " });
+  const [l] = r.leagues;
+  assert.deepEqual([r.refused, r.joined, l.name, l.members], ["", l.id, "Os Craques", [{ id: 1, name: "ana" }]]);
+  assert.match(l.code, /^[A-HJKMNP-Z2-9]{6}$/);
+  assert.equal((await send(ana, { create: "   " })).refused, "nome");
+  r = await send(bia, { join: "ZZZ" });
+  assert.deepEqual([r.refused, r.leagues], ["codigo", []]);
+  assert.equal((await send(bia, { join: null })).refused, "codigo");
+  r = await send(bia, { join: ` ${l.code.toLowerCase().slice(0, 3)}-${l.code.slice(3)} ` });
+  assert.deepEqual([r.refused, r.joined, r.leagues[0].members.map((m) => m.name)], ["", l.id, ["ana", "bia"]]);
+  assert.equal((await send(bia, { join: l.code })).leagues[0].members.length, 2); // de novo não repete
+  assert.deepEqual((await send(caio)).leagues, []); // quem está fora não vê a liga nem o código
+  assert.deepEqual((await send(ana, { leave: l.id })).leagues, []);
+  for (let i = 0; i < 9; i++) await send(bia, { create: `Liga ${i}` });
+  assert.equal((await send(bia, { create: "Mais uma" })).refused, "ligas");
+  assert.equal((await send(caio, { join: l.code })).refused, "");
+  await post("/apagar", { token: bia.token });
+  assert.deepEqual((await send(caio)).leagues.map((x) => x.members.map((m) => m.name)), [["caio"]]);
+  await send(caio, { leave: l.id });
+  assert.equal((await send(ana, { join: l.code })).refused, "codigo"); // a liga vazia sumiu
+});

@@ -10,7 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 import { json } from "./http.js";
 import { Rewind } from "./recuperar.js";
 import { seasonOf, maxAge, fetchWildCard, validPicks, cleanName } from "./bolao.js";
-import { loadFantasy, replay, refusal, hide } from "./fantasy.js";
+import { loadFantasy, replay, refusal, hide, checkup } from "./fantasy.js";
 
 const CERTS = "https://www.googleapis.com/oauth2/v3/certs";
 const LOGIN_TTL = 10 * 60e3; // tempo para digitar o código
@@ -18,6 +18,8 @@ const TRIES = 5;
 const SESSION_TTL = 180 * 86400e3; // sem abrir o site
 const MAX_USERS = 200; // o site é público, e isto impede estranhos de gastar o plano grátis
 const MAX_SESSIONS = 20; // aparelhos por conta
+const MAX_LEAGUES = 10; // ligas do fantasy por conta
+const MAX_MEMBERS = 50;
 const KEYS = /^(favs|favLigas|avisos|avisosHora|home|bar|sports|resumos|theme|units|odd(?:-[a-z]{2,8})?|ufcFicha|cur-[a-z0-9]{2,8})$/; // o que pode ser guardado (site/conta.js manda)
 const MAX_VALUE = 40e3;
 const PIC = /^https:\/\/[\w-]+\.googleusercontent\.com\/[^\s"'<>]{1,500}$/; // foto de perfil
@@ -26,6 +28,12 @@ const HASH = /^[\w-]{43}$/;
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const sha = async (s) => b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+// código para digitar, sem letras e números que se confundem (0/O, 1/I/L)
+export function newCode(n) {
+  const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return [...crypto.getRandomValues(new Uint8Array(n))].map((x) => abc[x % abc.length]).join("");
+}
+export const cleanCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 
 export async function accounts(req, env, url) {
@@ -115,7 +123,9 @@ export class Contas extends Rewind(DurableObject) {
       CREATE TABLE IF NOT EXISTS bolao (id INTEGER PRIMARY KEY, user TEXT, season INTEGER, name TEXT, picks TEXT, UNIQUE (user, season));
       CREATE TABLE IF NOT EXISTS bolao_info (season INTEGER PRIMARY KEY, json TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS fantasy (user TEXT, ed TEXT, k TEXT, json TEXT, PRIMARY KEY (user, ed, k));
-      CREATE TABLE IF NOT EXISTS fantasy_names (id INTEGER PRIMARY KEY, user TEXT UNIQUE, name TEXT);`);
+      CREATE TABLE IF NOT EXISTS fantasy_names (id INTEGER PRIMARY KEY, user TEXT UNIQUE, name TEXT);
+      CREATE TABLE IF NOT EXISTS fantasy_leagues (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, name TEXT);
+      CREATE TABLE IF NOT EXISTS fantasy_members (league INTEGER, user TEXT, PRIMARY KEY (league, user));`);
     if (!this.one("SELECT 1 FROM pragma_table_info('users') WHERE name = 'pic'")) this.sql.exec("ALTER TABLE users ADD COLUMN pic TEXT"); // contas de antes da foto
   }
   one(q, ...a) { return [...this.sql.exec(q, ...a)][0]; }
@@ -210,7 +220,7 @@ export class Contas extends Rewind(DurableObject) {
   }
 
   // fantasy: grava o time da rodada aberta, se a mudança vale, e devolve os times de cada edição da temporada
-  async fantasy(hash, { team, cap, name }) {
+  async fantasy(hash, { team, cap, name, league }) {
     if (!this.who(hash)) return null;
     const { data, cur, locks } = await loadFantasy(this.env.SITE);
     const user = this.who(hash); // a conta pode ter sido apagada durante a espera
@@ -222,10 +232,12 @@ export class Contas extends Rewind(DurableObject) {
       const mine = open && replay(data, cur.ed, saved(user.id, cur.ed));
       refused = open ? refusal(data, cur, locks, now, mine.rounds[cur.k], { team, cap }, mine.wallet) : "fechado";
       if (!refused) {
-        this.sql.exec("INSERT INTO fantasy_names (user, name) VALUES (?, ?) ON CONFLICT (user) DO NOTHING", user.id, cleanName(user.name.split(" ")[0]) || "Sem nome");
+        this.fantasyName(user);
         this.sql.exec("INSERT OR REPLACE INTO fantasy VALUES (?, ?, ?, ?)", user.id, key(cur.ed), cur.k, JSON.stringify({ team, cap }));
       }
     }
+    let joined;
+    if (league && typeof league === "object") ({ refused = "", joined } = this.league(user, league));
     if (typeof name === "string" && cleanName(name)) this.sql.exec("UPDATE fantasy_names SET name = ? WHERE user = ?", cleanName(name), user.id);
     const names = [...this.sql.exec("SELECT * FROM fantasy_names ORDER BY id")];
     const eds = [...new Set(data.rounds.map((r) => r.ed).filter(Boolean))].map((ed) => ({ ed, players: names.flatMap((n) => {
@@ -234,7 +246,40 @@ export class Contas extends Rewind(DurableObject) {
       if (open && !me && rounds[cur.k]) rounds[cur.k] = hide(rounds[cur.k], data, locks, now);
       return [{ id: n.id, name: n.name, wallet, rounds, ...(me && { me }) }];
     }) }));
-    return { k: cur?.k, ed: cur?.ed, open, locks, refused, eds };
+    const leagues = [...this.sql.exec("SELECT l.* FROM fantasy_leagues l JOIN fantasy_members m ON m.league = l.id WHERE m.user = ? ORDER BY l.id", user.id)]
+      .map((l) => ({ ...l, members: [...this.sql.exec("SELECT n.id, n.name FROM fantasy_members m JOIN fantasy_names n ON n.user = m.user WHERE m.league = ? ORDER BY n.id", l.id)] }));
+    return { k: cur?.k, ed: cur?.ed, open, locks, refused, eds, leagues, joined };
+  }
+  fantasyName(user) { this.sql.exec("INSERT INTO fantasy_names (user, name) VALUES (?, ?) ON CONFLICT (user) DO NOTHING", user.id, cleanName(user.name.split(" ")[0]) || "Sem nome"); }
+
+  // ligas do fantasy: { create: nome }, { join: código } ou { leave: id }; devolve { refused } ou { joined: id }
+  league(user, { create, join, leave }) {
+    if (leave !== undefined) { this.leaveLeagues(user.id, Number(leave) || 0); return {}; }
+    const name = cleanName(create), code = cleanCode(join);
+    let l = create === undefined ? this.one("SELECT * FROM fantasy_leagues WHERE code = ?", code) : null;
+    if (create === undefined ? !l : !name) return { refused: create === undefined ? "codigo" : "nome" };
+    if (l && this.one("SELECT 1 FROM fantasy_members WHERE league = ? AND user = ?", l.id, user.id)) return { joined: l.id };
+    if (this.one("SELECT COUNT(*) AS n FROM fantasy_members WHERE user = ?", user.id).n >= MAX_LEAGUES) return { refused: "ligas" };
+    if (l && this.one("SELECT COUNT(*) AS n FROM fantasy_members WHERE league = ?", l.id).n >= MAX_MEMBERS) return { refused: "cheia" };
+    l ||= this.one("INSERT INTO fantasy_leagues (code, name) VALUES (?, ?) RETURNING *", newCode(6), name);
+    this.fantasyName(user);
+    this.sql.exec("INSERT INTO fantasy_members VALUES (?, ?)", l.id, user.id);
+    return { joined: l.id };
+  }
+  // sai de uma liga ou, sem o id, de todas; a que fica vazia some
+  leaveLeagues(user, id = null) {
+    this.sql.exec("DELETE FROM fantasy_members WHERE user = ?1 AND (?2 IS NULL OR league = ?2)", user, id);
+    this.sql.exec("DELETE FROM fantasy_leagues WHERE id NOT IN (SELECT league FROM fantasy_members)");
+  }
+
+  // para o aviso de fechamento: a rodada aberta, a hora da primeira trava e o que falta no time de cada conta; null sem rodada aberta
+  async fantasyCheck(users) {
+    const { data, cur, locks } = await loadFantasy(this.env.SITE);
+    if (!cur?.ed || !Object.keys(locks).length) return null;
+    return { key: `${data.season}-${cur.k}`, at: Math.min(...Object.values(locks)), todo: Object.fromEntries(users.map((id) => {
+      const saved = Object.fromEntries([...this.sql.exec("SELECT k, json FROM fantasy WHERE user = ? AND ed = ?", id, `${data.season}-${cur.ed}`)].map((r) => [r.k, JSON.parse(r.json)]));
+      return [id, checkup(data, replay(data, cur.ed, saved).rounds[cur.k], locks)];
+    })) };
   }
 
   leave(hash) { this.sql.exec("DELETE FROM sessions WHERE hash = ?", hash); return {}; }
@@ -242,6 +287,7 @@ export class Contas extends Rewind(DurableObject) {
   erase(hash) {
     const user = this.who(hash);
     if (!user) return null;
+    this.leaveLeagues(user.id);
     for (const t of ["data", "bolao", "fantasy", "fantasy_names", "sessions", "logins"]) this.sql.exec(`DELETE FROM ${t} WHERE user = ?`, user.id);
     this.sql.exec("DELETE FROM users WHERE id = ?", user.id);
     return { id: user.id };
